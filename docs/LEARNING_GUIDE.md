@@ -1,0 +1,428 @@
+# Learning Guide: how DeutschTogether actually works
+
+This is a tour of this specific codebase, written for someone who wants to learn the underlying
+engineering by studying a real, working app -- not a generic tutorial. Every claim below points at
+an actual file and can be checked by opening it. Where there's a design trade-off, the trade-off
+is named, not hidden.
+
+Each module below follows the same shape: the engineering problem, the files involved, how it
+actually works, the trade-offs made and why, security considerations, and an exercise you can do
+yourself against this codebase without needing to touch production.
+
+---
+
+## 1. Static export architecture (Next.js without a server)
+
+**The problem.** Most Next.js tutorials assume a server is always running (Route Handlers, Server
+Actions, middleware). This app has a hard constraint: zero recurring cost, so there is no server
+to keep running. `next.config.mjs` sets `output: "export"`, which means `npm run build` produces
+a folder of plain HTML/JS/CSS (`out/`) that any static file host can serve -- there is no Node
+process at request time, ever.
+
+**Files.** `next.config.mjs`; every file under `src/app/`; `src/hooks/use-require-auth.js`.
+
+**How it works.** Every page in this app is a client component (`"use client"` at the top) that
+fetches its own data in a `useEffect` after the page has already loaded in the browser, rather
+than a server fetching data before sending HTML. Look at `src/app/(app)/dashboard/page.js`: the
+exported `DashboardPage` function returns a skeleton immediately, then `useEffect` calls
+`loadDashboardData(...)` and `setData(...)` once it resolves. Protected routes can't be guarded by
+middleware (there is no server to run it), so each one calls `useRequireAuth()`
+(`src/hooks/use-require-auth.js`), which renders nothing useful until the client-side auth state
+has loaded, then client-side-redirects with `router.replace("/login")` if there's no session.
+
+**Design decisions and trade-offs.** The obvious cost: a signed-out visitor briefly sees a loading
+skeleton instead of an instant redirect, and the page's HTML (if someone viewed source) contains no
+real content until JS runs -- this app accepts that because none of its pages need to be indexed by
+search engines or rendered for crawlers. The benefit: genuinely zero server cost, and one deployment
+artifact (a folder of static files) that works identically on Cloudflare Pages, Netlify, GitHub
+Pages, or Vercel's static hosting (see docs/DEPLOYMENT.md).
+
+**Security consideration.** Because there's no server, `useRequireAuth` is explicitly documented
+as a UX nicety, not a security boundary (see its own comment, and docs/SECURITY.md) -- a modified
+or scripted client could skip calling it entirely and go straight to querying Supabase. The real
+boundary is Row Level Security (module 4 below), which runs in Postgres regardless of what the
+client does or doesn't check.
+
+**Exercise.** Add a new protected route, `/streak` say, that just shows "You're doing great!" to a
+signed-in user. Wire it into `(app)/layout.js`'s nav, add `useRequireAuth()`, and confirm (a) a
+signed-out visitor who types the URL directly gets redirected to `/login`, and (b) `npm run build`
+still produces it as a static `○` route in the build output.
+
+---
+
+## 2. React data-fetching without a framework data layer
+
+**The problem.** There's no React Query, SWR, or Server Components data cache here -- just
+`useEffect` + `useState`. At this app's scale (2-100 users, infrequent navigation) that's a
+reasonable choice, but it means every page has to handle its own loading/error/empty states by
+hand, and it's easy to get that wrong.
+
+**Files.** `src/app/(app)/dashboard/page.js`, `src/app/(app)/progress/page.js`,
+`src/lib/queries/dashboard.js`.
+
+**How it works.** The repeated shape across pages: `const [data, setData] = useState(null)` (or
+`undefined` as a distinct "hasn't loaded yet" sentinel from "loaded and empty"), a `useEffect` that
+fires the query keyed on `user?.id`, and a render that branches on `loading` → `error` →
+`!data`/empty → real content. `loadDashboardData` (`src/lib/queries/dashboard.js`) deliberately
+fires its Supabase queries in two `Promise.all` batches (the second batch depends on nothing from
+the first, so they don't need to be sequential) rather than one-at-a-time `await`s, to avoid
+needless request-waterfall latency.
+
+**Design decisions and trade-offs, and a real bug this audit found.** The comment at the top of
+`loadDashboardData` claims "every number here comes from a real query... there is no
+synthetic/fabricated progress anywhere in this app" -- true, but until this audit, the function
+never checked `res.error` on any of its Supabase calls, only `res.data ?? []`/`?? null`. That meant
+a real failure (a dropped connection, a backend error) would silently render as "0 lessons
+completed" instead of surfacing the dashboard's own `error` state, which already existed in the
+page component but could never actually trigger. `tests/integration` doesn't cover this directly
+(it's a failure-mode gap, not an authorization gap), but it's now fixed: every query result in
+`loadDashboardData` and `loadUpcomingSessions` is checked and re-thrown, and `progress/page.js`
+got the same treatment, which previously had no error state at all. This is the single most useful
+lesson in this module: `data ?? []` is a convenient default *and* a way to silently swallow a real
+problem -- know which one you mean at each call site.
+
+**Security consideration.** None directly -- this is a reliability/UX concern, not an authorization
+one, since RLS (module 4) is what actually decides what data a query can return in the first place.
+
+**Exercise.** Open `src/lib/queries/vocabulary.js`, `src/lib/queries/curriculum.js`, and
+`src/lib/queries/groups.js` and find the Supabase calls that still only check `.data`, never
+`.error`. Pick one, write a one-line reproduction (temporarily point its table name at a table that
+doesn't exist, run the page, see what currently happens), then apply the same
+check-and-throw fix this audit applied to `dashboard.js`, and verify the page's existing (or newly
+added) error branch actually renders.
+
+---
+
+## 3. PostgreSQL schema design for a multi-tenant learning app
+
+**The problem.** Model a curriculum hierarchy, per-user progress, private groups, and assessments
+in a relational schema where unrelated users' data must never leak to each other, without
+denormalizing everything into one giant JSON blob (which would make RLS, the security layer,
+impossible to apply cleanly).
+
+**Files.** `supabase/migrations/00001` through `00014` (applied in order, append-only -- see module
+8); docs/DATABASE.md for the full entity-relationship map.
+
+**How it works.** The curriculum is a strict hierarchy: `languages → cefr_levels → courses →
+modules (one per week) → lessons → exercises`, plus `vocabulary` and `curriculum_resources` hanging
+off a `lesson_id`. Per-user state (`enrollments`, `lesson_progress`, `exercise_attempts`,
+`daily_assignments`, `flashcards`, `mistake_logs`) is a separate set of tables, each with a
+`user_id` foreign key, rather than columns bolted onto the curriculum tables -- this is what lets
+one immutable curriculum serve many users' independent progress without any row-level duplication
+of lesson content. Groups (`study_groups`, `group_members`, `group_invitations`,
+`practice_sessions`, `session_participants`, `session_feedback`) are a third cluster, linked to
+users via membership rows rather than any direct foreign key from a user to a group, so membership
+itself can be revoked/left without touching the group or its history.
+
+**Design decisions and trade-offs.** `user_roles` is a dedicated table, not a `role` column on
+`profiles` -- see module 5 for exactly why (it's a security decision, not a modeling preference).
+`study_plans` (migration `00004`) exists in the schema with full RLS but is never actually read or
+written by any application code; `learner_preferences` + the lazily-generated `daily_assignments`
+row ended up covering "the learner's plan" instead. This audit found that and left it alone rather
+than either wiring it up (not asked for) or dropping it (an unforced, risky schema change) --
+sometimes the right engineering call is to document a dead piece of schema clearly rather than
+touch it.
+
+**Security consideration.** Every table has RLS enabled from the migration that creates it (never
+added later) -- see module 4. The schema itself encodes a privacy decision: `session_feedback` has
+its own table (rather than a column on `session_participants`) specifically because each member's
+post-session feedback must stay private even from other members of the same session who can see
+everything else about that session; see docs/SECURITY.md's "What group-mates can and cannot see".
+
+**Exercise.** Using Supabase Studio against your local `npx supabase start` instance, write the
+`select` you'd need to answer "which lessons has a specific user completed, and what week are they
+in" by joining `lesson_progress → lessons → modules`. Then compare it against what
+`findNextLesson` in `src/lib/planner.js` actually does (it's solving almost the same question, but
+for "what's left", not "what's done") and see how close your query comes.
+
+---
+
+## 4. Row Level Security as the real authorization boundary
+
+**The problem.** With no server to hold authorization logic, and a published static frontend that
+anyone can read the source of, where does "user A cannot read user B's private vocabulary" actually
+get enforced?
+
+**Files.** Every `alter table ... enable row level security` and `create policy ...` statement
+across `supabase/migrations/`; `supabase/migrations/00006_groups.sql` for the trickiest case;
+`tests/integration/rls.test.js`.
+
+**How it works.** The frontend only ever holds the `anon` Supabase key, which carries no special
+privilege of its own -- every query it sends is evaluated by Postgres itself against the caller's
+JWT (`auth.uid()`), via whatever RLS policies exist on the table being queried. There are three
+policy patterns in this schema:
+
+- **Owner-scoped**: `using (user_id = auth.uid())`. Simple, and covers most per-user tables.
+- **Published-content**: any authenticated user may `select` where `status = 'published'`
+  (or `'planned'`, so next week's title is visible before its content exists); writes are
+  admin-only.
+- **Group-gated, via `SECURITY DEFINER` helper functions**: this is the subtle one. A naive policy
+  on `group_members` that checks "is there a row in `group_members` for this group and this user"
+  by querying `group_members` *from inside a policy on `group_members`* either recurses infinitely
+  or gets rejected by Postgres outright. The fix, in `00006_groups.sql`, is `is_group_member(gid)`
+  and `is_group_owner(gid)`: functions marked `security definer` (they run with the privileges of
+  the function's owner, not the caller) so they can read `group_members` directly, bypassing RLS
+  *inside the function body only*, and every policy that needs to check membership calls the
+  function instead of querying the table directly.
+
+**A concrete authorization gap this audit found and closed.** `user_blocks` (one user blocking
+another) existed and could be written, but nothing ever *read* it -- a blocked user could still be
+invited into a fresh group by the person who blocked them, because `accept_group_invitation()`
+(the `SECURITY DEFINER` RPC that's the only way to accept an invite -- see below) never checked for
+a block. Fixed in `supabase/migrations/00013_enforce_user_blocks.sql` by adding exactly that check
+inside the function, and covered by a new case in `tests/integration/rls.test.js`. This is a good
+example of why RLS alone isn't the whole authorization story -- a feature can have perfect RLS on
+its own table and still be functionally unenforced if nothing in the write path ever consults it.
+
+**Design decision: invitation tokens have no SELECT policy at all.** `group_invitations` is
+reachable only through two more `SECURITY DEFINER` RPCs, `get_invitation_preview(token)` and
+`accept_group_invitation(token)` (`00009_invitation_rpc.sql`). If a normal `select` policy existed
+that let a token-holder read their own invitation row, it would also let anyone who merely guessed
+or brute-forced a token value run `select * from group_invitations where token = '...'` and
+enumerate every group's metadata. Routing through an RPC means the token is checked as a parameter
+to a function with a controlled return shape (just the group name and inviter name), never as a
+filter in an open-ended query.
+
+**Security consideration.** This whole module *is* the security consideration. The practical habit
+to take away: whenever you add a table, ask "what's the policy, and can I write a test where one
+disposable account tries to read/write another disposable account's row through this exact path
+and gets rejected" before you consider the feature done -- see AGENTS.md rule 2 and rule 5.
+
+**Exercise.** Using two disposable local accounts (never real ones), create a group as account A,
+generate an invite, and -- without accepting it -- try, as account B, to directly
+`select * from group_invitations` for that row via the Supabase client. Confirm it returns nothing
+(no SELECT policy reaches it), then confirm `get_invitation_preview(token)` returns only the group
+name and inviter name when called with the real token. This is exactly what
+`tests/integration/rls.test.js` already automates -- read that test afterward and compare.
+
+---
+
+## 5. Authentication and the no-self-service-admin rule
+
+**The problem.** Handle signup/login without writing any custom password or session code (a
+classic source of security bugs), and make it structurally impossible for a user to grant
+themselves elevated privileges, even if every other defense somehow failed.
+
+**Files.** `supabase/migrations/00001_extensions_and_helpers.sql`; AGENTS.md rule 3;
+docs/SECURITY.md's "Admin authorization" section.
+
+**How it works.** Supabase Auth (GoTrue) issues the JWT on signup/login; `supabase-js` stores only
+the session token, never a password, in the browser. There is no custom auth code in this app at
+all -- which is itself the point: password hashing, session rotation, and token verification are
+exactly the kind of code you don't want to hand-roll. On top of that, `user_roles` is a dedicated
+table rather than a `role` column on `profiles`, specifically so that a user updating their own
+profile (which they're allowed to do) has no column to flip to `'admin'`. The table has **no
+insert/update policy reachable by ordinary clients at all** -- the only way in is
+`promote_to_admin(target_user)`, a `security definer` function that itself calls `is_admin()` on
+*the caller* before doing anything, so granting admin requires already being admin. The very first
+admin in a new environment is granted directly with the `service_role` key (never via any
+client-reachable path) -- see docs/DEPLOYMENT.md step 4.
+
+**A gap this audit found: the check existed at the data layer but not at the route layer.**
+`src/app/(app)/admin/page.js` never called `useRequireAuth({ adminOnly: true })` -- it relied only
+on the generic "is anyone signed in" guard from `(app)/layout.js`. A non-admin who typed `/admin`
+directly saw the whole admin shell UI. Every privileged write, and the metrics RPC itself
+(`get_admin_usage_metrics()`, `00010_admin_metrics.sql`), still independently checked `is_admin()`
+server-side and would have rejected them -- so this was a defense-in-depth gap, not an actual data
+leak -- but it was still inconsistent with every other protected page in the app, and a real,
+user-visible bug. Fixed by adding the missing `useRequireAuth({ adminOnly: true })` call; see
+`tests/e2e/admin.spec.js`'s first test, which promotes nobody and confirms the redirect.
+
+**Design decision.** `promote_to_admin` and `demote_admin` both re-check `is_admin()` on the caller
+inside the function body, even though the function is only reachable if RLS already let the caller
+through to call it at all -- this is deliberate belt-and-suspenders: the check lives in the one
+place it can never be bypassed by a new policy change elsewhere accidentally loosening something.
+
+**Exercise.** Write a Playwright test (or extend `tests/e2e/admin.spec.js`) that signs up a second,
+non-admin account, has it attempt to call `supabase.rpc("promote_to_admin", { target_user: ownId })`
+on itself directly from the browser console or test code, and asserts the call errors. This is the
+same test already in `tests/integration/rls.test.js` at the database-client level -- the exercise
+is reproducing it end-to-end through a real browser session instead.
+
+---
+
+## 6. Scheduling: a client-generated daily planner with no server cron
+
+**The problem.** Give each learner "today's lesson" without a server-side scheduled job (there's no
+server) and without punishing a learner who misses a few days (no streak counters, per the PRD's
+core principles).
+
+**Files.** `src/lib/planner.js`; `tests/unit/planner.test.js`.
+
+**How it works.** `ensureDailyAssignment` is called lazily, the first time a learner opens the
+dashboard or Learn tab on a given calendar day *in their own timezone* --
+`todayInTimezone(timezone)` uses `Intl`'s `en-CA` locale formatting specifically because it's a
+reliable, built-in way to get a `YYYY-MM-DD` string for an arbitrary IANA timezone without a date
+library dependency. It first checks for an existing `daily_assignments` row for
+`(user_id, today's date)`; if none exists, it computes the next incomplete lesson
+(`findNextLesson`: all published modules for the learner's active enrollment, ordered by week then
+lesson sort order, minus whatever's in `lesson_progress` as completed, falling back to the last
+lesson if everything's done) and inserts a new row.
+
+**The same race condition pattern appears twice in this codebase -- learn it once, recognize it
+everywhere.** Two near-simultaneous calls to `ensureDailyAssignment` (two open tabs, a fast
+double-navigation) can both pass the "does a row exist" check before either has inserted, and both
+then try to insert. Without a unique constraint, you'd get two assignment rows for the same day.
+This schema has `unique (user_id, assignment_date)` backing the table, so the second insert fails
+with Postgres error code `23505` (unique violation) -- which the function catches and responds to
+by *re-fetching* the row the other call created, rather than erroring out to the user. The exact
+same shape shows up in `src/lib/queries/assessments.js`'s `startOrResumeAttempt`, which this audit
+added *after finding a real, live instance of the bug* in assessment attempts (see module 8) --
+that one didn't have the unique constraint yet, so the race actually corrupted data before it was
+fixed. Once you've seen this pattern -- check-then-insert, no constraint, no retry -- you'll
+recognize it as a bug waiting to happen anywhere else it appears unguarded.
+
+**Design decision: no streaks.** This is explicit in the module's own top comment. A missed day
+doesn't reset anything; `findNextLesson` just returns whatever's next, independent of how many
+calendar days have passed. This is a product decision with an engineering consequence: there's no
+state anywhere that depends on *consecutive* days, which simplifies the whole module considerably
+compared to a streak-tracking design.
+
+**Exercise.** Using `tests/unit/planner.test.js` as a model, write a test that calls
+`todayInTimezone` with a timezone on the opposite side of the International Date Line from UTC
+(e.g. `"Pacific/Kiritimati"`) at a `Date` you construct to be right at a UTC-day boundary, and
+confirm it returns the *local* calendar date, not the UTC one -- this is exactly the DST/timezone
+correctness the module's own docstring claims, and it's worth proving to yourself rather than
+taking on faith.
+
+---
+
+## 7. Spaced repetition: implementing a documented SM-2 variant
+
+**The problem.** Schedule vocabulary flashcard reviews so that cards you know well are shown less
+often and cards you struggle with are shown more often, without the complexity (and the
+per-user-history data requirements) of a full modern algorithm like FSRS.
+
+**Files.** `src/lib/srs.js`; `tests/unit/srs.test.js`; `src/app/(app)/practice/page.js`.
+
+**How it works.** `computeNextReview(card, rating)` is a pure function -- no Supabase import, no
+side effects -- that takes the card's current `{ repetitions, easeFactor, intervalDays }` and one
+of four ratings (`again`/`hard`/`good`/`easy`, mapped to the "quality" values 2/3/4/5 that classic
+SM-2 uses) and returns the next state. The core SM-2 behavior: the first successful review always
+waits 1 day, the second always waits 6 days, and only the third onward multiplies the previous
+interval by the ease factor -- this fixed 1-then-6 progression is what SM-2 actually specifies, not
+an approximation. `hard` shrinks the resulting interval by 0.6x and `easy` grows it by 1.3x, on top
+of the ease-factor adjustment everyone gets. The ease factor itself has a floor of `1.3` so a card
+you keep rating "hard" can't have its interval shrink toward zero forever. `again` is the odd one
+out: it doesn't touch `intervalDays` via the ease-factor formula at all -- it resets `repetitions`
+to 0 and schedules the card `0.25` days (about 6 hours) out, for a same-session re-try.
+
+**Design decision and trade-off (stated directly in the file's own comment).** Full FSRS would
+likely schedule reviews more efficiently, but it needs enough review history per user to fit its
+per-user parameters well -- something a brand-new app with no existing review data doesn't have.
+SM-2 needs no fitting at all and is "good enough" at this app's actual scale. The code is written
+so this is swappable later: `computeNextReview` is the only function any call site uses, so
+replacing its internals with FSRS wouldn't require touching `src/app/(app)/practice/page.js` at all.
+
+**Security consideration.** None really -- this is pure scheduling logic with no data-exposure
+surface; `flashcard_reviews` (the history) and `flashcards` (the live schedule) are both
+owner-scoped RLS tables like everything else per-user (module 3/4).
+
+**Exercise.** `tests/unit/srs.test.js` already checks Easy > Good > Hard interval ordering after
+one review. Extend it (or write your own) to simulate five consecutive "good" ratings on the same
+card from a fresh state, and confirm the ease factor actually grows each time by exactly the SM-2
+formula's amount (`0.1 - (5-4) * (0.08 + (5-4) * 0.02)` per step) rather than approximating it --
+this is the kind of test that catches a typo'd constant immediately.
+
+---
+
+## 8. Testing strategy: unit, RLS integration, and real-browser E2E
+
+**The problem.** Verify both "does the logic work" and "is unauthorized access actually blocked",
+at a scale (private beta) where a real security bug would be a serious trust failure, without any
+paid testing infrastructure.
+
+**Files.** `tests/unit/*.test.js` (Vitest, pure functions: `srs`, `planner`, `grading`, `schemas`);
+`tests/integration/*.test.js` (Vitest against a real local Supabase instance:
+`rls`/`data-export`/`assessment-attempt-race`); `tests/e2e/*.spec.js` (Playwright, real Chromium,
+two viewport projects); `scripts/run-e2e.mjs`; docs/TESTING.md.
+
+**How it works, three layers:**
+
+1. **Unit tests** need no database -- `srs.js` and `planner.js`'s `todayInTimezone` are pure
+   functions by design specifically so they can be tested this way (see modules 6/7's "design
+   decision" notes -- testability was part of why they were written as pure functions in the first
+   place, not an afterthought).
+2. **Integration tests** run against a real local Postgres via `npx supabase start`, using the
+   actual `anon` client logged in as disposable test accounts -- never mocked. `rls.test.js` is the
+   one that matters most: it creates two independent learner accounts and promotes a third to admin,
+   then asserts things like "account B cannot read account A's `mistake_logs` row" by actually
+   trying the query and checking it returns nothing, not by inspecting policy SQL. This caught four
+   real bugs across this project's history (a group-creation RLS ordering bug, a token-generation
+   encoding incompatibility, the `user_blocks` enforcement gap, and the assessment-attempt race --
+   see docs/SECURITY.md for all four) *before* they reached a learner.
+3. **End-to-end tests** drive a real browser against the real (locally running) app, including
+   genuine two-`BrowserContext` tests (`tests/e2e/group-invite.spec.js`,
+   `tests/e2e/admin.spec.js`) that simulate two separate people in two separate browser sessions --
+   this is the only layer that actually clicks buttons and reads rendered text, so it's what caught
+   the admin-route-guard gap and the assessment-attempt race (see below) that the other two layers
+   either couldn't see or hadn't been pointed at yet.
+
+**A concurrency bug this audit's E2E layer found, that the other two layers had missed.** Writing
+`tests/e2e/assessments.spec.js` for the first time surfaced a genuine data-corruption bug:
+`startOrResumeAttempt` (module 6's "same pattern twice" story) had no unique constraint backing its
+check-then-insert, so two near-simultaneous calls (plausible from React's Strict-Mode double-effect
+in dev, or just a double click) could both insert an `in_progress` attempt row for the same
+assessment/user -- confirmed directly via `psql` showing exactly that duplicate pattern live in the
+database. Fixed with a partial unique index
+(`supabase/migrations/00014_assessment_attempt_race.sql`, partial so a future "retake" feature
+could still insert a new attempt once a prior one is graded) plus the same catch-23505-and-refetch
+pattern already used in `planner.js`. The lesson: a logic bug that unit tests can't see (there's no
+"two simultaneous calls" to unit-test without faking concurrency) and an RLS test wouldn't catch
+either (both rows belonged to the same, correctly-authorized user) was only found by actually
+exercising the real page in a real browser and then going and looking at the database afterward.
+
+**A test-infrastructure bug, fixed at the right layer.** Two Playwright invocations run at once
+against one shared dev server caused real, intermittent "browser has been closed" failures -- this
+was *not* an app bug, so the fix (`scripts/run-e2e.mjs`, an exclusive lock file around the
+`playwright test` invocation) lives entirely in test tooling, not application code. Recognizing
+which layer a failure belongs to -- app code, test code, or test infrastructure -- before "fixing"
+anything was the single most repeated judgment call made throughout this project's testing work.
+
+**Exercise.** Deliberately reintroduce the assessment-attempt race (comment out the `23505` retry
+branch in `startOrResumeAttempt` and temporarily drop the partial unique index locally) and confirm
+`tests/integration/assessment-attempt-race.test.js` fails. Then restore both and confirm it passes
+again. This is the fastest way to actually trust that a regression test tests anything.
+
+---
+
+## 9. Deployment: static export + Supabase, at zero recurring cost
+
+**The problem.** Get a Next.js app that needs a real Postgres database to a hosted URL without
+paying for a server, a database, or a domain.
+
+**Files.** `next.config.mjs`; docs/DEPLOYMENT.md (the full, step-by-step plan -- nothing in it has
+been executed against a hosted project, per the standing instruction not to deploy without
+explicit approval).
+
+**How it works.** Two independent free tiers, combined: Supabase's free tier provides the actual
+Postgres instance, Auth, and Edge Function runtime (for the one `delete-account` function this app
+needs -- it's the only operation that needs a privileged `service_role` key, which must never reach
+the browser bundle, so it runs server-side in a Supabase Edge Function instead); any static host
+(Cloudflare Pages, Netlify, GitHub Pages, Vercel's static hosting) serves the `out/` folder that
+`npm run build` produces. The two are connected by exactly two public, non-secret values
+(`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) baked into the static build at
+build time -- they're safe to expose because they're protected by RLS, not by secrecy.
+
+**A gap this audit found before anything was deployed.** The `delete-account` Edge Function had
+been written and documented as "done," but had never actually been verified running -- a direct
+`curl` against the local Edge Runtime returned `404 Function not found`. The cause: Supabase's
+local Edge Runtime does not hot-reload a function it hasn't served before; it needs `supabase stop`
+then `supabase start` to pick up a new or changed function. This is worth internalizing as a general
+lesson about "done" claims: a function existing in source control and a function actually having
+been exercised against a running instance are two different claims, and only the second one
+justifies the word "done" in a status table.
+
+**Design decisions.** Migrations are append-only (AGENTS.md rule 4) specifically so there is never
+a destructive "undo" to perform in production -- a bad migration is corrected by a new migration
+(as `00011` through `00014` all did for real bugs the test suite caught), never by editing or
+reverting history. This also makes rollback simple to reason about: the frontend rolls back by
+serving a previous static build (every listed host keeps deployment history for exactly this); the
+database never needs to "roll back" at all, only forward with a fix.
+
+**Exercise.** Follow docs/DEPLOYMENT.md's Step 1 and Step 2 against a brand-new, disposable
+Supabase free-tier project of your own (not this project's eventual real one) -- create the project,
+link it, and `supabase db push` this repo's migrations against it. Confirm all 14 apply cleanly to
+a database that's never seen any of this project's data before, the same way `npx supabase db
+reset` proves it locally. This is the actual test of whether "append-only migrations" really does
+mean "replayable from empty," rather than just a rule written down and hoped for.
