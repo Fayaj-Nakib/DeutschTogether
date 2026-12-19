@@ -67,6 +67,27 @@ begin
     returning id into v_b2_id;
 
   -- -------------------------------------------------------------------
+  -- Idempotency guard: everything below this point (the course, its 16
+  -- modules, every lesson/exercise/vocabulary/resource/assessment row)
+  -- has no natural unique key to put an `on conflict` on -- unlike
+  -- languages/cefr_levels above, which are genuinely safe to re-run.
+  -- Re-running this file a second time against a database that already
+  -- has this course (e.g. re-running `db push --include-seed --remote`
+  -- after adding a later week, or a GitHub-integration redeploy that
+  -- happens to touch seed.sql) would otherwise insert a second, fully
+  -- duplicate course + modules + lessons + exercises + vocabulary +
+  -- resources + assessments every single time, rather than being a
+  -- harmless no-op. Checking once here, before any of that is created,
+  -- makes the whole file safe to run more than once.
+  if exists (
+    select 1 from public.courses
+    where cefr_level_id = v_a1_id and title = 'A1 Foundations - 16-Week Plan'
+  ) then
+    raise notice 'Seed already applied: "A1 Foundations - 16-Week Plan" exists for A1 -- skipping curriculum/vocabulary/exercise/assessment seeding to avoid duplicating it. Language and CEFR level rows above were still safely upserted.';
+    return;
+  end if;
+
+  -- -------------------------------------------------------------------
   -- Course + 16 weekly modules (structural roadmap). This curriculum is
   -- original planning content, not an official CEFR certification path.
   -- -------------------------------------------------------------------
