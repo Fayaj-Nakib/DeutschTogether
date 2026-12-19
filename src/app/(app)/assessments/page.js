@@ -1,0 +1,238 @@
+"use client";
+
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useAuth } from "@/components/providers/auth-provider";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+  listAssessments,
+  startOrResumeAttempt,
+  getAssessmentWithQuestions,
+  submitAnswer,
+  finalizeAttempt,
+} from "@/lib/queries/assessments";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ArrowLeft } from "lucide-react";
+import { toast } from "sonner";
+
+export default function AssessmentsPage() {
+  return (
+    <Suspense fallback={<Skeleton className="h-64" />}>
+      <AssessmentsContent />
+    </Suspense>
+  );
+}
+
+function AssessmentsContent() {
+  const params = useSearchParams();
+  const assessmentId = params.get("assessment");
+  return assessmentId ? <AssessmentAttempt assessmentId={assessmentId} /> : <AssessmentList />;
+}
+
+function AssessmentList() {
+  const { user } = useAuth();
+  const supabase = getSupabaseBrowserClient();
+  const router = useRouter();
+  const [rows, setRows] = useState(undefined);
+
+  useEffect(() => {
+    if (user) listAssessments(supabase, user.id).then(setRows);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  if (rows === undefined) return <Skeleton className="h-64" />;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">Weekly assessments</h1>
+        <p className="text-muted-foreground">
+          Scoring weights: Speaking 30 &middot; Listening 20 &middot; Reading 15 &middot; Writing 15 &middot;
+          Grammar 10 &middot; Vocabulary 10.
+        </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {rows.map((a) => (
+          <Card key={a.id}>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base">{a.title}</CardTitle>
+                <Badge variant="secondary">{a.cefr_levels?.code}</Badge>
+              </div>
+              <CardDescription>Week {a.week_number}</CardDescription>
+            </CardHeader>
+            <CardContent className="flex items-center justify-between">
+              {a.attempt?.status === "graded" ? (
+                <span className="text-sm">Score: {a.attempt.total_score}/{a.attempt.max_score}</span>
+              ) : (
+                <span className="text-sm text-muted-foreground">{a.assessment_questions?.length ?? 0} questions</span>
+              )}
+              <Button size="sm" onClick={() => router.push(`/assessments?assessment=${a.id}`)}>
+                {a.attempt?.status === "graded" ? "Review" : a.attempt ? "Resume" : "Start"}
+              </Button>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AssessmentAttempt({ assessmentId }) {
+  const { user } = useAuth();
+  const supabase = getSupabaseBrowserClient();
+  const router = useRouter();
+  const [assessment, setAssessment] = useState(undefined);
+  const [attempt, setAttempt] = useState(undefined);
+  const [responses, setResponses] = useState({});
+  const [result, setResult] = useState(null);
+
+  useEffect(() => {
+    (async () => {
+      const a = await getAssessmentWithQuestions(supabase, assessmentId);
+      setAssessment(a);
+      const { data: graded } = await supabase
+        .from("assessment_attempts")
+        .select("*")
+        .eq("assessment_id", assessmentId)
+        .eq("user_id", user.id)
+        .eq("status", "graded")
+        .maybeSingle();
+      if (graded) {
+        setAttempt(graded);
+        setResult(graded);
+      } else {
+        const att = await startOrResumeAttempt(supabase, assessmentId, user.id);
+        setAttempt(att);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assessmentId, user?.id]);
+
+  function setResponse(questionId, value) {
+    setResponses((r) => ({ ...r, [questionId]: value }));
+  }
+
+  async function handleSubmit() {
+    for (const q of assessment.assessment_questions) {
+      const response = responses[q.id];
+      if (response === undefined) continue;
+      let score = 0;
+      if (q.grading_mode === "auto") {
+        if (q.content?.options && typeof response === "number") {
+          score = response === q.correct_answer?.index ? Number(q.max_score) : 0;
+        } else if (q.correct_answer?.accepted) {
+          score = q.correct_answer.accepted.map((s) => s.toLowerCase()).includes(String(response).trim().toLowerCase())
+            ? Number(q.max_score)
+            : 0;
+        }
+      } else {
+        score = Number(response.selfScore) || 0;
+      }
+      const storedResponse = typeof response === "object" ? response : { value: response };
+      await submitAnswer(supabase, attempt.id, q.id, storedResponse, score, q.grading_mode);
+    }
+    await finalizeAttempt(supabase, attempt.id);
+    const { data: finalAttempt } = await supabase.from("assessment_attempts").select("*").eq("id", attempt.id).single();
+    setResult(finalAttempt);
+    toast.success("Assessment submitted");
+  }
+
+  if (assessment === undefined || attempt === undefined) return <Skeleton className="h-64" />;
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <Button variant="ghost" size="sm" className="-ml-2" onClick={() => router.push("/assessments")}>
+        <ArrowLeft className="size-4" /> Back
+      </Button>
+      <h1 className="text-2xl font-bold">{assessment.title}</h1>
+
+      {result ? (
+        <Card>
+          <CardHeader><CardTitle>Result</CardTitle></CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold">{result.total_score} / {result.max_score}</p>
+            <p className="text-sm text-muted-foreground">Submitted {new Date(result.submitted_at).toLocaleString()}</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          {assessment.assessment_questions
+            .slice()
+            .sort((a, b) => a.sort_order - b.sort_order)
+            .map((q) => (
+              <Card key={q.id}>
+                <CardContent className="pt-6 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="font-medium">{q.prompt}</p>
+                    <Badge variant="outline">{q.max_score} pts</Badge>
+                  </div>
+                  {q.content?.options ? (
+                    <RadioGroup
+                      value={responses[q.id] !== undefined ? String(responses[q.id]) : ""}
+                      onValueChange={(v) => setResponse(q.id, Number(v))}
+                      className="space-y-1"
+                    >
+                      {q.content.options.map((opt, i) => (
+                        <label key={i} className="flex items-center gap-2 text-sm">
+                          <RadioGroupItem value={String(i)} /> {opt}
+                        </label>
+                      ))}
+                    </RadioGroup>
+                  ) : q.grading_mode === "auto" ? (
+                    <input
+                      aria-label={`Your answer: ${q.prompt}`}
+                      className="w-full rounded-md border px-3 py-2 text-sm"
+                      placeholder="Your answer"
+                      value={responses[q.id] ?? ""}
+                      onChange={(e) => setResponse(q.id, e.target.value)}
+                    />
+                  ) : (
+                    <SelfAssessedQuestion question={q} value={responses[q.id]} onChange={(v) => setResponse(q.id, v)} />
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          <Button size="lg" className="w-full" onClick={handleSubmit}>
+            Submit assessment
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SelfAssessedQuestion({ question, value, onChange }) {
+  const text = value?.text ?? "";
+  const selfScore = value?.selfScore;
+  return (
+    <div className="space-y-2">
+      <Textarea
+        aria-label={`Your answer: ${question.prompt}`}
+        placeholder="Write or describe your spoken answer here"
+        value={text}
+        onChange={(e) => onChange({ text: e.target.value, selfScore })}
+      />
+      {question.rubric && <p className="text-xs text-muted-foreground">Rubric: {question.rubric}</p>}
+      <div className="flex items-center gap-2">
+        <label htmlFor={`self-score-${question.id}`} className="text-xs text-muted-foreground">
+          Self-score out of {question.max_score}:
+        </label>
+        <input
+          id={`self-score-${question.id}`}
+          type="number"
+          min={0}
+          max={question.max_score}
+          className="w-20 rounded-md border px-2 py-1 text-sm"
+          value={selfScore ?? ""}
+          onChange={(e) => onChange({ text, selfScore: Number(e.target.value) })}
+        />
+      </div>
+    </div>
+  );
+}

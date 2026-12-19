@@ -1,0 +1,98 @@
+export async function listAssessments(supabase, userId) {
+  const { data: prefs } = await supabase
+    .from("learner_preferences")
+    .select("current_level_code")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  let query = supabase
+    .from("assessments")
+    .select("*, cefr_levels(code), assessment_questions(id, max_score)")
+    .eq("status", "published")
+    .order("week_number", { ascending: true });
+
+  const { data: assessments } = await query;
+
+  const { data: attempts } = await supabase
+    .from("assessment_attempts")
+    .select("id, assessment_id, status, total_score, max_score, submitted_at")
+    .eq("user_id", userId);
+
+  const attemptByAssessment = new Map((attempts ?? []).map((a) => [a.assessment_id, a]));
+
+  return (assessments ?? []).map((a) => ({
+    ...a,
+    relevant: !prefs || a.cefr_levels?.code === prefs.current_level_code,
+    maxScore: (a.assessment_questions ?? []).reduce((s, q) => s + Number(q.max_score), 0),
+    attempt: attemptByAssessment.get(a.id) ?? null,
+  }));
+}
+
+export async function startOrResumeAttempt(supabase, assessmentId, userId) {
+  const { data: existing } = await supabase
+    .from("assessment_attempts")
+    .select("*")
+    .eq("assessment_id", assessmentId)
+    .eq("user_id", userId)
+    .eq("status", "in_progress")
+    .maybeSingle();
+  if (existing) return existing;
+
+  const { data: created, error } = await supabase
+    .from("assessment_attempts")
+    .insert({ assessment_id: assessmentId, user_id: userId })
+    .select()
+    .single();
+
+  if (error) {
+    // Race: a second near-simultaneous call (e.g. React Strict Mode's
+    // double-effect, a double click, or two open tabs) already created
+    // the in_progress attempt between our check and insert -- re-fetch
+    // the one that won instead of erroring. Same pattern as
+    // ensureDailyAssignment in planner.js. Backed by a partial unique
+    // index (00014_assessment_attempt_race.sql).
+    if (error.code === "23505") {
+      const { data: raceRow, error: refetchError } = await supabase
+        .from("assessment_attempts")
+        .select("*")
+        .eq("assessment_id", assessmentId)
+        .eq("user_id", userId)
+        .eq("status", "in_progress")
+        .single();
+      if (refetchError) throw refetchError;
+      return raceRow;
+    }
+    throw error;
+  }
+  return created;
+}
+
+export async function getAssessmentWithQuestions(supabase, assessmentId) {
+  const { data } = await supabase
+    .from("assessments")
+    .select("*, cefr_levels(code, title), assessment_questions(*)")
+    .eq("id", assessmentId)
+    .single();
+  return data;
+}
+
+export async function submitAnswer(supabase, attemptId, questionId, response, score, gradedBy) {
+  return supabase.from("assessment_answers").upsert(
+    { attempt_id: attemptId, question_id: questionId, response, score, graded_by: gradedBy },
+    { onConflict: "attempt_id,question_id" }
+  );
+}
+
+export async function finalizeAttempt(supabase, attemptId) {
+  const { data: answers } = await supabase.from("assessment_answers").select("score").eq("attempt_id", attemptId);
+  const totalScore = (answers ?? []).reduce((s, a) => s + (Number(a.score) || 0), 0);
+
+  const { data: attempt } = await supabase.from("assessment_attempts").select("assessment_id").eq("id", attemptId).single();
+  const { data: questions } = await supabase.from("assessment_questions").select("max_score").eq("assessment_id", attempt.assessment_id);
+  const maxScore = (questions ?? []).reduce((s, q) => s + Number(q.max_score), 0);
+
+  return supabase
+    .from("assessment_attempts")
+    .update({ status: "graded", submitted_at: new Date().toISOString(), total_score: totalScore, max_score: maxScore })
+    .eq("id", attemptId);
+}

@@ -1,0 +1,123 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useAuth } from "@/components/providers/auth-provider";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "sonner";
+
+export default function ProgressPage() {
+  const { user } = useAuth();
+  const supabase = getSupabaseBrowserClient();
+  const [lessons, setLessons] = useState(undefined);
+  const [attempts, setAttempts] = useState(undefined);
+  const [mistakes, setMistakes] = useState(undefined);
+  const [error, setError] = useState(null);
+
+  async function loadAll() {
+    const [lessonsRes, attemptsRes, mistakesRes] = await Promise.all([
+      supabase
+        .from("lesson_progress")
+        .select("*, lessons(title, modules(week_number, title))")
+        .eq("user_id", user.id)
+        .order("updated_at", { ascending: false }),
+      supabase
+        .from("assessment_attempts")
+        .select("*, assessments(title, week_number)")
+        .eq("user_id", user.id)
+        .order("submitted_at", { ascending: false }),
+      supabase
+        .from("mistake_logs")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false }),
+    ]);
+    const failed = [lessonsRes, attemptsRes, mistakesRes].find((r) => r.error);
+    if (failed) {
+      setError(failed.error.message);
+      return;
+    }
+    setError(null);
+    setLessons(lessonsRes.data ?? []);
+    setAttempts(attemptsRes.data ?? []);
+    setMistakes(mistakesRes.data ?? []);
+  }
+
+  useEffect(() => {
+    if (user) loadAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  async function resolveMistake(id) {
+    await supabase.from("mistake_logs").update({ resolved: true }).eq("id", id);
+    toast.success("Marked as resolved");
+    loadAll();
+  }
+
+  if (error) return <p className="text-destructive">Could not load your progress: {error}</p>;
+  if (lessons === undefined) return <Skeleton className="h-64" />;
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold">Your progress</h1>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Lesson history</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {lessons.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No lessons started yet.</p>
+          ) : (
+            lessons.map((l) => (
+              <div key={l.id} className="flex items-center justify-between text-sm border-b last:border-0 py-2">
+                <span>{l.lessons?.modules?.title} &middot; {l.lessons?.title}</span>
+                <Badge variant={l.status === "completed" ? "default" : "secondary"}>{l.status}</Badge>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Assessment history</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {attempts.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No assessments taken yet.</p>
+          ) : (
+            attempts.map((a) => (
+              <div key={a.id} className="flex items-center justify-between text-sm border-b last:border-0 py-2">
+                <span>{a.assessments?.title}</span>
+                <span className="text-muted-foreground">
+                  {a.status === "graded" ? `${a.total_score}/${a.max_score}` : a.status}
+                </span>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Mistake log</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {mistakes.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nothing logged.</p>
+          ) : (
+            mistakes.map((m) => (
+              <div key={m.id} className="flex items-center justify-between text-sm border-b last:border-0 py-2 gap-2">
+                <div>
+                  <Badge variant="outline" className="mr-2">{m.skill_area}</Badge>
+                  <span className={m.resolved ? "line-through text-muted-foreground" : ""}>{m.description}</span>
+                </div>
+                {!m.resolved && (
+                  <Button size="sm" variant="ghost" onClick={() => resolveMistake(m.id)}>Mark resolved</Button>
+                )}
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
