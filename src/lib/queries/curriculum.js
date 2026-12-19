@@ -21,7 +21,7 @@ export async function listEnrolledCourseTree(supabase, userId) {
 
   const { data: progressRows, error: progressError } = await supabase
     .from("lesson_progress")
-    .select("lesson_id, status, score")
+    .select("lesson_id, status, score, is_mastered")
     .eq("user_id", userId);
   if (progressError) throw progressError;
 
@@ -55,54 +55,203 @@ export async function enrollInCourse(supabase, userId, courseId) {
   if (error) throw error;
 }
 
-export async function getLessonDetail(supabase, lessonId) {
-  const [lessonRes, exercisesRes, resourcesRes] = await Promise.all([
+export async function getLessonDetail(supabase, lessonId, userId) {
+  const [lessonRes, exercisesRes, resourcesRes, progressRes] = await Promise.all([
     supabase.from("lessons").select("*, modules(title, week_number, course_id)").eq("id", lessonId).single(),
     supabase.from("exercises").select("*").eq("lesson_id", lessonId).eq("status", "published").order("sort_order"),
     supabase.from("curriculum_resources").select("*").eq("lesson_id", lessonId),
+    supabase
+      .from("lesson_progress")
+      .select("status, score, is_mastered, required_total, required_completed")
+      .eq("lesson_id", lessonId)
+      .eq("user_id", userId)
+      .maybeSingle(),
   ]);
   if (lessonRes.error && lessonRes.error.code !== "PGRST116") throw lessonRes.error;
   if (exercisesRes.error) throw exercisesRes.error;
   if (resourcesRes.error) throw resourcesRes.error;
-  return { lesson: lessonRes.data ?? null, exercises: exercisesRes.data ?? [], resources: resourcesRes.data ?? [] };
+  if (progressRes.error) throw progressRes.error;
+  return {
+    lesson: lessonRes.data ?? null,
+    exercises: exercisesRes.data ?? [],
+    resources: resourcesRes.data ?? [],
+    progress: progressRes.data ?? null,
+  };
 }
 
-export async function recordAttempt(supabase, { userId, exerciseId, dailyAssignmentId, response, isCorrect, score }) {
-  return supabase.from("exercise_attempts").insert({
+export async function recordAttempt(supabase, { userId, exerciseId, dailyAssignmentId, response, isCorrect, score, gradedBy }) {
+  const { error } = await supabase.from("exercise_attempts").insert({
     user_id: userId,
     exercise_id: exerciseId,
     daily_assignment_id: dailyAssignmentId ?? null,
     response,
     is_correct: isCorrect,
     score,
+    graded_by: gradedBy ?? "auto",
   });
+  if (error) throw error;
 }
 
 export async function logMistake(supabase, { userId, exerciseId, skillArea, description }) {
-  return supabase.from("mistake_logs").insert({
+  const { error } = await supabase.from("mistake_logs").insert({
     user_id: userId,
     exercise_id: exerciseId,
     skill_area: skillArea,
     description,
   });
+  if (error) throw error;
 }
 
-export async function markLessonProgress(supabase, { userId, lessonId, status, score }) {
-  return supabase.from("lesson_progress").upsert(
-    {
-      user_id: userId,
-      lesson_id: lessonId,
-      status,
-      score: score ?? null,
-      started_at: new Date().toISOString(),
-      completed_at: status === "completed" ? new Date().toISOString() : null,
-    },
-    { onConflict: "user_id,lesson_id" }
+/** Marks a lesson 'in_progress' on open. Can never set 'completed' --
+ * that transition is only ever computed and recorded by completeLesson()
+ * below; a database trigger (00030_lesson_mastery_system.sql) enforces
+ * this server-side regardless of what a client sends. Callers should also
+ * skip calling this at all when the lesson is already completed (see
+ * LessonDetail in learn/page.js), so reopening a finished lesson never
+ * even attempts to touch its status. */
+export async function markLessonInProgress(supabase, { userId, lessonId }) {
+  const { error } = await supabase.from("lesson_progress").upsert(
+    { user_id: userId, lesson_id: lessonId, status: "in_progress", started_at: new Date().toISOString() },
+    { onConflict: "user_id,lesson_id", ignoreDuplicates: false }
   );
+  if (error) throw error;
+}
+
+/** Authoritative lesson completion: a Postgres function recomputes
+ * required-activity completion and the objective mastery score from the
+ * caller's own exercise_attempts rows and records the result -- the
+ * client never gets to assert a status or score directly. Returns the
+ * resulting lesson_progress row. */
+export async function completeLesson(supabase, lessonId) {
+  const { data, error } = await supabase.rpc("complete_lesson", { p_lesson_id: lessonId });
+  if (error) throw error;
+  return data;
+}
+
+const OBJECTIVE_TYPES = new Set([
+  "multiple_choice",
+  "fill_blank",
+  "sentence_order",
+  "reading_comprehension",
+  "listening_comprehension",
+]);
+
+/** Everything the lesson-results view needs: a per-skill breakdown of the
+ * objective score, this lesson's unresolved mistakes, and whether the
+ * writing/speaking (subjective, excluded from mastery %) activities were
+ * at least attempted. */
+export async function getLessonResults(supabase, userId, lessonId) {
+  const { data: exercises, error: exercisesError } = await supabase
+    .from("exercises")
+    .select("id, type, skill, points")
+    .eq("lesson_id", lessonId)
+    .eq("status", "published");
+  if (exercisesError) throw exercisesError;
+
+  const exerciseIds = (exercises ?? []).map((e) => e.id);
+  const [attemptsRes, mistakesRes] = await Promise.all([
+    exerciseIds.length
+      ? supabase
+          .from("exercise_attempts")
+          .select("exercise_id, score, attempted_at")
+          .eq("user_id", userId)
+          .in("exercise_id", exerciseIds)
+          .order("attempted_at", { ascending: true })
+      : Promise.resolve({ data: [], error: null }),
+    exerciseIds.length
+      ? supabase
+          .from("mistake_logs")
+          .select("id, skill_area, description, resolved")
+          .eq("user_id", userId)
+          .in("exercise_id", exerciseIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (attemptsRes.error) throw attemptsRes.error;
+  if (mistakesRes.error) throw mistakesRes.error;
+
+  // Rows came back ordered oldest-first, so the last write for a given
+  // exercise in this Map is that exercise's most recent attempt.
+  const latestByExercise = new Map();
+  for (const a of attemptsRes.data ?? []) latestByExercise.set(a.exercise_id, a);
+
+  const skillBuckets = new Map();
+  let writingTotal = 0, writingDone = 0, speakingTotal = 0, speakingDone = 0;
+
+  for (const ex of exercises ?? []) {
+    const attempt = latestByExercise.get(ex.id);
+    if (ex.type === "writing_prompt") {
+      writingTotal += 1;
+      if (attempt) writingDone += 1;
+      continue;
+    }
+    if (ex.type === "speaking_prompt") {
+      speakingTotal += 1;
+      if (attempt) speakingDone += 1;
+      continue;
+    }
+    if (!OBJECTIVE_TYPES.has(ex.type)) continue;
+    const bucket = skillBuckets.get(ex.skill) ?? { skill: ex.skill, earned: 0, total: 0 };
+    bucket.total += ex.points;
+    if (attempt) bucket.earned += Math.min(Number(attempt.score) || 0, ex.points);
+    skillBuckets.set(ex.skill, bucket);
+  }
+
+  return {
+    skillBreakdown: Array.from(skillBuckets.values()),
+    mistakes: (mistakesRes.data ?? []).filter((m) => !m.resolved),
+    writing: writingTotal > 0 ? { total: writingTotal, done: writingDone } : null,
+    speaking: speakingTotal > 0 ? { total: speakingTotal, done: speakingDone } : null,
+  };
+}
+
+/** The next published lesson after this one: later in the same module/week
+ * if there is one, otherwise the first published lesson of the next
+ * published week. Returns null for the last lesson in the course. */
+export async function getNextLessonId(supabase, lessonId) {
+  const { data: current, error } = await supabase
+    .from("lessons")
+    .select("sort_order, module_id, modules(course_id, week_number)")
+    .eq("id", lessonId)
+    .single();
+  if (error) throw error;
+
+  const { data: laterInModule, error: laterError } = await supabase
+    .from("lessons")
+    .select("id")
+    .eq("module_id", current.module_id)
+    .eq("status", "published")
+    .gt("sort_order", current.sort_order)
+    .order("sort_order", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (laterError) throw laterError;
+  if (laterInModule) return laterInModule.id;
+
+  const { data: nextModule, error: nextModuleError } = await supabase
+    .from("modules")
+    .select("id")
+    .eq("course_id", current.modules.course_id)
+    .eq("week_number", current.modules.week_number + 1)
+    .eq("status", "published")
+    .maybeSingle();
+  if (nextModuleError) throw nextModuleError;
+  if (!nextModule) return null;
+
+  const { data: firstLesson, error: firstLessonError } = await supabase
+    .from("lessons")
+    .select("id")
+    .eq("module_id", nextModule.id)
+    .eq("status", "published")
+    .order("sort_order", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (firstLessonError) throw firstLessonError;
+  return firstLesson?.id ?? null;
 }
 
 export async function addVocabularyToFlashcards(supabase, userId, vocabularyIds) {
   if (!vocabularyIds?.length) return;
   const rows = vocabularyIds.map((vocabulary_id) => ({ user_id: userId, vocabulary_id }));
-  return supabase.from("flashcards").upsert(rows, { onConflict: "user_id,vocabulary_id", ignoreDuplicates: true });
+  const { error } = await supabase.from("flashcards").upsert(rows, { onConflict: "user_id,vocabulary_id", ignoreDuplicates: true });
+  if (error) throw error;
 }

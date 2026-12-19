@@ -12,7 +12,10 @@ import {
   getLessonDetail,
   recordAttempt,
   logMistake,
-  markLessonProgress,
+  markLessonInProgress,
+  completeLesson,
+  getLessonResults,
+  getNextLessonId,
   addVocabularyToFlashcards,
 } from "@/lib/queries/curriculum";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -166,7 +169,8 @@ function LessonRow({ lesson }) {
         <Icon className={`size-4 ${status === "completed" ? "text-primary" : "text-muted-foreground"}`} />
         {lesson.title}
       </span>
-      <span className="text-xs text-muted-foreground">
+      <span className="flex items-center gap-2 text-xs text-muted-foreground">
+        {lesson.progress?.is_mastered && <Badge variant="outline" className="text-[10px]">Mastered</Badge>}
         {disabled ? "Coming soon" : `~${lesson.estimated_minutes} min`}
       </span>
     </button>
@@ -174,19 +178,42 @@ function LessonRow({ lesson }) {
 }
 
 function LessonDetail({ lessonId }) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const showEnglish = profile?.preferred_explanation_language !== "de";
   const supabase = getSupabaseBrowserClient();
   const [index, setIndex] = useState(0);
   const [doneCount, setDoneCount] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const [retryVersion, setRetryVersion] = useState(0);
+  const [breakdown, setBreakdown] = useState(undefined);
+  const [finishState, setFinishState] = useState("idle"); // idle | saving | error
+  const [finishError, setFinishError] = useState(null);
 
-  const { data: detail, error, reload } = useAsyncData(() => getLessonDetail(supabase, lessonId), [lessonId]);
+  const { data: detail, error, reload } = useAsyncData(
+    () => (user ? getLessonDetail(supabase, lessonId, user.id) : Promise.resolve(undefined)),
+    [lessonId, user?.id]
+  );
+  const { data: nextLessonId } = useAsyncData(() => getNextLessonId(supabase, lessonId), [lessonId]);
+
+  const isCompleted = detail?.progress?.status === "completed" && !retrying;
 
   useEffect(() => {
-    if (user && lessonId) {
-      markLessonProgress(supabase, { userId: user.id, lessonId, status: "in_progress" });
+    // Never reset a completed lesson back to in_progress just by opening
+    // it again -- only mark in_progress while it genuinely isn't done yet.
+    if (user && lessonId && detail && detail.progress?.status !== "completed") {
+      markLessonInProgress(supabase, { userId: user.id, lessonId }).catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, lessonId]);
+  }, [user?.id, lessonId, detail?.progress?.status]);
+
+  useEffect(() => {
+    if (isCompleted && user && breakdown === undefined) {
+      getLessonResults(supabase, user.id, lessonId)
+        .then(setBreakdown)
+        .catch(() => setBreakdown(null));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isCompleted, user?.id, lessonId]);
 
   const handleComplete = useCallback(
     async (exercise, result) => {
@@ -196,6 +223,7 @@ function LessonDetail({ lessonId }) {
         response: result.response,
         isCorrect: result.isCorrect,
         score: result.score,
+        gradedBy: result.assessmentMethod,
       });
 
       if (result.gradable && result.isCorrect === false) {
@@ -217,15 +245,51 @@ function LessonDetail({ lessonId }) {
   );
 
   async function finishLesson() {
-    await markLessonProgress(supabase, { userId: user.id, lessonId, status: "completed" });
-    toast.success("Lesson completed!");
+    setFinishState("saving");
+    setFinishError(null);
+    try {
+      // The server (complete_lesson()) recomputes the result from this
+      // learner's own exercise_attempts -- nothing here asserts a status
+      // or score. Only once that, and the results it's built from, have
+      // actually been read back do we show a "completed" state at all.
+      await completeLesson(supabase, lessonId);
+      const freshBreakdown = await getLessonResults(supabase, user.id, lessonId);
+      setBreakdown(freshBreakdown);
+      await reload();
+      setRetrying(false);
+      setFinishState("idle");
+    } catch (err) {
+      setFinishState("error");
+      setFinishError(err?.message || "Could not save your result. Please try again.");
+    }
+  }
+
+  function retryLesson() {
+    setRetrying(true);
+    setBreakdown(undefined);
+    setIndex(0);
+    setDoneCount(0);
+    setRetryVersion((v) => v + 1);
   }
 
   if (error) return <ErrorState message={`Could not load this lesson: ${error}`} onRetry={reload} />;
   if (detail === undefined) return <Skeleton className="h-64" />;
   if (!detail?.lesson) return <p>Lesson not found.</p>;
 
-  const { lesson, exercises, resources } = detail;
+  const { lesson, exercises, resources, progress } = detail;
+
+  if (isCompleted) {
+    return (
+      <LessonResults
+        lesson={lesson}
+        progress={progress}
+        breakdown={breakdown}
+        nextLessonId={nextLessonId}
+        onRetry={retryLesson}
+      />
+    );
+  }
+
   const allDone = exercises.length > 0 && doneCount >= exercises.length;
 
   return (
@@ -241,10 +305,11 @@ function LessonDetail({ lessonId }) {
 
       <div className="space-y-6">
         {exercises.map((ex, i) => (
-          <Card key={ex.id} className={i > index ? "opacity-50 pointer-events-none" : ""}>
+          <Card key={`${ex.id}-${retryVersion}`} className={i > index ? "opacity-50 pointer-events-none" : ""}>
             <CardContent className="pt-6">
               <ExerciseRunner
                 exercise={ex}
+                showEnglish={showEnglish}
                 onComplete={(result) => {
                   handleComplete(ex, result);
                   setIndex((idx) => Math.max(idx, i + 1));
@@ -268,11 +333,94 @@ function LessonDetail({ lessonId }) {
         </Card>
       )}
 
-      {allDone && (
-        <Button size="lg" className="w-full" onClick={finishLesson}>
-          Mark lesson complete
+      {allDone && finishState === "error" && (
+        <ErrorState message={finishError} onRetry={finishLesson} />
+      )}
+
+      {allDone && finishState !== "error" && (
+        <Button size="lg" className="w-full" disabled={finishState === "saving"} onClick={finishLesson}>
+          {finishState === "saving" ? "Saving your result..." : "Finish lesson"}
         </Button>
       )}
+    </div>
+  );
+}
+
+function LessonResults({ lesson, progress, breakdown, nextLessonId, onRetry }) {
+  const passed = !!progress?.is_mastered;
+  const pct = progress?.score != null ? Math.round(progress.score) : null;
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <Button variant="ghost" size="sm" asChild className="-ml-2">
+        <a href="/learn"><ArrowLeft className="size-4" /> Back to curriculum</a>
+      </Button>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <CardTitle>{lesson.title}</CardTitle>
+            <Badge variant={passed ? "default" : "secondary"}>{passed ? "Mastered" : "Not yet mastered"}</Badge>
+          </div>
+          <CardDescription>
+            {pct != null ? `Objective score: ${pct}%` : "No auto-graded exercises in this lesson."}
+            {" "}&middot; {progress?.required_completed ?? 0}/{progress?.required_total ?? 0} activities completed
+            {pct != null && <> &middot; passing threshold 80%</>}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {breakdown === undefined && <Skeleton className="h-24" />}
+          {breakdown === null && <p className="text-sm text-muted-foreground">Could not load the detailed breakdown.</p>}
+          {breakdown && (
+            <>
+              {breakdown.skillBreakdown.length > 0 && (
+                <div>
+                  <p className="text-sm font-medium mb-2">Skill breakdown</p>
+                  <div className="space-y-1">
+                    {breakdown.skillBreakdown.map((s) => (
+                      <div key={s.skill} className="flex items-center justify-between text-sm">
+                        <span className="capitalize">{s.skill}</span>
+                        <span className="text-muted-foreground">
+                          {s.total > 0 ? Math.round((s.earned / s.total) * 100) : 0}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {(breakdown.writing || breakdown.speaking) && (
+                <div>
+                  <p className="text-sm font-medium mb-2">Speaking & writing (self/partner-assessed, not counted toward mastery %)</p>
+                  <div className="space-y-1 text-sm text-muted-foreground">
+                    {breakdown.writing && <p>Writing: {breakdown.writing.done}/{breakdown.writing.total} completed</p>}
+                    {breakdown.speaking && <p>Speaking: {breakdown.speaking.done}/{breakdown.speaking.total} completed</p>}
+                  </div>
+                </div>
+              )}
+              {breakdown.mistakes.length > 0 && (
+                <div>
+                  <p className="text-sm font-medium mb-2">Mistakes to review</p>
+                  <ul className="space-y-1 text-sm text-muted-foreground list-disc pl-5">
+                    {breakdown.mistakes.map((m) => <li key={m.id}>{m.description}</li>)}
+                  </ul>
+                </div>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={onRetry}>Retry lesson</Button>
+        <Button variant="outline" asChild>
+          <a href="/progress">Review mistakes</a>
+        </Button>
+        {nextLessonId ? (
+          <Button asChild><a href={`/learn?lesson=${nextLessonId}`}>Next lesson</a></Button>
+        ) : (
+          <Button asChild><a href="/dashboard">Back to dashboard</a></Button>
+        )}
+      </div>
     </div>
   );
 }
