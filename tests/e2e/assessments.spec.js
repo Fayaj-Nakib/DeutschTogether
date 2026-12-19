@@ -13,8 +13,13 @@ test("taking the Week 1-4 checkpoint assessment auto-grades objective answers an
   await page.getByRole("link", { name: "Assessments" }).click();
   await page.waitForURL("**/assessments");
 
-  await expect(page.getByText("Week 1-4 Checkpoint", { exact: false })).toBeVisible();
-  await page.getByRole("button", { name: "Start" }).click();
+  // A "Practice" assessment also exists now (see migration 00022 /
+  // seed.sql), scoped separately from this "Weekly checkpoints" one --
+  // scope the click to this specific card so it isn't ambiguous with the
+  // practice assessment's own "Start" button.
+  const checkpointCard = page.locator('[data-slot="card"]', { hasText: "Week 1-4 Checkpoint" });
+  await expect(checkpointCard).toBeVisible();
+  await checkpointCard.getByRole("button", { name: "Start" }).click();
   await page.waitForURL("**/assessments?assessment=*");
 
   // Q1 (multiple_choice, grammar): "Hallo" is correct.

@@ -52,44 +52,68 @@ function AssessmentList() {
   if (error) return <ErrorState message={`Could not load assessments: ${error}`} onRetry={reload} />;
   if (rows === undefined) return <Skeleton className="h-64" />;
 
+  const groups = [
+    { type: "practice", title: "Practice", description: "Low-stakes, for trying out what you just learned." },
+    { type: "checkpoint", title: "Weekly checkpoints", description: "Covers a few weeks of material together." },
+    { type: "exam", title: "Formal exams", description: "Exam-style, covering a full level." },
+  ];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold">Weekly assessments</h1>
+        <h1 className="text-2xl font-bold">Assessments</h1>
         <p className="text-muted-foreground">
           Scoring weights: Speaking 30 &middot; Listening 20 &middot; Reading 15 &middot; Writing 15 &middot;
           Grammar 10 &middot; Vocabulary 10.
         </p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {rows.map((a) => (
-          <Card key={a.id}>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-base">{a.title}</CardTitle>
-                <Badge variant="secondary">{a.cefr_levels?.code}</Badge>
-              </div>
-              <CardDescription>Week {a.week_number}</CardDescription>
-            </CardHeader>
-            <CardContent className="flex items-center justify-between">
-              {a.attempt?.status === "graded" ? (
-                <span className="text-sm">Score: {a.attempt.total_score}/{a.attempt.max_score}</span>
-              ) : (
-                <span className="text-sm text-muted-foreground">{a.assessment_questions?.length ?? 0} questions</span>
-              )}
-              <Button size="sm" onClick={() => router.push(`/assessments?assessment=${a.id}`)}>
-                {a.attempt?.status === "graded" ? "Review" : a.attempt ? "Resume" : "Start"}
-              </Button>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      {groups.map((group) => {
+        const groupRows = rows.filter((a) => (a.assessment_type ?? "checkpoint") === group.type);
+        if (groupRows.length === 0) return null;
+        return (
+          <div key={group.type} className="space-y-3">
+            <div>
+              <h2 className="text-lg font-semibold">{group.title}</h2>
+              <p className="text-sm text-muted-foreground">{group.description}</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {groupRows.map((a) => (
+                <Card key={a.id}>
+                  <CardHeader>
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-base">{a.title}</CardTitle>
+                      <Badge variant="secondary">{a.cefr_levels?.code}</Badge>
+                    </div>
+                    <CardDescription>
+                      Week {a.week_number}
+                      {a.recommended_after_week && (
+                        <> &middot; Recommended after Week {a.recommended_after_week}</>
+                      )}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex items-center justify-between">
+                    {a.attempt?.status === "graded" ? (
+                      <span className="text-sm">Score: {a.attempt.total_score}/{a.attempt.max_score}</span>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">{a.assessment_questions?.length ?? 0} questions</span>
+                    )}
+                    <Button size="sm" onClick={() => router.push(`/assessments?assessment=${a.id}`)}>
+                      {a.attempt?.status === "graded" ? "Review" : a.attempt ? "Resume" : "Start"}
+                    </Button>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
 function AssessmentAttempt({ assessmentId }) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const showEnglish = profile?.preferred_explanation_language !== "de";
   const supabase = getSupabaseBrowserClient();
   const router = useRouter();
   const [assessment, setAssessment] = useState(undefined);
@@ -197,7 +221,12 @@ function AssessmentAttempt({ assessmentId }) {
               <Card key={q.id}>
                 <CardContent className="pt-6 space-y-3">
                   <div className="flex items-center justify-between">
-                    <p className="font-medium">{q.prompt}</p>
+                    <div>
+                      <p className="font-medium">{showEnglish && q.prompt_en ? q.prompt_en : q.prompt}</p>
+                      {showEnglish && q.prompt_en && (
+                        <p className="text-xs text-muted-foreground mt-0.5">{q.prompt}</p>
+                      )}
+                    </div>
                     <Badge variant="outline">{q.max_score} pts</Badge>
                   </div>
                   {q.content?.options ? (
