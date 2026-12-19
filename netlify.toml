@@ -1,0 +1,41 @@
+# Netlify hosting config for this project's static export.
+#
+# next.config.mjs sets output: "export" (see docs/ARCHITECTURE.md), so
+# `npm run build` writes fully pre-rendered HTML per route directly into
+# out/ -- e.g. out/admin.html, out/dashboard.html, out/404.html, each a
+# real file, not a single SPA index.html with client-side-only routing.
+#
+# No [[redirects]] rules are needed for routing: Netlify's static-file
+# matching serves <path>.html for a request to /<path> by default (its
+# "pretty URLs" behaviour, on by default, no config required), and
+# automatically serves a root-level 404.html for any unmatched path with
+# no redirect rule (both confirmed against docs.netlify.com, Dec 2026).
+# Do NOT add a catch-all `/* /index.html 200` rewrite -- for this
+# multi-page static export that would break the custom 404 page and is
+# unnecessary, since every real route already has its own prerendered file.
+[build]
+  command = "npm run build"
+  publish = "out"
+
+[build.environment]
+  # Matches this project's current local Node version. Next.js 16 requires
+  # a current Node LTS; pin explicitly so Netlify's build doesn't silently
+  # pick a different default over time.
+  NODE_VERSION = "22"
+
+# NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are required at
+# BUILD time, not request time -- this is a static export, so there is no
+# server to read env vars at runtime. They must be set as site environment
+# variables in the Netlify UI (Project configuration > Environment
+# variables) before the first build. Both are safe to expose publicly (see
+# .env.example and docs/SECURITY.md: every table is RLS-protected). Never
+# put real values in this file, and never put the service_role key in a
+# NEXT_PUBLIC_* variable anywhere.
+
+[[headers]]
+  # Next's static export content-hashes everything under _next/static, so
+  # these files are safe to cache immutably -- a code change always ships
+  # under a new hashed filename instead of overwriting this one.
+  for = "/_next/static/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
