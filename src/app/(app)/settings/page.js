@@ -184,7 +184,7 @@ export default function SettingsPage() {
                 <SelectTrigger id="settings-explanation-lang"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {EXPLANATION_LANGUAGES.map((l) => (
-                    <SelectItem key={l} value={l}>{{ en: "English", bn: "Bangla", de: "Deutsch" }[l]}</SelectItem>
+                    <SelectItem key={l} value={l}>{{ en: "English", de: "Deutsch" }[l]}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

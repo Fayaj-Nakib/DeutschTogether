@@ -32,7 +32,7 @@ export const resetPasswordSchema = z
   });
 
 export const CEFR_LEVELS = ["A1", "A2", "B1", "B2"];
-export const EXPLANATION_LANGUAGES = ["en", "bn", "de"];
+export const EXPLANATION_LANGUAGES = ["en", "de"];
 
 export const onboardingSchema = z.object({
   displayName: z.string().trim().min(1).max(60),

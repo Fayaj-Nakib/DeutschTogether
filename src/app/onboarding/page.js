@@ -121,6 +121,7 @@ export default function OnboardingPage() {
           available_minutes_per_day: data.availableMinutesPerDay,
           preferred_study_days: data.preferredStudyDays,
           start_date: data.startDate,
+          onboarding_completed_at: new Date().toISOString(),
         })
         .eq("user_id", userId),
     ]);
@@ -224,7 +225,7 @@ export default function OnboardingPage() {
                 <SelectContent>
                   {EXPLANATION_LANGUAGES.map((l) => (
                     <SelectItem key={l} value={l}>
-                      {{ en: "English", bn: "Bangla", de: "Deutsch" }[l]}
+                      {{ en: "English", de: "Deutsch" }[l]}
                     </SelectItem>
                   ))}
                 </SelectContent>

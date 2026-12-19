@@ -10,6 +10,7 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
   const [role, setRole] = useState("learner");
+  const [onboardingCompleted, setOnboardingCompleted] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const loadProfile = useCallback(
@@ -17,14 +18,17 @@ export function AuthProvider({ children }) {
       if (!userId) {
         setProfile(null);
         setRole("learner");
+        setOnboardingCompleted(null);
         return;
       }
-      const [{ data: profileRow }, { data: roleRow }] = await Promise.all([
+      const [{ data: profileRow }, { data: roleRow }, { data: prefsRow }] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
         supabase.from("user_roles").select("role").eq("user_id", userId).maybeSingle(),
+        supabase.from("learner_preferences").select("onboarding_completed_at").eq("user_id", userId).maybeSingle(),
       ]);
       setProfile(profileRow ?? null);
       setRole(roleRow?.role ?? "learner");
+      setOnboardingCompleted(!!prefsRow?.onboarding_completed_at);
     },
     [supabase]
   );
@@ -63,11 +67,15 @@ export function AuthProvider({ children }) {
       profile,
       role,
       isAdmin: role === "admin",
+      // null while loading/signed-out; a real boolean once a session's
+      // learner_preferences row has been fetched. Callers that need to
+      // gate on this (see useRequireAuth) should wait for `!loading`.
+      onboardingCompleted,
       loading,
       refreshProfile,
       signOut,
     }),
-    [session, profile, role, loading, refreshProfile, signOut]
+    [session, profile, role, onboardingCompleted, loading, refreshProfile, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

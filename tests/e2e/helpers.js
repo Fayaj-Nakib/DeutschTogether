@@ -141,3 +141,44 @@ export async function signUpAndOnboard(page, { displayName, email, password = "T
   // actually painted, not just a URL match -- see waitForAppShell.
   await waitForAppShell(page);
 }
+
+/**
+ * Signs up and confirms email (via the real UI signup form, so the
+ * private-beta/email-confirmation flow is exercised exactly as a real
+ * learner would hit it), but deliberately stops the moment /onboarding is
+ * reached, without clicking "Start learning" -- reproducing the
+ * hosted-beta finding of a confirmed, logged-in user who has never
+ * completed onboarding. Used by tests of the onboarding route guard
+ * (see useRequireAuth's requireOnboarding option).
+ */
+export async function signUpWithoutOnboarding(page, { displayName, email, password = "Test-password-123!" }) {
+  await inviteToBeta(email);
+  await page.goto("/signup");
+  await page.getByLabel("Display name").fill(displayName);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm password").fill(password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL("**/onboarding", { timeout: 15000 });
+}
+
+/**
+ * Marks a signed-up user's onboarding as completed directly via the
+ * service role, without creating an enrollment row -- the one state the
+ * UI itself cannot easily produce (its own onboarding form always
+ * auto-enrolls), needed to exercise the Learn page's direct enrollment UI
+ * for a learner who has finished onboarding but has no course yet.
+ */
+export async function markOnboardingCompletedWithoutEnrolling(email) {
+  const admin = adminTestClient();
+  if (!admin) throw new Error("No .env.test.local -- copy .env.test.example to run E2E tests.");
+  const { data: userList, error: listError } = await admin.auth.admin.listUsers();
+  if (listError) throw listError;
+  const match = userList.users.find((u) => u.email === email);
+  if (!match) throw new Error(`No user found for ${email}`);
+  const { error } = await admin
+    .from("learner_preferences")
+    .update({ onboarding_completed_at: new Date().toISOString() })
+    .eq("user_id", match.id);
+  if (error) throw error;
+}

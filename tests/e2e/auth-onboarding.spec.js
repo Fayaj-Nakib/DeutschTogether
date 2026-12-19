@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { signUpAndOnboard, freshEmail } from "./helpers";
+import { signUpAndOnboard, signUpWithoutOnboarding, freshEmail } from "./helpers";
 
 test("signup -> onboarding -> dashboard shows a real assignment", async ({ page }) => {
   const email = freshEmail("onboard");
@@ -27,6 +27,22 @@ test("signed-out visitor is redirected away from the dashboard", async ({ page }
   await page.goto("/dashboard");
   await page.waitForURL("**/login");
   await expect(page.getByText("Log in to continue your German practice.")).toBeVisible();
+});
+
+test("a confirmed user who never finished onboarding is redirected there instead of reaching the dashboard", async ({ page }) => {
+  // Hosted-beta finding: a confirmed, logged-in user could previously land
+  // straight on /dashboard with no course and no way to get one. This
+  // signs up and deliberately stops right at /onboarding (never clicks
+  // "Start learning"), then tries to navigate straight to protected pages
+  // and confirms the route guard sends them back to /onboarding every time.
+  const email = freshEmail("not-onboarded");
+  await signUpWithoutOnboarding(page, { displayName: "Not Onboarded Yet", email });
+
+  await page.goto("/dashboard");
+  await page.waitForURL("**/onboarding", { timeout: 15000 });
+
+  await page.goto("/learn");
+  await page.waitForURL("**/onboarding", { timeout: 15000 });
 });
 
 test("signup for an email with no beta invitation is rejected, not silently hidden", async ({ page }) => {
