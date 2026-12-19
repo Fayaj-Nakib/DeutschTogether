@@ -1,6 +1,7 @@
 import { config } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 import path from "node:path";
+import { assertNotProduction } from "../support/guard-against-production.js";
 
 config({ path: path.resolve(process.cwd(), ".env.test.local") });
 
@@ -8,15 +9,19 @@ let counter = 0;
 
 /**
  * Service-role client for test setup only (e.g. promoting a test user to
- * admin so an E2E test can exercise admin-only pages). Never shipped to
- * the app; only works against the local Supabase instance started by
- * `npx supabase start`. Returns null if .env.test.local isn't set up, so
+ * admin so an E2E test can exercise admin-only pages, or inviting a fresh
+ * email past the private-beta gate). Never shipped to the app. Normally
+ * targets the local Supabase instance started by `npx supabase start`;
+ * can target a remote project (e.g. disposable staging, per
+ * docs/DEPLOYMENT.md Step 6) only with an explicit opt-in -- see
+ * assertNotProduction. Returns null if .env.test.local isn't set up, so
  * callers can skip admin-only tests gracefully instead of crashing.
  */
 export function adminTestClient() {
   const url = process.env.SUPABASE_URL || "http://127.0.0.1:54321";
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!key) return null;
+  assertNotProduction(url);
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 

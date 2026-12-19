@@ -1,6 +1,7 @@
 import { config } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 import path from "node:path";
+import { assertNotProduction } from "../support/guard-against-production.js";
 
 config({ path: path.resolve(process.cwd(), ".env.test.local") });
 
@@ -12,8 +13,14 @@ export function hasTestCredentials() {
   return Boolean(ANON_KEY && SERVICE_ROLE_KEY);
 }
 
-/** Service-role client: bypasses RLS. Test setup/teardown only, never shipped to the app. */
+/**
+ * Service-role client: bypasses RLS. Test setup/teardown only, never
+ * shipped to the app. Can target a remote project (e.g. disposable
+ * staging, per docs/DEPLOYMENT.md Step 6) only with an explicit opt-in --
+ * see assertNotProduction.
+ */
 export function adminClient() {
+  assertNotProduction(SUPABASE_URL);
   return createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
