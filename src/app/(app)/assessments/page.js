@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useAsyncData } from "@/hooks/use-async-data";
@@ -16,7 +16,9 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { GermanCharKeys } from "@/components/exercises/german-char-keys";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
 import { ArrowLeft } from "lucide-react";
@@ -242,12 +244,10 @@ function AssessmentAttempt({ assessmentId }) {
                       ))}
                     </RadioGroup>
                   ) : q.grading_mode === "auto" ? (
-                    <input
-                      aria-label={`Your answer: ${q.prompt}`}
-                      className="w-full rounded-md border px-3 py-2 text-sm"
-                      placeholder="Your answer"
+                    <AutoGradedTextAnswer
+                      question={q}
                       value={responses[q.id] ?? ""}
-                      onChange={(e) => setResponse(q.id, e.target.value)}
+                      onChange={(v) => setResponse(q.id, v)}
                     />
                   ) : (
                     <SelfAssessedQuestion question={q} value={responses[q.id]} onChange={(v) => setResponse(q.id, v)} />
@@ -264,12 +264,31 @@ function AssessmentAttempt({ assessmentId }) {
   );
 }
 
+function AutoGradedTextAnswer({ question, value, onChange }) {
+  const inputRef = useRef(null);
+  return (
+    <div>
+      <GermanCharKeys targetRef={inputRef} value={value} onInsert={onChange} />
+      <Input
+        ref={inputRef}
+        aria-label={`Your answer: ${question.prompt}`}
+        placeholder="Your answer"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
+  );
+}
+
 function SelfAssessedQuestion({ question, value, onChange }) {
   const text = value?.text ?? "";
   const selfScore = value?.selfScore;
+  const textareaRef = useRef(null);
   return (
     <div className="space-y-2">
+      <GermanCharKeys targetRef={textareaRef} value={text} onInsert={(v) => onChange({ text: v, selfScore })} />
       <Textarea
+        ref={textareaRef}
         aria-label={`Your answer: ${question.prompt}`}
         placeholder="Write or describe your spoken answer here"
         value={text}

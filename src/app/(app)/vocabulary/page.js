@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useAsyncData } from "@/hooks/use-async-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { GermanCharKeys } from "@/components/exercises/german-char-keys";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
 import { Plus, Trash2 } from "lucide-react";
@@ -22,6 +23,8 @@ import { toast } from "sonner";
 export default function VocabularyPage() {
   const { user } = useAuth();
   const supabase = getSupabaseBrowserClient();
+  const germanWordRef = useRef(null);
+  const exampleDeRef = useRef(null);
   const [tab, setTab] = useState("library");
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -96,7 +99,8 @@ export default function VocabularyPage() {
                 <div className="grid grid-cols-3 gap-2">
                   <div className="col-span-2 space-y-1">
                     <Label htmlFor="vocab-german-word">German word</Label>
-                    <Input id="vocab-german-word" value={form.germanWord} onChange={(e) => setForm((f) => ({ ...f, germanWord: e.target.value }))} />
+                    <GermanCharKeys targetRef={germanWordRef} value={form.germanWord} onInsert={(v) => setForm((f) => ({ ...f, germanWord: v }))} />
+                    <Input id="vocab-german-word" ref={germanWordRef} value={form.germanWord} onChange={(e) => setForm((f) => ({ ...f, germanWord: e.target.value }))} />
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="vocab-article">Article</Label>
@@ -109,7 +113,8 @@ export default function VocabularyPage() {
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="vocab-example-de">Example sentence (German)</Label>
-                  <Input id="vocab-example-de" value={form.exampleSentenceDe} onChange={(e) => setForm((f) => ({ ...f, exampleSentenceDe: e.target.value }))} />
+                  <GermanCharKeys targetRef={exampleDeRef} value={form.exampleSentenceDe} onInsert={(v) => setForm((f) => ({ ...f, exampleSentenceDe: v }))} />
+                  <Input id="vocab-example-de" ref={exampleDeRef} value={form.exampleSentenceDe} onChange={(e) => setForm((f) => ({ ...f, exampleSentenceDe: e.target.value }))} />
                 </div>
                 <DialogFooter>
                   <Button type="submit">Save</Button>
