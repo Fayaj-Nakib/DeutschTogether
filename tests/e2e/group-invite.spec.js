@@ -59,18 +59,31 @@ test("two users: create a private group, invite, and accept, then schedule and R
     await expect(pageB.getByText(topic)).toBeVisible();
     await pageB.getByRole("button", { name: "Can't make it" }).click();
 
-    // Verify the RSVPs actually persisted server-side for the right
-    // user, not just that clicking the button didn't error.
+    // Verify the RSVPs actually persisted server-side for the right user,
+    // not just that clicking the button didn't error. rsvp() (groups/page.js)
+    // has no success toast or other UI signal to wait on -- it just awaits
+    // setRsvp() and calls onChange() -- so this polls the DB directly
+    // instead of asserting once immediately after the click, which raced
+    // against each click's own async write under heavy system load (both
+    // writes are real and do complete; they just hadn't always committed
+    // yet at the instant a single immediate read ran).
     const admin = adminTestClient();
     if (admin) {
-      const { data: session } = await admin
-        .from("practice_sessions")
-        .select("id, session_participants(user_id, rsvp_status)")
-        .eq("topic", topic)
-        .single();
-      const statuses = Object.fromEntries(session.session_participants.map((p) => [p.user_id, p.rsvp_status]));
-      expect(Object.values(statuses)).toContain("going");
-      expect(Object.values(statuses)).toContain("not_going");
+      await expect
+        .poll(
+          async () => {
+            const { data: session } = await admin
+              .from("practice_sessions")
+              .select("id, session_participants(user_id, rsvp_status)")
+              .eq("topic", topic)
+              .single();
+            return Object.values(
+              Object.fromEntries(session.session_participants.map((p) => [p.user_id, p.rsvp_status])),
+            ).sort();
+          },
+          { timeout: 20000 },
+        )
+        .toEqual(["going", "not_going"]);
     }
   } finally {
     await contextA.close();

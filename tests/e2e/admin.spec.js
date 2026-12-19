@@ -65,6 +65,13 @@ test("an admin can view metrics, publish content, and manage resources", async (
 });
 
 test("an admin can invite a new learner through the UI, who can then sign up", async ({ page, browser }) => {
+  // This test chains two full signups (each its own first-visit route
+  // compiles in dev mode), a promotion, two page reloads, and a second
+  // browser context -- legitimately more real work than the 30s default
+  // budgets for, especially under load. See the equivalent note in
+  // settings-account.spec.js for the same category of fix.
+  test.setTimeout(75000);
+
   const adminEmail = freshEmail("invite-admin");
   await signUpAndOnboard(page, { displayName: "Invite Admin", email: adminEmail });
   await promoteToAdminByEmail(adminEmail);
