@@ -1,0 +1,165 @@
+# Curriculum
+
+## Hierarchy
+
+```
+Language (German) -> CEFR level (A1/A2/B1/B2) -> Course -> Module (one per week) -> Lesson -> Exercise
+                                                                              \-> curriculum_resources (links, not reproduced material)
+```
+
+A `course` is a specific run of a level's content (e.g. "A1 Foundations -- 16-Week Plan"); each
+`module` is one week of that course; each `module` has one `lesson` in the current seed, which
+holds the week's vocabulary set and exercises. This leaves room for a course to later split a week
+into multiple lessons without a schema change.
+
+Every `courses` / `modules` / `lessons` / `exercises` row has a `status`: `draft` (admin-only,
+being written), `published` (fully usable now), or `planned` (visible in the roadmap as "coming
+soon" but not yet usable -- modules/lessons only). See docs/SECURITY.md for how RLS enforces this
+visibility split.
+
+**Nothing in this app claims that completing this curriculum equals an official CEFR
+certification.** It is original self-study/practice content, not an accredited course.
+
+## The 16-week A1 plan
+
+Seeded in `supabase/seed.sql`. Weeks 1-6 are fully authored (vocabulary, exercises across every
+skill type, and resource links) and `published`. Weeks 7-16 exist as `modules` rows with the
+correct title and week number, marked `planned`, so the full roadmap is visible to a learner from
+day one -- but have no lesson content yet.
+
+| Week | Topic | Status |
+|---|---|---|
+| 1 | Greetings and introductions | published |
+| 2 | Countries and languages | published |
+| 3 | Numbers and personal information | published |
+| 4 | Food, drinks and ordering | published |
+| 5 | Shopping and prices | published |
+| 6 | Daily routines and time | published |
+| 7 | Directions and city navigation | planned |
+| 8 | Public transportation | planned |
+| 9 | Family and social communication | planned |
+| 10 | Housing and accommodation | planned |
+| 11 | Appointments | planned |
+| 12 | Everyday needs and health-related vocabulary | planned |
+| 13 | Education and professions | planned |
+| 14 | Employment communication | planned |
+| 15 | Past experiences | planned |
+| 16 | Revision and assessment | planned |
+
+Each published week's lesson includes 8-13 vocabulary entries (word, meaning, article/plural where
+relevant, an example sentence) and 8-9 exercises spanning vocabulary (flashcard_set), grammar
+(multiple_choice / fill_blank / sentence_order), reading and listening comprehension, a writing
+prompt, and a speaking prompt -- i.e. every module touches every skill named in the brief, not
+just vocabulary. Each week also links 2 curated external resources (DW Nicos Weg, Goethe-Institut,
+VHS-Lernportal, Easy German, or Netzwerk neu -- official pages/chapter references only; nothing
+from these providers is copied into this app). A general, lesson-independent resource section
+additionally covers all of those providers plus LEO/PONS/DWDS dictionaries.
+
+Extending weeks 7-16 (or adding A2+) means writing new `modules`/`lessons`/`exercises`/
+`vocabulary`/`curriculum_resources` rows following the schema below -- either by hand in
+`supabase/seed.sql`-style SQL, or via Supabase Studio against a running instance, or through the
+admin UI's course/module/lesson creation dialogs (`src/app/(app)/admin/page.js`) for structural
+rows. There is currently no in-app authoring UI for exercise JSON content itself (see
+docs/ROADMAP.md) -- that's added directly in Studio using the schema below.
+
+## Educational content audit (2026-12-19)
+
+A line-by-line review of weeks 1-6's actual German content in `supabase/seed.sql` (grammar,
+vocabulary, exercise answer keys, and progressive difficulty), performed as part of the
+beta-readiness audit. **This review was done by the AI assistant, not a qualified German teacher
+or native speaker -- it should still be read by one before a wider beta, per the item below.**
+
+**One real inaccuracy found and fixed:** Week 1's fourth grammar exercise asked learners to fill
+in "Wie ___ du?" using a form of "sein", with the accepted answer "bist". The resulting sentence,
+"Wie bist du?", does not idiomatically mean "how are you" in German (it asks what someone is
+*like*, i.e. about character/nature) -- the correct phrase for that, "Wie geht es dir?"/"Wie geht
+es Ihnen?", is already taught correctly elsewhere in the same lesson (its sentence-order exercise
+and reading dialogue). Teaching the two side by side without distinguishing them risked a learner
+coming away believing "Wie bist du?" means "how are you". Fixed by changing the exercise to "Wie
+___ dein Name?" (accepted: "ist") -- it keeps the same grammar point (conjugating "sein" with
+"du"/"er/sie/es") but now produces a sentence that is both correct and already present as the
+lesson's own vocabulary example for "der Name" ("Wie ist dein Name?"), and the explanation text now
+explicitly calls out that "sein" + "du" is not how German asks "how are you".
+
+**One overclaim found and corrected:** Week 3's lesson description said "Count from 0-100", but
+the seeded vocabulary only includes four number words (null, eins, zehn, zwanzig) -- the full
+teen/tens/compound number system (elf-neunzehn, dreißig-neunzig, compounds like einundzwanzig) is
+never explicitly taught, only used unexplained inside later exercises' audio/reading text. The
+description has been corrected to "Learn core numbers for everyday use, and ask and give your age,
+phone number and address", which matches what is actually seeded. Teaching the full 0-100 system
+properly is a reasonable future addition (see docs/ROADMAP.md candidates) but was not added here,
+to avoid expanding curriculum scope beyond what this audit was asked to verify and fix.
+
+**Everything else checked and found correct:** every vocabulary entry's article and plural form;
+every exercise's `correct_answer` against its `content` (multiple-choice option order, fill-blank
+accepted forms, sentence-order target sentences, and every reading/listening comprehension
+`answerIndex`); every writing/speaking prompt's reference answer and model dialogue for
+grammaticality; and the Week 1-4 Checkpoint assessment's question bank and answer keys. No other
+answer-key mismatches or ungrammatical model content were found.
+
+**Progressive difficulty and four-skill coverage, confirmed by direct inspection:** each published
+week builds concretely on the last (greetings -> personal info/numbers -> ordering -> shopping ->
+daily routine, the last of which introduces separable-verb word order, a step up in grammatical
+complexity). Every week's lesson has at least one exercise in each of reading, listening, writing
+and speaking, plus vocabulary and grammar sub-skills, matching skill_focus; weeks 4-6 additionally
+add a second, less-scaffolded "independent" speaking exercise, a deliberate reduction in scaffolding
+as weeks progress.
+
+**Beginner suitability:** vocabulary and grammar points (sein, regular/stem-changing present tense,
+möchten, separable verbs) are standard A1 material and introduced in a reasonable order; no B1+
+vocabulary or grammar leaked into weeks 1-6.
+
+**Resource links checked (2026-12-19), to the extent an automated fetch could reach each site:**
+`vhs-lernportal.de`, the Easy German YouTube channel, `klett-sprachen.de/netzwerk-neu`,
+`en.pons.com`, and `dwds.de` were all fetched successfully and match their stated descriptions.
+`learngerman.dw.com` (DW Nicos Weg), both `goethe.de` URLs, and `dict.leo.org` (LEO) could not be
+automatically fetched (blocked the automated request, likely routine bot-blocking on large
+institutional sites rather than broken links) -- these are well-known, long-standing official
+resources, but a human should still open them once before a wider beta to confirm they still point
+to the intended page.
+
+**Recommendation:** have a qualified German teacher or native speaker review weeks 1-6 before
+opening the beta beyond the people already involved in building it, specifically to catch anything
+a non-native, AI-assisted review would miss (register/formality nuances, regional variation,
+naturalness of the model dialogues).
+
+## Exercise content schema
+
+`exercises` has two JSONB columns, `content` and `correct_answer`. Shape depends on `type`:
+
+| `type` | `content` | `correct_answer` |
+|---|---|---|
+| `multiple_choice` | `{ question, options: [...] }` | `{ index }` |
+| `fill_blank` | `{ sentence, hint }` | `{ accepted: [...] }` (case-insensitive match against any) |
+| `sentence_order` | `{ words: [...] }` (shuffled for display) | `{ sentence }` (correct order, space-joined) |
+| `reading_comprehension` | `{ passage, questions: [{ q, options: [...], answerIndex }] }` | `null` |
+| `listening_comprehension` | `{ transcript, questions: [{ q, options: [...], answerIndex }] }` | `null` |
+| `writing_prompt` | `{ instructions, referenceAnswer, rubric: [...] }` | `null` (self-assessed) |
+| `speaking_prompt` | `{ instructions, modelDialogue, rubric: [...] }` | `null` (self-assessed) |
+| `flashcard_set` | `{ vocabulary_ids: [...] }` | `null` |
+
+`correct_answer` is `null` wherever a prompt has no single objectively-correct response (writing,
+speaking, and the comprehension types, which are graded by the learner checking their own answers
+against the rubric/transcript rather than auto-graded). See `src/lib/grading.js` for exactly how
+each type is graded, and docs/SECURITY.md for the accepted limitation that this grading runs
+client-side.
+
+## Spaced repetition (vocabulary review)
+
+`src/lib/srs.js` implements a documented SM-2 variant (chosen over implementing full FSRS from
+scratch, which would need far more review-history data than a brand-new app has, to actually
+calibrate well) with four ratings: Again, Hard, Good, Easy.
+
+- **Again**: resets the card's interval to 1 day and its repetition count to 0.
+- **Hard / Good / Easy**: interval grows multiplicatively by the card's ease factor (Hard shrinks
+  the ease factor slightly, Easy grows it), with the very first two successful reviews fixed at
+  1 day then 6 days, matching classic SM-2.
+- The ease factor has a floor of 1.3 so a card already judged "Hard" repeatedly cannot have its
+  interval shrink below a minimally useful spacing.
+
+Every rating writes a `flashcard_reviews` row (full history, never deleted) and updates the
+`flashcards` row's `due_at`/`ease_factor`/`interval_days`/`repetitions` so the next due date is
+computed, not guessed. `src/app/(app)/practice/page.js` queries cards where `due_at <= now()`
+only, owner-scoped via RLS. Unit tests for the scheduler live in `tests/unit/srs.test.js` (7
+tests: reset-on-again, the 1-day-then-6-day progression, ease-factor growth, the 1.3 floor,
+Easy > Good > Hard interval ordering, and rejecting an unknown rating).
