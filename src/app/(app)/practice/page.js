@@ -1,0 +1,109 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useAuth } from "@/components/providers/auth-provider";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { loadDueFlashcards, reviewFlashcard } from "@/lib/queries/vocabulary";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { SpeakButton } from "@/components/exercises/speak-button";
+import { PartyPopper } from "lucide-react";
+
+const RATINGS = [
+  { key: "again", label: "Again", variant: "destructive" },
+  { key: "hard", label: "Hard", variant: "outline" },
+  { key: "good", label: "Good", variant: "secondary" },
+  { key: "easy", label: "Easy", variant: "default" },
+];
+
+export default function PracticePage() {
+  const { user } = useAuth();
+  const supabase = getSupabaseBrowserClient();
+  const [queue, setQueue] = useState(undefined);
+  const [flipped, setFlipped] = useState(false);
+  const [reviewedCount, setReviewedCount] = useState(0);
+
+  useEffect(() => {
+    if (!user) return;
+    loadDueFlashcards(supabase, user.id).then(setQueue);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  async function rate(ratingKey) {
+    const current = queue[0];
+    await reviewFlashcard(supabase, current, ratingKey);
+    setReviewedCount((c) => c + 1);
+    setFlipped(false);
+    setQueue((q) => q.slice(1));
+  }
+
+  if (queue === undefined) return <Skeleton className="h-64" />;
+
+  if (queue.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center gap-3">
+        <PartyPopper className="size-10 text-primary" />
+        <h1 className="text-xl font-semibold">
+          {reviewedCount > 0 ? `Reviewed ${reviewedCount} card${reviewedCount === 1 ? "" : "s"}!` : "No reviews due right now"}
+        </h1>
+        <p className="text-muted-foreground max-w-sm">
+          New words are added automatically as you complete vocabulary exercises in Learn. Come back
+          later, or add your own words on the Vocabulary page.
+        </p>
+      </div>
+    );
+  }
+
+  const card = queue[0];
+  const vocab = card.vocabulary;
+
+  return (
+    <div className="mx-auto max-w-lg space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-bold">Vocabulary review</h1>
+        <span className="text-sm text-muted-foreground">{queue.length} remaining</span>
+      </div>
+
+      <Card className="min-h-56 flex items-center justify-center cursor-pointer select-none" onClick={() => setFlipped((f) => !f)}>
+        <CardContent className="pt-6 text-center space-y-3">
+          {!flipped ? (
+            <>
+              <p className="text-3xl font-bold">
+                {vocab.article ? `${vocab.article} ` : ""}{vocab.german_word}
+              </p>
+              {vocab.plural_form && <p className="text-sm text-muted-foreground">Plural: {vocab.plural_form}</p>}
+              <div onClick={(e) => e.stopPropagation()}>
+                <SpeakButton text={`${vocab.article ?? ""} ${vocab.german_word}`} />
+              </div>
+              <p className="text-xs text-muted-foreground pt-2">Tap to reveal meaning</p>
+            </>
+          ) : (
+            <>
+              <p className="text-2xl font-bold">{vocab.english_meaning}</p>
+              {vocab.example_sentence_de && (
+                <p className="text-sm italic text-muted-foreground">{vocab.example_sentence_de}</p>
+              )}
+              {vocab.example_sentence_en && (
+                <p className="text-sm text-muted-foreground">{vocab.example_sentence_en}</p>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      {flipped && (
+        <div className="grid grid-cols-4 gap-2">
+          {RATINGS.map((r) => (
+            <Button key={r.key} variant={r.variant} onClick={() => rate(r.key)}>
+              {r.label}
+            </Button>
+          ))}
+        </div>
+      )}
+      {!flipped && (
+        <p className="text-center text-sm text-muted-foreground">Flip the card, then rate how well you recalled it.</p>
+      )}
+    </div>
+  );
+}
