@@ -1,10 +1,15 @@
 # Beta Readiness Report
 
-Date: 2026-12-19. This report consolidates a full requirements, security, functional, UX, and
-content audit performed against the local development stack. **Nothing in this report was verified
-against a hosted/production environment** -- no Supabase project has been created, nothing has been
-deployed, and no real users have used this app yet. Every claim below is backed by a named,
-re-runnable test or a specific file; nothing here is asserted on the strength of "the page exists."
+Date: 2026-12-19 (first audit), updated 2026-12-19 (pre-deployment hardening pass -- section 9).
+This report consolidates a full requirements, security, functional, UX, and content audit performed
+against the local development stack, plus a later focused hardening pass covering private-beta
+access control, hosted-auth readiness, remaining query reliability, deployment-doc accuracy,
+E2E test reliability, and curriculum consistency. **Nothing in this report was verified against a
+hosted/production environment** -- no Supabase project has been created, nothing has been deployed,
+and no real users have used this app yet (the one exception: the code itself is now pushed to
+GitHub at `https://github.com/Fayaj-Nakib/DeutschTogether`, per section 9). Every claim below is
+backed by a named, re-runnable test or a specific file; nothing here is asserted on the strength of
+"the page exists."
 
 ## 1. Requirements coverage
 
@@ -99,12 +104,10 @@ recently after the content-audit fixes.
 None of these are considered beta-blocking at this app's target scale (2-100 trusted learners),
 but are worth tracking:
 
-- **Error-swallowing pattern not fixed everywhere.** `src/lib/queries/vocabulary.js`,
-  `curriculum.js`, `groups.js`, `admin.js`, and several page components still don't check
-  `.error` on every Supabase call, the same class of issue fixed in `dashboard.js`/`progress.js`
-  this audit. Left alone deliberately rather than refactoring ~10 files with no specific observed
-  failure in each, to avoid an unscoped, unrequested rewrite; flagged as a fast-follow in
-  docs/LEARNING_GUIDE.md module 2 with a concrete exercise to continue the fix.
+- ~~**Error-swallowing pattern not fixed everywhere.**~~ **Closed in section 9.** The remaining
+  query helpers named here (`vocabulary.js`, `curriculum.js`, `groups.js`, `admin.js`, plus several
+  page components) were swept in the hardening pass, using a new shared `useAsyncData`/`ErrorState`
+  pair instead of repeating the fix ad hoc. See section 9, item 3.
 - **Educational content has not been reviewed by a qualified German teacher or native speaker.**
   This audit's content review was done by an AI assistant checking grammar/vocabulary/answer keys
   mechanically; one real error was found this way, but register/naturalness/regional-variation
@@ -140,6 +143,24 @@ cases), `data-export`, `assessment-attempt-race`. E2E spec files: `admin` (new),
 `mobile-nav`, `settings-account` (new). Every number above is from an actual run in this session,
 not carried over from an earlier claim.
 
+**Updated after the section 9 hardening pass (2026-12-19, same date, later pass):**
+
+```
+npx supabase db reset        -- 15 migrations + seed applied cleanly (00015_beta_invitations.sql added)
+npx vitest run                -- 9 files, 52/52 passed
+npx playwright test (both projects) -- 34/34 passed
+  (chromium-desktop: 17 specs; mobile-viewport: 17 specs; 9 spec files total)
+npm run build                 -- all 16 routes compiled as static (○) -- /forgot-password and
+                                  /reset-password added; one fewer than 15+2 because /_not-found
+                                  is also counted as a route
+npm audit                     -- 0 vulnerabilities
+```
+
+New test files since the first pass: `tests/integration/beta-invitations.test.js` (4 cases),
+`tests/unit/use-async-data.test.js` (8 cases), `tests/e2e/password-reset.spec.js` (2 cases), plus
+new cases added to `auth-onboarding.spec.js` (beta-rejection) and `admin.spec.js` (admin-driven
+invite-then-signup). See section 9 for what each covers and why.
+
 ## 5. Security findings
 
 Full detail in docs/SECURITY.md (updated this audit with a new "Findings from the beta-readiness
@@ -163,11 +184,11 @@ explicit approval. The plan is ready to follow when that approval is given.
 
 - Weeks 7-16 (Directions/transport, family/housing, appointments/health, education/employment,
   past experiences, revision) have no content -- titles and week numbers only, marked `planned`.
-- Week 3's number system is only partially taught (4 number words seeded; the teen/tens/compound
-  system used in later exercises' audio/text is never explicitly explained) -- description
-  corrected to not overclaim this audit; actually teaching the full system is a candidate for a
-  future content pass, not done here (out of this round's scope per the explicit instruction not to
-  prioritise weeks 7-16 or add unnecessary scope).
+  Still explicitly out of scope (see section 9, item 6).
+- ~~Week 3's number system is only partially taught...~~ **Closed in section 9**, for the specific
+  gap that affected an existing graded exercise (the listening-comprehension question required
+  untaught vocabulary). The full 0-100 system is still not comprehensively taught -- that remains a
+  candidate for a future content pass, not this one.
 - No qualified-teacher review of weeks 1-6 has happened yet (see section 3).
 
 ## 8. Recommended next steps
@@ -176,10 +197,202 @@ explicit approval. The plan is ready to follow when that approval is given.
    beyond the people already involved in building it.
 2. Manually open the 4 resource links this audit's automated fetch could not reach, to confirm
    they still point where intended.
-3. When ready to deploy (and only with explicit go-ahead): follow docs/DEPLOYMENT.md in order,
-   then re-run the full test suite against the hosted project (its own Step 6) before announcing
-   anything to real learners.
-4. Continue the error-handling fix from section 3 into the remaining query helper files, using
-   docs/LEARNING_GUIDE.md module 2's exercise as a guide, as a low-risk fast-follow.
+3. When ready to deploy (and only with explicit go-ahead): follow docs/DEPLOYMENT.md in order --
+   create the Supabase project, configure a free-tier custom SMTP provider **before** inviting real
+   learners (Step 1b; the built-in email sender is rate-limited to 2/hour and cannot serve this
+   app's scale), seed the first beta invitation and admin (Step 4, now a real prerequisite with
+   private-beta signup enforcement in place), then re-run the full test suite against a disposable
+   staging project (its own Step 6) -- never the production project -- before announcing anything
+   to real learners.
+4. ~~Continue the error-handling fix...~~ Done in section 9; the remaining fast-follow is applying
+   the same `useAsyncData`/`ErrorState` pattern to any *new* query helper written from here on.
 5. Only after the above: begin weeks 7-16 content, following the same pattern and the same
    line-by-line review discipline this audit applied to weeks 1-6.
+6. See section 9's own "Remaining blockers" for this pass's additions (zero-cost SMTP provider not
+   yet actually configured; hosted verification not yet run against any real project).
+
+## 9. Pre-deployment hardening pass (2026-12-19, second pass)
+
+A focused follow-up pass, after the first audit above was already complete and the code pushed to
+GitHub, covering seven specific areas. Each item below names its own evidence; nothing here is
+asserted without a test, a file, or a direct empirical check backing it.
+
+### 9.1 Private beta access
+
+**Gap found:** before this pass, nothing prevented an uninvited stranger from signing up through
+the public `/signup` page -- "private" meant only that study groups themselves were invite-only,
+not that the application was. Hiding the signup page was never implemented and would not have been
+sufficient enforcement anyway (the Supabase API is reachable directly, independent of which pages a
+client application chooses to show).
+
+**Fix:** `supabase/migrations/00015_beta_invitations.sql` adds a `beta_invitations` allow-list table
+(admin-only RLS, no self-service write path at all) and rewrites `handle_new_user()` -- the trigger
+that already ran inside every `auth.users` insert -- to roll back the entire signup transaction with
+an exception when the signing-up email has no matching row. This is enforcement at the database
+trigger level, underneath every possible client (the app's own UI, a direct API call, anything),
+not a client-side check. Three new admin-only RPCs (`invite_to_beta`, `revoke_beta_invitation`,
+`list_beta_invitations`, each self-checking `is_admin()` in the function body, matching the existing
+`promote_to_admin()` pattern) back a new Admin > Invitations tab.
+
+**Verified, not assumed:** empirically confirmed against the live local stack (not just reasoned
+about) that an uninvited `signUp()` call is rejected with no `auth.users` row ever created, and that
+an invited signup succeeds normally. Both directions are now regression-tested:
+`tests/integration/beta-invitations.test.js` (4 cases: uninvited rejected, invited accepted,
+revoked-invitation rejected, RPCs are admin-only) and `tests/e2e/admin.spec.js` /
+`auth-onboarding.spec.js` (an admin inviting someone through the real UI, who then really signs up
+in a second browser context; a separate test confirming an uninvited signup is rejected with a
+friendly message, not a raw error).
+
+### 9.2 Hosted authentication readiness
+
+Reviewed signup, email verification, login, password recovery, and session handling end to end.
+
+- **Signup now correctly branches** on Supabase's actual response shape rather than assuming one
+  path: an immediately-returned session (confirmations disabled, e.g. local dev) proceeds straight
+  to onboarding as before; a pending-confirmation response (no session, a new user) shows a
+  "check your email" state with a working "resend confirmation email" button
+  (`supabase.auth.resend`). Both branches were empirically verified against the real local stack by
+  temporarily toggling `enable_confirmations` in `supabase/config.toml`, confirmed, then reverted.
+- **Password recovery was entirely missing before this pass** -- there was no "forgot password"
+  path at all. Added `src/app/forgot-password/page.js` and `src/app/reset-password/page.js`.
+  Recovery-link handling has to account for a real race (Supabase's `detectSessionInUrl` parsing
+  the link and emitting a `PASSWORD_RECOVERY` event asynchronously relative to the page mounting),
+  handled by checking current session state immediately **and** subscribing to the auth-state-change
+  event, with a timeout fallback to an explicit "link invalid or expired" message. Tested genuinely
+  end to end, not mocked: `tests/e2e/password-reset.spec.js` fetches the real email Supabase's local
+  stack sends via Mailpit's REST API, extracts the real link, and clicks through it.
+- **Zero-cost authentication email strategy, documented (not yet configured):**
+  docs/DEPLOYMENT.md's new Step 1b. Supabase's built-in email sender is rate-limited to 2 emails/
+  hour per project as of a Sep 2024 change (verified against Supabase's current published docs,
+  not assumed) -- far too low for this app's 2-100-learner scale even on a quiet day. The documented
+  fix is a free-tier custom SMTP provider (Brevo's free plan, 300/day, no card required, is named as
+  a reasonable default) configured in Supabase's dashboard before real learners are invited, raising
+  the default to 30/hour. **No such provider account has been created** -- this is a documented
+  prerequisite for going live, not a completed step, per the standing constraint against configuring
+  real external accounts.
+
+### 9.3 Query reliability
+
+Sections 2 and 3 of this report already covered the first two files fixed (`dashboard.js`,
+`progress.js`). This pass swept every file flagged as a remaining gap in section 3: `vocabulary.js`,
+`groups.js`, `curriculum.js`, `admin.js`, `assessments.js`, plus inline queries in the
+`resources`/`settings`/`assessments` page components -- every one now throws on a real query error
+instead of silently returning an empty/default value. Rather than repeat the fix ad hoc in each
+file, introduced a shared `useAsyncData` hook (`src/hooks/use-async-data.js`) and `ErrorState`
+component (`src/components/ui/error-state.jsx`): `data` stays `undefined` while loading (preserving
+every page's existing skeleton-check idiom), `error` is set only when the loader actually throws
+(never for a genuinely empty but successful result -- the exact distinction this item asked for),
+and a `reload()` function backs each `ErrorState`'s retry button. Covered by a dedicated
+`tests/unit/use-async-data.test.js` (8 cases, including the empty-result-is-not-an-error case and a
+stale-response-after-unmount guard).
+
+### 9.4 Deployment documentation
+
+docs/DEPLOYMENT.md was verified against Supabase's **current** published docs (not memory or
+training-data assumptions, which can be stale for a fast-moving platform) and corrected on every
+point this item named:
+
+- **Backups**: corrected a false claim that the free tier keeps "a short rolling window" of
+  backups -- it gets none at all; daily backups are Pro and above only. Documents the actual
+  recommended free-tier command (`supabase db dump`).
+- **Auth email prerequisites**: added entirely (see 9.2 above) -- previously undocumented.
+- **Edge Function default secrets**: corrected a step that had the deploy instructions manually
+  re-set `SUPABASE_SERVICE_ROLE_KEY` by hand. Current docs confirm it's already present
+  automatically; the manual step was redundant and needlessly exposed the key to shell history.
+- **Initial curriculum seed deployment**: corrected the assumption that `supabase db push` seeds a
+  remote project -- it doesn't without the `--include-seed --remote` flag, which the plan now uses.
+- **Existing GitHub repo/push status**: updated to reflect the repository is pushed (this was
+  completed in the prior session covered at the top of this document).
+- **Domain**: named the actual domain (`fayajnakib.com`) and proposed subdomain
+  (`deutsch.fayajnakib.com`) in place of a placeholder, with no DNS record touched.
+- **Hosted test isolation and rollback**: reworked Step 6 to explicitly separate disposable staging
+  verification (where the destructive integration/E2E suites may run, against a second, throwaway
+  Supabase project) from a non-destructive, by-hand production smoke test -- the prior version
+  pointed the destructive suites at "the hosted project" without that distinction, which is exactly
+  the kind of mistake this item's constraint ("do not run destructive tests... against a live
+  learner database") was warning against.
+- **Beta-invitation bootstrap**: added a step this plan was previously missing entirely -- with
+  9.1's enforcement in place, even the first admin needs a seeded invitation row before they can
+  sign up on a hosted project.
+
+### 9.5 Test reliability
+
+Investigated rather than assumed-fixed-by-retrying, per the explicit instruction. Found and fixed
+four distinct, concrete causes (not one blanket explanation):
+
+1. `admin.spec.js`'s non-admin-redirect test is the only test doing a hard `page.goto("/admin")`
+   right after a fresh signup, forcing a full React-tree remount and a fresh session/profile/role
+   fetch before the redirect can even run -- a genuine extra round trip, not a logic bug. Extracted
+   a reusable `waitForAppShell(page)` helper (`tests/e2e/helpers.js`) giving every test a
+   deterministic "the authenticated shell has actually painted" signal, called from
+   `signUpAndOnboard` so every test built on it benefits.
+2. Next.js 16's idle dev-mode route indicator (a floating badge, bottom-left by default) was found,
+   via direct trace-screenshot inspection, physically overlapping the Settings page's
+   destructive-action buttons at the mobile E2E viewport, intercepting their clicks for a full
+   30-second actionability-retry window. Disabled via `devIndicators: false` in `next.config.mjs` --
+   it never renders in the static-export production build, so this loses no production-relevant
+   coverage.
+3. Several tests chain multiple first-visit dev-mode route compiles (and, for the account-deletion
+   test, a real Edge Function call) that can legitimately exceed Playwright's 30s default under
+   normal dev-server load. Confirmed by direct measurement, outside the browser entirely, that the
+   delete-account path itself completes in ~100-200ms -- the extra time really is dev-only
+   compile/navigation overhead, not a hang. Gave the specific affected tests documented, test-scoped
+   longer timeouts rather than a blanket config change.
+4. `group-invite.spec.js`'s RSVP test asserted the database state immediately after each RSVP
+   click, racing against that click's own async write. The first fix attempted assumed a
+   confirmation toast existed for RSVPs; it doesn't (that toast belongs to a different, unrelated
+   form in the same component) -- caught this by actually reading the component's code rather than
+   guessing, and replaced the immediate read with `expect.poll()` against the real database state,
+   which is correct regardless of what UI feedback does or doesn't appear.
+
+Separately, the local Supabase edge-runtime container had gone stale relative to a since-reset
+Postgres instance -- exactly the "local edge runtime that was already running" scenario
+`settings-account.spec.js`'s own comment already warned about -- and needed a restart. This is a
+local-environment operational note, not a code fix.
+
+**Verified:** the full Playwright suite (34 tests, both projects) passes in ~9 minutes, which is
+back to this session's earlier established baseline. One intermediate run showed 13 unrelated
+failures and a 57-minute runtime; investigated rather than dismissed, and traced to transient, severe
+host CPU contention (other applications on the development machine, confirmed via `Get-CimInstance
+Win32_Processor`showing 84-88% system-wide load) rather than a regression -- confirmed by rerunning
+the same specs in isolation once load subsided, all green.
+
+### 9.6 Curriculum consistency
+
+Checked published lessons, vocabulary, exercise answer keys, and resource links across weeks 1-6 for
+internal consistency (do exercises only require vocabulary the lesson actually taught; do example
+sentences avoid unintentional near-duplication across weeks). Found and fixed exactly one real gap:
+Week 3's listening-comprehension exercise required recognizing six digits and one compound number
+that were never taught in order to answer its graded question correctly -- a learner could only get
+it right by already knowing German numbers coming in. Added the missing vocabulary (`zwei`-`neun`,
+`einundzwanzig`, the latter's example sentence spelling out the compound-number pattern) directly to
+Week 3's existing lesson. Deliberately scoped to what the *existing* exercises need, not a full
+0-100 curriculum -- **weeks 7-16 were not generated**, per the explicit instruction, and **a
+qualified human review of weeks 1-6 remains the standing recommendation** (section 3/8), unchanged
+by this pass.
+
+### 9.7 Verification and commits
+
+Ran the complete sequential verification suite after all of the above: `supabase db reset` (15
+migrations + seed, clean), `npx vitest run` (52/52), `npx playwright test` (34/34, both projects),
+`npm run build` (16 static routes), `npm audit` (0 vulnerabilities). Each coherent change landed as
+its own Conventional Commit rather than one large one:
+
+- `d7673ec` -- private beta access + password recovery (9.1, 9.2)
+- `a59ca77` -- remaining query-reliability sweep (9.3)
+- `417a829` -- DEPLOYMENT.md corrections (9.4)
+- `720b0f4` -- E2E app-shell readiness / dev-indicator fixes (part of 9.5)
+- `b03ff8d` -- Week 3 curriculum fix (9.6)
+- `887d4ec` -- RSVP race fix + remaining timeout fixes (rest of 9.5)
+
+**Remaining blockers for an actual deployment**, unchanged in kind from section 3/8 but restated
+with this pass's additions:
+
+- No hosted Supabase project, custom SMTP provider, static host, or domain has been created or
+  configured -- all deliberately out of scope per the standing constraint.
+- The zero-cost SMTP provider named in docs/DEPLOYMENT.md (Brevo) is a recommendation, not a
+  configured account.
+- Nothing in this report, including this pass, has been verified against a hosted/production
+  instance -- only the local stack. docs/DEPLOYMENT.md's Step 6 is still the required gate before
+  announcing anything to real learners.
+- Weeks 7-16 still have no content; a qualified human review of weeks 1-6 still has not happened.

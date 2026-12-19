@@ -84,12 +84,32 @@ problem -- know which one you mean at each call site.
 **Security consideration.** None directly -- this is a reliability/UX concern, not an authorization
 one, since RLS (module 4) is what actually decides what data a query can return in the first place.
 
-**Exercise.** Open `src/lib/queries/vocabulary.js`, `src/lib/queries/curriculum.js`, and
-`src/lib/queries/groups.js` and find the Supabase calls that still only check `.data`, never
-`.error`. Pick one, write a one-line reproduction (temporarily point its table name at a table that
-doesn't exist, run the page, see what currently happens), then apply the same
-check-and-throw fix this audit applied to `dashboard.js`, and verify the page's existing (or newly
-added) error branch actually renders.
+**Update from the pre-deployment hardening pass: the rest of the app got this fix too, via a shared
+hook instead of repeating the pattern by hand.** The gap named in the exercise below (originally:
+"go fix `vocabulary.js`/`curriculum.js`/`groups.js` by hand, the same way `dashboard.js` was fixed")
+has been closed -- but worth reading *how*, since the how is the more durable lesson than the
+specific files. Copying `dashboard.js`'s inline `try/catch` + three pieces of `useState` into every
+page would have meant the same five lines of boilerplate in a dozen places, with a dozen chances to
+get one of them subtly wrong again later. Instead: `src/hooks/use-async-data.js` is a single
+`useAsyncData(loader, deps)` hook that returns `{ data, error, reload, setData }` -- `data` stays
+`undefined` while loading (preserving the exact `=== undefined` skeleton-check idiom every page
+already used, so no page's render logic had to change shape), `error` is set only when `loader`
+actually *throws* (an empty-but-successful array is not an error -- this distinction is the one
+`data ?? []` collapses, and the one `tests/unit/use-async-data.test.js` exists specifically to
+pin down), `reload()` lets a retry button re-run the loader, and `setData` allows an optimistic
+local update (used by the flashcard-practice queue, which needs to remove a card from the list
+immediately after rating it without waiting on a full network refetch). `src/components/ui/
+error-state.jsx` is the one `ErrorState` component every page renders the same way. The lesson: when
+you find yourself about to fix the same bug in its third file, that's usually the signal to extract
+the shared piece instead of fixing the fourth, fifth, and sixth files the same way by hand.
+
+**Exercise (updated).** The historical exercise above is done; `vocabulary.js`, `curriculum.js`,
+`groups.js`, `admin.js`, and `assessments.js` all now throw on error and are wired through
+`useAsyncData`/`ErrorState`. The exercise now is forward-looking: the next time you add a *new*
+Supabase query helper anywhere in this app, use `useAsyncData` from the start rather than reaching
+for a bare `useState`/`useEffect` pair -- open `src/app/(app)/vocabulary/page.js` as the reference
+example of the pattern, and `tests/unit/use-async-data.test.js` to see how to test a component built
+on it (it uses `@testing-library/react`'s `renderHook`, not a full page render).
 
 ---
 
@@ -239,6 +259,36 @@ on itself directly from the browser console or test code, and asserts the call e
 same test already in `tests/integration/rls.test.js` at the database-client level -- the exercise
 is reproducing it end-to-end through a real browser session instead.
 
+**Addendum from the pre-deployment hardening pass: the same pattern, applied to signup itself.**
+`supabase/migrations/00015_beta_invitations.sql` restricts this app to invited learners only --
+needed once a real hosted project exists, since an unrestricted `/signup` would otherwise accept
+anyone who finds the URL. It reuses every idea already established above, applied one layer
+earlier, at signup rather than at promotion:
+
+- A dedicated `beta_invitations` table, not a flag on an existing table -- RLS gives it admin-only
+  select/insert/update/delete and **no self-service policy of any kind**, the same shape as
+  `user_roles`.
+- Enforcement lives in `handle_new_user()`, the trigger that already ran inside every `auth.users`
+  insert (added back in `00002_identity.sql` to create the matching `profiles` row) -- it now checks
+  the new user's email against `beta_invitations` *first*, and `raise exception`s if there's no
+  match. A Postgres trigger exception rolls back the whole transaction, so an uninvited signup
+  leaves **no** `auth.users` row at all, not a half-created account -- this is what makes it real
+  enforcement rather than a UI inconvenience: it's underneath every possible client, not just the
+  app's own signup form.
+- `invite_to_beta`/`revoke_beta_invitation`/`list_beta_invitations` are `security definer` RPCs that
+  each re-check `is_admin()` on the caller inside the function body -- the exact
+  belt-and-suspenders pattern `promote_to_admin` already uses above, for the same reason.
+
+**A subtlety worth knowing if you extend this:** a trigger exception doesn't reach the client as the
+message you wrote. Empirically (not from documentation -- this was checked against the real local
+stack), GoTrue surfaces it as a generic `AuthRetryableFetchError`, `"Database error saving new
+user"`, HTTP 500 -- the signup page has to pattern-match that generic string to show a friendly
+"this is a private beta" message (`src/app/signup/page.js`'s `BETA_REJECTION_PATTERN`), since the
+real reason never arrives verbatim. If you add a second kind of signup-time trigger rejection later,
+it will surface identically, and you'll need to either accept the same generic message for it too or
+find another way to distinguish the cases (e.g. a distinct error code via a `raise exception ...
+using errcode = '...'`, which GoTrue may or may not forward -- not verified here).
+
 ---
 
 ## 6. Scheduling: a client-generated daily planner with no server cron
@@ -384,6 +434,38 @@ branch in `startOrResumeAttempt` and temporarily drop the partial unique index l
 `tests/integration/assessment-attempt-race.test.js` fails. Then restore both and confirm it passes
 again. This is the fastest way to actually trust that a regression test tests anything.
 
+**More test-infrastructure lessons, from the pre-deployment hardening pass.** Three more
+investigated-not-assumed causes of E2E flakiness, each worth knowing before you write the next test:
+
+- **A dev-mode-only UI element can physically break a test, with nothing wrong in the app.**
+  Next 16's idle route indicator (a small floating badge, bottom-left by default) was found, via a
+  trace screenshot (not a guess), overlapping a real button at the mobile E2E viewport and
+  intercepting its click for a full actionability-retry window. It only exists in dev mode --
+  the static-export production build never renders it -- so disabling it (`devIndicators: false` in
+  `next.config.mjs`) costs nothing in production-relevant coverage.
+- **A locally-running service can go stale relative to a reset database, with no error until you
+  hit it.** The local Supabase edge-runtime container had been running since before a `supabase db
+  reset`, and silently stopped completing `delete-account` calls from the browser (though a direct,
+  outside-the-browser script showed the same function responding correctly in ~150ms once the
+  container was restarted). `tests/e2e/settings-account.spec.js`'s own file comment already named
+  this exact failure mode before this pass even hit it.
+- **Check what a UI "confirmation" actually is before writing a test around it.** A fix for
+  `group-invite.spec.js`'s RSVP test initially assumed `rsvp()` (in `groups/page.js`) shows a
+  "Thanks for the feedback" success toast, because that exact string appears a few lines away in the
+  same file -- it doesn't; that toast belongs to the unrelated session-feedback form in the same
+  component, and `rsvp()` has no success toast of its own at all. The tell was that the fix didn't
+  actually fix anything on the first retry. The real fix was to stop looking for a UI signal that
+  doesn't exist and poll the actual thing being asserted (the database row) with `expect.poll()`
+  instead -- which is also simply more correct, since it's what the test is actually claiming to
+  verify.
+- **A machine under heavy, unrelated load produces real test failures that look exactly like app
+  bugs.** One full-suite run showed 13 failures and a 57-minute runtime (versus the usual ~9
+  minutes); re-running the same failing specs in isolation, once the host's CPU load (checked
+  directly, not assumed: `Get-CimInstance Win32_Processor`, 84-88%) had settled, showed them passing
+  cleanly. The discipline that kept this from being a wasted afternoon: don't conclude "it's just
+  load" on faith -- check the load number, retest in isolation, and only then write that conclusion
+  down, exactly the same evidentiary bar as any other root-cause claim in this document.
+
 ---
 
 ## 9. Deployment: static export + Supabase, at zero recurring cost
@@ -422,7 +504,19 @@ database never needs to "roll back" at all, only forward with a fix.
 
 **Exercise.** Follow docs/DEPLOYMENT.md's Step 1 and Step 2 against a brand-new, disposable
 Supabase free-tier project of your own (not this project's eventual real one) -- create the project,
-link it, and `supabase db push` this repo's migrations against it. Confirm all 14 apply cleanly to
+link it, and `supabase db push` this repo's migrations against it. Confirm all 15 apply cleanly to
 a database that's never seen any of this project's data before, the same way `npx supabase db
 reset` proves it locally. This is the actual test of whether "append-only migrations" really does
 mean "replayable from empty," rather than just a rule written down and hoped for.
+
+**Two more corrections from the pre-deployment hardening pass, both found by checking Supabase's
+current docs rather than relying on assumption.** First: the free tier gets *no* automatic backups
+at all (an earlier draft of DEPLOYMENT.md claimed "a short rolling window," which was simply wrong);
+the only backup that will exist is the one you actually run (`supabase db dump`, documented in
+DEPLOYMENT.md's Backups section). Second: Supabase's built-in auth-email sender is rate-limited to
+2 emails/hour as of a Sep 2024 platform change -- nowhere near enough for even a quiet 2-100-learner
+beta's signups and password resets, so a free-tier custom SMTP provider (DEPLOYMENT.md's new Step
+1b) is a real prerequisite before inviting anyone, not an optional nicety. Both of these are the
+kind of fact that goes stale silently: the platform changed its defaults after this project's first
+deployment plan was written, and the only way to catch that is to re-check the primary source
+before deploying, not to trust a plan that "sounded right" when it was first written.
