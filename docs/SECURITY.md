@@ -512,6 +512,117 @@ rewritten/expanded cases plus three new files: `lesson-status.test.js`,
 succeeds. End-to-end Playwright and the full acceptance checklist were not re-run this pass (see
 "What was not done" below).
 
+## Phase 1 follow-up: invitation correctness, sticky mastery, assessment isolation, lint (2026-12-20)
+
+Six concrete follow-up items raised after the pass above shipped, found by re-reading the new
+invitation and mastery code with the specific question "does this actually do what its own comment
+claims?" rather than assuming the prior pass's own tests were exhaustive.
+
+**The invitation `note` field was leaking into the learner's `display_name`.** `send-beta-invitation`
+passed `data: note ? { display_name: note } : undefined` to `inviteUserByEmail` -- `note` is the
+admin's own free-text record about *why* they're inviting someone (stored only in
+`beta_invitations.note`), never text the learner wrote about themselves, but `handle_new_user()`
+(00015) reads `raw_user_meta_data->>'display_name'` as if it were. **Fix:** the `data` argument is
+removed entirely, so `handle_new_user()` falls back to its own documented default
+(`split_part(new.email, '@', 1)`). A regression assertion in
+`tests/integration/send-beta-invitation.test.js` now checks the created profile's `display_name`
+against the email's local part, not the note text.
+
+**`beta_invitations.status` conflated "an account exists" with "the learner confirmed it."** `status`
+flips to `'accepted'` the instant `inviteUserByEmail` creates the `auth.users` row, before the
+learner has clicked anything -- the actual confirmation signal is `auth.users.email_confirmed_at`,
+which the exposed API schemas (`public`, `graphql_public`) don't surface directly. **Fix:**
+`00033_invitation_confirmation_visibility.sql` drops and recreates `list_beta_invitations()` (a
+`create or replace` can't add a return column) with a new `account_confirmed boolean`, computed via
+a `security definer` left join against `auth.users` -- the same escape hatch `handle_new_user()`
+already relies on, verified locally beforehand with a throwaway `psql` function before committing to
+the design. The admin UI (`src/app/(app)/admin/page.js`) now shows `"invited, unconfirmed"` instead
+of a bare `"accepted"` that looked identical for a confirmed and an unconfirmed account.
+
+**Resending to an unconfirmed invited account was broken two ways.** (1) The app's own
+`status === "accepted"` pre-check rejected *all* resends to an already-created account, even
+genuinely unconfirmed ones -- but `inviteUserByEmail` itself already supports resending to an
+unconfirmed account (confirmed empirically against the local GoTrue instance: same user id, no
+error; only a *confirmed* account fails, with `code: "email_exists"`). (2) The allow-list upsert
+unconditionally wrote `status: "pending"` on every call, which would have silently downgraded an
+already-`'accepted'` row back to `'pending'` on a simple resend click. **Fix:** the pre-check is
+removed in favor of trusting `inviteUserByEmail`'s own response (matched against
+`/already.*registered|email_exists/i` for an honest "already has a confirmed account" message only
+when that's actually true), and the upsert only sets `status = 'pending'` when there was no prior row
+or the prior row was `'revoked'`. The admin UI's "Resend"/"Retry" and "Copy signup link" controls,
+which previously kept keying off raw `status`, now key off `account_confirmed` instead. Covered by a
+new test in `tests/integration/send-beta-invitation.test.js` that resends after the real 30s cooldown
+and confirms `status` stays `'accepted'` (not reverted) and `email_attempts` increments.
+
+**A learner who re-opened an already-mastered lesson and scored worse could lose mastery.**
+`complete_lesson()`'s `on conflict ... do update set is_mastered = excluded.is_mastered` recomputed
+`is_mastered` from the *latest* attempt on every call with no floor, directly punishing a learner for
+revisiting a lesson (the comprehensive brief's own explicit requirement). `required_completed`/
+`status` were checked and are *not* at risk the same way -- `required_completed` counts all-time
+distinct attempted exercises, so it can only grow. **Fix:**
+`00034_sticky_mastery_on_review.sql` makes `is_mastered` monotonic
+(`excluded.is_mastered or public.lesson_progress.is_mastered`) and floors `score`/`objective_score`
+at their previous value once mastery was reached, so the "Mastered" badge can never show next to a
+score that contradicts it; pre-mastery behavior (the tested 79%->80%->100% progression) is unchanged.
+Covered by a new case in `tests/integration/lesson-mastery.test.js` against a dedicated second
+lesson+exercise fixture: masters at 100%, then a 0%-scoring review attempt is submitted, and both the
+RPC's return value and the persisted row still show `is_mastered: true` and the original 100% score.
+
+**"Assessment-attempt isolation" had a test whose name promised more than its body checked.**
+`tests/integration/rls.test.js` had a test literally titled "isolates exercise_attempts and
+assessment_answers between users" that only ever inserted into and queried `exercise_attempts` --
+`assessment_attempts`/`assessment_answers` were never touched, so their RLS policies (00007) had no
+real regression coverage despite the test's name. **Fix:** the misleading test is renamed to match
+what it actually covers, and a new test exercises the real tables end-to-end: Learner B cannot read
+Learner A's `assessment_attempts` or `assessment_answers` rows, cannot insert an attempt row claiming
+to be A's, and cannot attach an answer to A's attempt even without naming themselves anywhere in that
+row (proving the ownership check walks through the parent attempt, not just the row's own columns).
+
+**Outstanding ESLint errors.** `npx eslint .` had 20 errors across both `react/no-unescaped-entities`
+(raw `'`/`"` in JSX text, trivially escaped) and the newer React Compiler-related
+`react-hooks/set-state-in-effect` / `react-hooks/use-memo` rules (see
+`node_modules/eslint-plugin-react-hooks`'s README -- this project's Next.js ships the React Compiler
+lint rule set at error level, not just `exhaustive-deps`). Fixed by moving each flagged synchronous
+`setState` call inside the effect's own async IIFE (the rule only flags a setState call that's a
+*direct* statement of the effect body, not one nested inside a function literal called from it), and
+by converting two "derive local form state from an async-loaded prop" effects
+(`src/app/(app)/settings/page.js`, `src/app/onboarding/page.js`) to React's own documented
+render-time "adjust state when a prop changes" pattern instead of an effect, which the rule treats as
+correct and which also avoids an extra render pass. One `@next/next/no-location-assign-relative-
+destination` warning in `settings/page.js` is a deliberate, already-documented workaround for a real
+account-deletion race (see the comment at that line) and is suppressed with an inline disable rather
+than reverted. `npx eslint .` is now clean (0 errors, 0 warnings).
+
+**Intermittent E2E failures, root-caused rather than re-diagnosed.** A prior pass had already traced
+occasional ~30s Playwright timeouts (always in code paths this project never touched that session) to
+Docker containers losing their `(healthy)` status under load, and worked around it with a manual
+container restart. This pass went one step further and read `docker logs supabase_vector_<project>`
+during a failing run: the local analytics stack's Vector log-shipper was crash-looping roughly every
+60 seconds the entire time the stack was up --
+`vector::sources::docker_logs: Listing currently running containers failed ... ConnectionRefused` --
+because it's configured with `DOCKER_HOST=http://host.docker.internal:2375`, which needs Docker
+Desktop's TCP daemon socket exposed, off by default and never turned on here. Nothing in the app or
+test suite reads this stack's output (only Supabase Studio's own log viewer does), so a documented
+`[analytics]\nenabled = false` was added to `supabase/config.toml` to stop starting it at all, rather
+than leaving a known-broken background process crash-looping on every local run indefinitely.
+Verified with a full `npx supabase stop && npx supabase start` (confirmed `supabase_vector_*` and
+`supabase_analytics_*` no longer start, every remaining container reports `(healthy)`), then the full
+`npx vitest run` (unaffected, 102/102) and a re-run of exactly the specs/projects that had shown
+timeouts before the fix -- `lesson-completion.spec.js`, `assessments.spec.js`, and `admin.spec.js`
+(the one left unresolved by the prior pass) across both `chromium-desktop` and `mobile-viewport` --
+12/12 passing, no timeouts, in a single run with no retries needed.
+
+**Test totals after this pass:** `npx vitest run` -- 15 files, 102 tests, all passing (101 after the
+sticky-mastery regression test was added, 102 after the assessment-isolation test). `npm run build`
+(static export) still succeeds. End-to-end: `auth-onboarding.spec.js`, `settings-account.spec.js`,
+`assessments.spec.js` and `lesson-completion.spec.js` were first re-run against the refactored pages
+to confirm the lint-driven effect changes didn't alter observable behavior (17/20 passed; the 3
+failures were the pre-existing timeout flakiness just described, not a regression from the effect
+changes -- the same `assessments.spec.js` case passed on `chromium-desktop` and only failed on
+`mobile-viewport` in that run, which a logic bug from the refactor could not produce). After the
+analytics-stack fix above, `lesson-completion.spec.js`, `assessments.spec.js` and `admin.spec.js` were
+re-run clean (12/12, both projects, no retries) as confirmation.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of
