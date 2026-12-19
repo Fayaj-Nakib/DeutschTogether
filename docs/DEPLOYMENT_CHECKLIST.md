@@ -6,8 +6,11 @@ hasn't). This file is for running through at deploy time without re-reading the 
 follow the cross-references back to DEPLOYMENT.md for *why* an item matters before checking it off
 blind, especially the first time through.
 
-**As of 2026-12-19: every box below is unchecked.** No hosted Supabase project, static host, SMTP
-provider, or DNS record has been created. Nothing in this file has been executed.
+**As of 2026-12-19:** per the user, Step 1 (production Supabase project, Sydney, free tier) is
+done, and it's connected to GitHub with automatic migration/function deployment on push to `main`
+-- checked below. Every other box is still unchecked: no static host, SMTP provider, disposable
+staging project, or DNS record has been created, and this assistant has not independently queried
+or modified the production project in any pass.
 
 ## A. Production auth, email, and invitation configuration requirements
 
@@ -35,14 +38,24 @@ provider, or DNS record has been created. Nothing in this file has been executed
 
 ## B. Deployment steps
 
-(Full detail and rationale: DEPLOYMENT.md Steps 1-5)
+(Full detail and rationale: DEPLOYMENT.md Steps 1-5 and its "Automated deployment architecture"
+section)
 
-- [ ] Step 1: Supabase project created (free tier), URL + anon key saved.
+- [x] Step 1: Supabase project created (free tier, Sydney), connected to GitHub with automatic
+      deploy on push to `main` -- per the user, 2026-12-19.
+- [ ] Verify `00016_explicit_api_grants.sql` has actually applied on the production project (check
+      Database > Migrations in the dashboard, or query `information_schema.role_table_grants`) --
+      it's essential, not optional, under the automatic-deploy architecture (see DEPLOYMENT.md).
+- [ ] Verify `delete-account` shows up under Edge Functions on the production project (confirms
+      `[functions.delete-account]` in `supabase/config.toml` was picked up by the automatic
+      deploy) -- do this with a dashboard check, not by invoking the function against production.
 - [ ] Step 1b: SMTP provider configured (also listed in section A above).
-- [ ] Step 2: `npx supabase db push` (migrations), then
-      `npx supabase db push --include-seed --remote` (curriculum seed) against the production
-      project -- once, on a database with no real user data yet.
-- [ ] Step 3: `npx supabase functions deploy delete-account`.
+- [ ] Step 2: curriculum seed -- `npx supabase db push --include-seed --remote` against the
+      production project, once, on a database with no real user data yet. (Migrations themselves
+      now apply automatically on push to `main`; seeding never does, by design -- see
+      DEPLOYMENT.md.)
+- [ ] Step 3: confirmed via the dashboard check above; no manual `functions deploy` needed on
+      production unless deploying outside the normal push-to-`main` flow.
 - [ ] Step 4: first invitation + first admin bootstrapped (section A above).
 - [ ] Step 5: static host chosen and configured --
       [`netlify.toml`](../netlify.toml) is ready to use for the Netlify option; `NEXT_PUBLIC_SUPABASE_URL`

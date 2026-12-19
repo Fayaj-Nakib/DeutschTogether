@@ -1,23 +1,59 @@
 # Deployment
 
-**No hosted Supabase project, static host, or domain has been created or configured.** No DNS has
-been touched and nothing has been deployed anywhere -- all of that requires explicit approval that
-hasn't been given yet. This is a plan to follow when that approval is given, written so the first
-real deployment isn't improvised.
+**Status as of 2026-12-19:** code is on GitHub at `https://github.com/Fayaj-Nakib/DeutschTogether`
+(pushed to `main`, remote SHA confirmed matching local HEAD at the time of each pass below). Per
+the user, a hosted Supabase project now exists (free tier, Sydney region) and is connected to
+that GitHub repository with automatic deployment enabled. This assistant has not queried or
+modified that hosted project directly, in either pass -- everything below that isn't explicitly
+marked as the user's own report is still only verified against a local Supabase instance. No
+static host, domain, or DNS record exists yet; those still require explicit approval not yet
+given.
 
-**GitHub status (this part has actually happened):** the code is on GitHub at
-`https://github.com/Fayaj-Nakib/DeutschTogether`, pushed to `main`, confirmed with the remote SHA
-matching the local HEAD. Every step below -- from "create a Supabase project" onward -- is still
-unexecuted; having a GitHub repository doesn't imply any of the hosted-Supabase or static-hosting
-steps have happened, since this app's own static-export build doesn't depend on GitHub at all
-(no GitHub Actions/Pages deploy is wired up; the static host in Step 5 builds from the repo
-directly or from a manual upload, whichever that host's own setup flow asks for).
+## Automated deployment architecture (GitHub integration)
+
+The deployment strategy is: **push an approved change to `main`, and Supabase's own GitHub
+integration deploys the database side automatically** (migrations, and any Edge Function declared
+in `supabase/config.toml`); the static frontend deploys automatically too, via Netlify's own
+GitHub integration once that's set up (Step 5). Verified against Supabase's GitHub-integration
+docs (`supabase.com/docs/guides/deployment/branching/github-integration`), with the "Deploy to
+production" option enabled under Project Settings > Integrations on the hosted project, a push or
+merge to the production branch automatically:
+
+- **Applies new migrations** from `supabase/migrations/*.sql`, in order -- the same effect as
+  `supabase db push --remote`, just triggered by the push instead of run by hand.
+- **Deploys Edge Functions declared in `supabase/config.toml`** under `functions.<slug>` --
+  `delete-account` now has a `[functions.delete-account]` section specifically so this covers it
+  (it didn't before this pass; an undeclared function is silently skipped by this automatic path,
+  even though it deploys fine via the manual `supabase functions deploy delete-account` in Step 3,
+  which names the function directly and was never affected).
+- **Does NOT run `supabase/seed.sql`**, ever, automatically -- seeding stays a deliberate, manual
+  step (Step 2), consistent with it being reference/curriculum data, not schema.
+- **Does NOT touch Auth/API configuration** -- Site URL, Redirect URLs, the SMTP provider setting,
+  etc. (Step 1b, Step 5) are still set once by hand in the dashboard; push-to-deploy only covers
+  schema and functions.
+
+**What this means in practice, that didn't matter when every step here was manual:** every
+migration merged to `main` now runs against the real hosted project automatically, with no review
+gate of its own beyond GitHub's -- so `00016_explicit_api_grants.sql` (added this pass) is not
+optional polish, it's the difference between this architecture working at all and every post-merge
+query failing with "permission denied for table ...", since Supabase's current default no longer
+auto-grants a new table's access the way this project's whole schema (`00001`-`00015`) assumed
+when it was written. See docs/SECURITY.md's "Deployment-compatibility audit" section for the full
+finding and how it was verified without touching the hosted project.
+
+**Still correct and unaffected by any of the above:** the manual `supabase link` + `db push` /
+`functions deploy` commands documented in Steps 2 and 3 below. They're the same commands used for
+the disposable *staging* project (Step 6), which is deliberately not wired to GitHub's automatic
+deploy (a throwaway project a human controls directly, not something a merge to `main` should
+touch), and they remain the right tool for a one-off manual push against production too, if ever
+needed outside the normal push-to-deploy flow.
 
 This pass (2026-12-19) verified the specifics below -- backup limits, auth email limits, Edge
-Function default secrets, and the free-tier pause/restore window -- against Supabase's current
-published docs (`supabase.com/docs/guides/platform/backups`, `.../going-into-prod`,
-`.../functions/secrets`, `.../platform/free-project-pausing`), since defaults like these change
-over a product's lifetime and shouldn't be assumed stable from memory.
+Function default secrets, the free-tier pause/restore window, and the GitHub-integration behavior
+above -- against Supabase's current published docs (`supabase.com/docs/guides/platform/backups`,
+`.../going-into-prod`, `.../functions/secrets`, `.../platform/free-project-pausing`,
+`.../deployment/branching/github-integration`), since defaults like these change over a product's
+lifetime and shouldn't be assumed stable from memory.
 
 **See [`DEPLOYMENT_CHECKLIST.md`](./DEPLOYMENT_CHECKLIST.md)** for the checkable, at-a-glance
 version of everything below -- production auth/email/invitation requirements, the deployment
@@ -39,6 +75,12 @@ Everything described elsewhere in these docs (test results, build output) was ve
 this local stack only.
 
 ## Step 1: create a Supabase project (free tier)
+
+**Per the user, this step is done** for the production project (free tier, Sydney region),
+connected to GitHub with automatic deployment enabled (see above). The steps below are kept as
+written -- both because they're the reference for setting up the *second*, disposable staging
+project (Step 6), which is a genuinely separate project a human sets up the same way, and because
+this assistant has not independently verified the production project's settings against them.
 
 1. Create a project at supabase.com (free tier: covers this app's scale -- 2-100 users -- with
    room to spare; no card required for the free tier at time of writing, but verify current terms
@@ -83,6 +125,12 @@ independent of which SMTP provider actually sends the email.
 
 ## Step 2: apply the schema and the initial curriculum seed
 
+**On the production project, the migration half of this now happens automatically** on every
+merge to `main` (see "Automated deployment architecture" above) -- the commands below are what
+that automatic step is equivalent to, and are still the right ones to run by hand against the
+disposable staging project (Step 6), or for a one-off manual push against production if ever
+needed outside the normal flow.
+
 ```bash
 npx supabase link --project-ref <your-project-ref>
 npx supabase db push          # applies supabase/migrations/*.sql, in order, to the hosted project
@@ -99,14 +147,43 @@ npx supabase db push --include-seed --remote
 ```
 
 The CLI prompts for confirmation before applying either migrations or the seed; answer yes
-deliberately rather than scripting past that prompt unattended for this one-time bootstrap. The
-curriculum/reference rows in `seed.sql` do use `on conflict ... do update`, so re-running this same
-command later (e.g. after adding more weeks) is safe and idempotent for that content -- but it was
-written and tested only against an otherwise-fresh database, so still review it once before the
-very first run on a new hosted project, and never run it as a reflex against a project that
-already has real learner data without reviewing what it would touch first.
+deliberately rather than scripting past that prompt unattended for this one-time bootstrap.
+
+**Reproducibility (fixed this pass; verified locally):** only `languages` and `cefr_levels` had a
+real `on conflict ... do update` -- the course, its 16 modules, and every lesson/exercise/
+vocabulary/resource/assessment row had no natural unique key to put one on, so re-running
+`seed.sql` against a database that already had them would have inserted a second, fully duplicate
+copy of the entire curriculum every time, silently. `seed.sql` now checks once, right after the
+language/CEFR rows, whether its one course ("A1 Foundations - 16-Week Plan") already exists for A1
+-- if so, it logs a notice and returns immediately, before creating anything else. Verified by
+hand: reset the local database once (seed applies normally), then piped `seed.sql` into the same
+database a second time directly -- course/module/lesson/exercise/vocabulary counts were identical
+before and after, and the notice printed. This makes the whole file safe to run more than once
+against the same project, which matters because `db push --include-seed --remote` is always a
+deliberate, manual command (the GitHub integration never runs `seed.sql` automatically -- see
+above), but a realistic one to run again later by hand, on purpose, more than once against the
+same project (adding week 7, fixing a typo in an exercise, re-seeding the disposable staging
+project after tearing it down and recreating it, etc.), not just once at bootstrap.
+
+**Separation from test fixtures:** `seed.sql` only ever inserts into pure reference/curriculum
+tables (`languages`, `cefr_levels`, `courses`, `modules`, `lessons`, `exercises`, `vocabulary`,
+`curriculum_resources`, `assessments`, `assessment_questions`) -- never `auth.users`, `profiles`,
+or any learner-owned table. Every test fixture (throwaway users, groups, flashcards, attempts) is
+created dynamically by `tests/e2e/helpers.js` / `tests/integration/helpers.js` at test run time,
+never by this file -- so running `seed.sql` against any project, including production, can never
+create a test account or test data, and deleting test data never touches real curriculum content.
+
+Still review `seed.sql` once before the very first run on a new hosted project, and never run it
+as a reflex against a project that already has real learner data without reviewing what it would
+touch first -- the guard above stops *duplication*, it is not a substitute for reading a diff.
 
 ## Step 3: deploy the Edge Function
+
+**On the production project, this now also happens automatically** on every merge to `main`,
+specifically because `supabase/config.toml` now declares `[functions.delete-account]` (added this
+pass -- without it, the GitHub integration's automatic deploy silently skips any function not
+declared there, even though the manual command below was never affected by that). The command
+below remains correct for the disposable staging project, and as a manual fallback.
 
 ```bash
 npx supabase functions deploy delete-account
@@ -356,10 +433,15 @@ rely on instead:
 
 ## What explicitly has not happened
 
-The GitHub repository exists and is pushed (see the status note at the top of this document) --
-that is the one piece of this plan that is actually done. Nothing else is: no Supabase project has
-been created, no custom SMTP provider has been configured, no static host has been set up, no DNS
-record on `fayajnakib.com` has been created or modified, and no domain, hosting account, or paid
-service of any kind has been purchased or configured. All of the above requires the user's
-explicit go-ahead per the original brief's constraints, and none of those steps should be taken
-without it.
+**Done (see the status note at the top of this document):** the GitHub repository exists and is
+pushed; per the user, a production Supabase project exists (free tier, Sydney) connected to it
+with automatic migration/function deployment on push to `main`.
+
+**Still not done:** no custom SMTP provider has been configured (Step 1b is still a real
+prerequisite before real signups), no static host has been set up (Netlify's `netlify.toml` is
+ready, but no Netlify account/site exists), no DNS record on `fayajnakib.com` has been created or
+modified, no disposable staging Supabase project exists yet (Step 6), and no domain, hosting
+account, or paid service of any kind has been purchased or configured. This assistant has not
+created any external account, deployed anything, or modified the production Supabase project
+directly in any pass. All of the above still requires the user's explicit go-ahead, and none of
+those steps should be taken without it.
