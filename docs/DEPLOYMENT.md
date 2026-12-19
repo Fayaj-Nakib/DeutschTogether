@@ -19,6 +19,12 @@ published docs (`supabase.com/docs/guides/platform/backups`, `.../going-into-pro
 `.../functions/secrets`, `.../platform/free-project-pausing`), since defaults like these change
 over a product's lifetime and shouldn't be assumed stable from memory.
 
+**See [`DEPLOYMENT_CHECKLIST.md`](./DEPLOYMENT_CHECKLIST.md)** for the checkable, at-a-glance
+version of everything below -- production auth/email/invitation requirements, the deployment
+steps, backup procedure, rollback procedure, and a non-destructive production smoke test. This
+document is the narrative explaining *why* each item there matters; that one is for running
+through at actual deploy time.
+
 ## Local development (this is what has actually been run)
 
 ```bash
@@ -151,11 +157,20 @@ npm run build       # produces ./out
 
 `out/` is a plain static site -- any static host works. Options that fit "zero recurring cost":
 Cloudflare Pages, Netlify (free tier), GitHub Pages, or Vercel's static hosting. None of these has
-been set up for this project. Whichever is chosen:
+been set up for this project -- no account has been created on any of them. A ready-to-use
+`netlify.toml` already exists in the repo root for the Netlify option (build command, publish
+directory, and the `NODE_VERSION` pin already set; it contains no credentials -- those still go in
+the Netlify UI's own environment-variable settings, per the comments in that file). Whichever host
+is chosen:
 
 - Set the build command to `npm run build` and the output directory to `out`.
 - Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` as the host's build-time
-  environment variables (same values as `.env.local`, for the production project from step 1).
+  environment variables -- the production project's own values (step 1), per
+  [`.env.production.example`](../.env.production.example). For a staging deploy of the same host
+  (Step 6, part 1), use the *staging* project's values instead, per
+  [`.env.staging.example`](../.env.staging.example) -- never mix the two, and never commit either
+  file with real values filled in (both stay in the host's own environment-variable UI, or in a
+  local `.env.staging.local`/`.env.production.local`, which `.gitignore` already excludes).
 - In Supabase Auth settings, set the **Site URL** to the deployed site's URL and add it (plus
   `<site>/reset-password`, which `forgot-password/page.js` builds its redirect link to) to the
   allowed **Redirect URLs** -- otherwise both signup confirmation links and password-reset links
@@ -180,14 +195,43 @@ Create a *second*, separate Supabase free-tier project used for nothing but this
 -- never the one real learners will sign into. Point `.env.test.local` at it and run the full
 suite exactly as locally:
 
+**Safeguard (code-level, not just this document):** `tests/e2e/helpers.js`'s `adminTestClient()`
+and `tests/integration/helpers.js`'s `adminClient()` -- the only two places this repo's test
+suites build a service-role (RLS-bypassing) Supabase client -- both call
+`tests/support/guard-against-production.js`'s `assertNotProduction()` first. Against a local URL
+(`127.0.0.1`/`localhost`) it's a no-op, same as always. Against *any* other URL -- staging or
+production alike, since both are `https://<ref>.supabase.co` and look identical -- it throws
+unless `ALLOW_REMOTE_TEST_DB=1` is set explicitly for that shell session, which is why the command
+below sets it inline rather than in `.env.test.local` itself (so it can never be accidentally left
+set in a committed-adjacent file and forgotten). This exists specifically so a stale or
+mis-copied `.env.test.local` can never silently run destructive setup/teardown against a remote
+project by accident -- see that file's comments for the second, optional layer
+(`SUPABASE_PRODUCTION_URL`).
+
 ```bash
 # .env.test.local pointed at the STAGING project's own URL + its own anon/service-role keys --
 # never the production project's
 npx supabase link --project-ref <staging-project-ref>
-npx supabase db push        # apply migrations to staging first
-npm run test                # unit + RLS/authorization
-npm run test:e2e            # full browser flows, against the deployed staging URL
+npx supabase db push --include-seed --remote   # migrations AND curriculum seed (Step 2's flag) --
+                                                # plain `db push` alone would leave weeks/vocabulary
+                                                # empty and `curriculum_resources`/assessment specs
+                                                # untested, silently passing tests that don't
+                                                # actually exercise the real curriculum data path
+npx supabase functions deploy delete-account   # same command as Step 3 -- the Edge Function has
+                                                # its own deploy lifecycle, separate from db push,
+                                                # and the account-deletion E2E test below exercises
+                                                # it for real, not a mock
+ALLOW_REMOTE_TEST_DB=1 npm run test                                      # unit + RLS/authorization
+ALLOW_REMOTE_TEST_DB=1 E2E_BASE_URL=<staging-site-url> npm run test:e2e  # full browser flows,
+                                                                          # against the deployed
+                                                                          # staging site
 ```
+
+Both the seed and the function must be present before running the suites here: `npm run test:e2e`
+includes `tests/e2e/settings-account.spec.js`'s account-deletion flow, which calls the real
+`delete-account` function, and several admin/curriculum-facing tests assume the seeded weeks and
+vocabulary exist. Skipping either step doesn't make the suite fail loudly -- it makes parts of it
+pass for the wrong reason (nothing to find) or fail with a confusing, unrelated-looking error.
 
 This matters because RLS, invitation tokens, and the delete-account Edge Function have only ever
 been exercised against the local CLI stack so far -- a *hosted* project is a different Postgres/
