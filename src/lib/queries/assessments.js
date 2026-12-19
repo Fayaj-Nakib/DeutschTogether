@@ -1,9 +1,10 @@
 export async function listAssessments(supabase, userId) {
-  const { data: prefs } = await supabase
+  const { data: prefs, error: prefsError } = await supabase
     .from("learner_preferences")
     .select("current_level_code")
     .eq("user_id", userId)
     .maybeSingle();
+  if (prefsError) throw prefsError;
 
   let query = supabase
     .from("assessments")
@@ -11,12 +12,14 @@ export async function listAssessments(supabase, userId) {
     .eq("status", "published")
     .order("week_number", { ascending: true });
 
-  const { data: assessments } = await query;
+  const { data: assessments, error: assessmentsError } = await query;
+  if (assessmentsError) throw assessmentsError;
 
-  const { data: attempts } = await supabase
+  const { data: attempts, error: attemptsError } = await supabase
     .from("assessment_attempts")
     .select("id, assessment_id, status, total_score, max_score, submitted_at")
     .eq("user_id", userId);
+  if (attemptsError) throw attemptsError;
 
   const attemptByAssessment = new Map((attempts ?? []).map((a) => [a.assessment_id, a]));
 
@@ -29,13 +32,14 @@ export async function listAssessments(supabase, userId) {
 }
 
 export async function startOrResumeAttempt(supabase, assessmentId, userId) {
-  const { data: existing } = await supabase
+  const { data: existing, error: existingError } = await supabase
     .from("assessment_attempts")
     .select("*")
     .eq("assessment_id", assessmentId)
     .eq("user_id", userId)
     .eq("status", "in_progress")
     .maybeSingle();
+  if (existingError) throw existingError;
   if (existing) return existing;
 
   const { data: created, error } = await supabase
@@ -68,11 +72,12 @@ export async function startOrResumeAttempt(supabase, assessmentId, userId) {
 }
 
 export async function getAssessmentWithQuestions(supabase, assessmentId) {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("assessments")
     .select("*, cefr_levels(code, title), assessment_questions(*)")
     .eq("id", assessmentId)
     .single();
+  if (error) throw error;
   return data;
 }
 
@@ -84,11 +89,14 @@ export async function submitAnswer(supabase, attemptId, questionId, response, sc
 }
 
 export async function finalizeAttempt(supabase, attemptId) {
-  const { data: answers } = await supabase.from("assessment_answers").select("score").eq("attempt_id", attemptId);
+  const { data: answers, error: answersError } = await supabase.from("assessment_answers").select("score").eq("attempt_id", attemptId);
+  if (answersError) throw answersError;
   const totalScore = (answers ?? []).reduce((s, a) => s + (Number(a.score) || 0), 0);
 
-  const { data: attempt } = await supabase.from("assessment_attempts").select("assessment_id").eq("id", attemptId).single();
-  const { data: questions } = await supabase.from("assessment_questions").select("max_score").eq("assessment_id", attempt.assessment_id);
+  const { data: attempt, error: attemptError } = await supabase.from("assessment_attempts").select("assessment_id").eq("id", attemptId).single();
+  if (attemptError) throw attemptError;
+  const { data: questions, error: questionsError } = await supabase.from("assessment_questions").select("max_score").eq("assessment_id", attempt.assessment_id);
+  if (questionsError) throw questionsError;
   const maxScore = (questions ?? []).reduce((s, q) => s + Number(q.max_score), 0);
 
   return supabase

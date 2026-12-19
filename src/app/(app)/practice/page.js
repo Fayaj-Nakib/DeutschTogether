@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "@/components/providers/auth-provider";
+import { useAsyncData } from "@/hooks/use-async-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { loadDueFlashcards, reviewFlashcard } from "@/lib/queries/vocabulary";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/error-state";
 import { SpeakButton } from "@/components/exercises/speak-button";
 import { PartyPopper } from "lucide-react";
 
@@ -20,14 +22,17 @@ const RATINGS = [
 export default function PracticePage() {
   const { user } = useAuth();
   const supabase = getSupabaseBrowserClient();
-  const [queue, setQueue] = useState(undefined);
   const [flipped, setFlipped] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
 
-  useEffect(() => {
-    if (!user) return;
-    loadDueFlashcards(supabase, user.id).then(setQueue);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const {
+    data: queue,
+    error,
+    reload,
+    setData: setQueue,
+  } = useAsyncData(() => {
+    if (!user) return Promise.resolve(undefined);
+    return loadDueFlashcards(supabase, user.id);
   }, [user?.id]);
 
   async function rate(ratingKey) {
@@ -38,6 +43,7 @@ export default function PracticePage() {
     setQueue((q) => q.slice(1));
   }
 
+  if (error) return <ErrorState message={`Could not load your flashcards: ${error}`} onRetry={reload} />;
   if (queue === undefined) return <Skeleton className="h-64" />;
 
   if (queue.length === 0) {

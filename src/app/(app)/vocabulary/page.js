@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/providers/auth-provider";
+import { useAsyncData } from "@/hooks/use-async-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { listVocabulary, createCustomVocabulary, deleteCustomVocabulary } from "@/lib/queries/vocabulary";
 import { addVocabularyToFlashcards } from "@/lib/queries/curriculum";
@@ -14,6 +15,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/error-state";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -22,7 +24,6 @@ export default function VocabularyPage() {
   const supabase = getSupabaseBrowserClient();
   const [tab, setTab] = useState("library");
   const [search, setSearch] = useState("");
-  const [rows, setRows] = useState(undefined);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState({
     germanWord: "",
@@ -38,16 +39,13 @@ export default function VocabularyPage() {
     supabase.from("languages").select("id").eq("code", "de").single().then(({ data }) => setLanguageId(data?.id));
   }, [supabase]);
 
-  async function refresh() {
-    if (!user) return;
-    setRows(undefined);
-    const data = await listVocabulary(supabase, user.id, { search, mine: tab === "mine" });
-    setRows(data);
-  }
-
-  useEffect(() => {
-    refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const {
+    data: rows,
+    error,
+    reload: refresh,
+  } = useAsyncData(() => {
+    if (!user) return Promise.resolve(undefined);
+    return listVocabulary(supabase, user.id, { search, mine: tab === "mine" });
   }, [user?.id, tab]);
 
   async function handleSearch(e) {
@@ -136,7 +134,9 @@ export default function VocabularyPage() {
         )}
 
         <TabsContent value={tab} className="mt-4">
-          {rows === undefined ? (
+          {error ? (
+            <ErrorState message={`Could not load vocabulary: ${error}`} onRetry={refresh} />
+          ) : rows === undefined ? (
             <Skeleton className="h-64" />
           ) : rows.length === 0 ? (
             <p className="text-muted-foreground text-sm">No words found.</p>

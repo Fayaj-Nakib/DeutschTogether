@@ -1,26 +1,29 @@
 export async function listEnrolledCourseTree(supabase, userId) {
-  const { data: enrollment } = await supabase
+  const { data: enrollment, error: enrollmentError } = await supabase
     .from("enrollments")
     .select("course_id, courses(id, title, cefr_levels(code, title))")
     .eq("user_id", userId)
     .eq("status", "active")
     .limit(1)
     .maybeSingle();
+  if (enrollmentError) throw enrollmentError;
 
   if (!enrollment) return null;
 
   const courseId = enrollment.course_id;
 
-  const { data: modules } = await supabase
+  const { data: modules, error: modulesError } = await supabase
     .from("modules")
     .select("id, title, description, week_number, status, lessons(id, title, status, sort_order, estimated_minutes, skill_focus)")
     .eq("course_id", courseId)
     .order("week_number", { ascending: true });
+  if (modulesError) throw modulesError;
 
-  const { data: progressRows } = await supabase
+  const { data: progressRows, error: progressError } = await supabase
     .from("lesson_progress")
     .select("lesson_id, status, score")
     .eq("user_id", userId);
+  if (progressError) throw progressError;
 
   const progressByLesson = new Map((progressRows ?? []).map((p) => [p.lesson_id, p]));
 
@@ -36,12 +39,15 @@ export async function listEnrolledCourseTree(supabase, userId) {
 }
 
 export async function getLessonDetail(supabase, lessonId) {
-  const [{ data: lesson }, { data: exercises }, { data: resources }] = await Promise.all([
+  const [lessonRes, exercisesRes, resourcesRes] = await Promise.all([
     supabase.from("lessons").select("*, modules(title, week_number, course_id)").eq("id", lessonId).single(),
     supabase.from("exercises").select("*").eq("lesson_id", lessonId).eq("status", "published").order("sort_order"),
     supabase.from("curriculum_resources").select("*").eq("lesson_id", lessonId),
   ]);
-  return { lesson, exercises: exercises ?? [], resources: resources ?? [] };
+  if (lessonRes.error && lessonRes.error.code !== "PGRST116") throw lessonRes.error;
+  if (exercisesRes.error) throw exercisesRes.error;
+  if (resourcesRes.error) throw resourcesRes.error;
+  return { lesson: lessonRes.data ?? null, exercises: exercisesRes.data ?? [], resources: resourcesRes.data ?? [] };
 }
 
 export async function recordAttempt(supabase, { userId, exerciseId, dailyAssignmentId, response, isCorrect, score }) {

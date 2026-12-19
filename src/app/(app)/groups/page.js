@@ -1,8 +1,9 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/providers/auth-provider";
+import { useAsyncData } from "@/hooks/use-async-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   listMyGroups,
@@ -26,6 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/error-state";
 import { ArrowLeft, Plus, Copy, LogOut, Flag } from "lucide-react";
 import { toast } from "sonner";
 
@@ -51,11 +53,11 @@ function AcceptInvite({ token }) {
   const { user } = useAuth();
   const supabase = getSupabaseBrowserClient();
   const router = useRouter();
-  const [preview, setPreview] = useState(undefined);
-
-  useEffect(() => {
-    supabase.rpc("get_invitation_preview", { invite_token: token }).then(({ data }) => setPreview(data?.[0] ?? null));
-  }, [supabase, token]);
+  const { data: preview, error } = useAsyncData(async () => {
+    const { data, error: rpcError } = await supabase.rpc("get_invitation_preview", { invite_token: token });
+    if (rpcError) throw rpcError;
+    return data?.[0] ?? null;
+  }, [token]);
 
   async function accept() {
     const { data, error } = await supabase.rpc("accept_group_invitation", { invite_token: token });
@@ -73,6 +75,7 @@ function AcceptInvite({ token }) {
   }
 
   if (!user) return <p>Please log in to accept this invitation.</p>;
+  if (error) return <ErrorState message={`Could not load this invitation: ${error}`} />;
   if (preview === undefined) return <Skeleton className="h-48" />;
   if (!preview) return <p>This invitation is invalid or has expired.</p>;
 
@@ -96,18 +99,16 @@ function GroupList() {
   const { user } = useAuth();
   const supabase = getSupabaseBrowserClient();
   const router = useRouter();
-  const [groups, setGroups] = useState(undefined);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", description: "" });
 
-  async function refresh() {
-    const data = await listMyGroups(supabase, user.id);
-    setGroups(data);
-  }
-
-  useEffect(() => {
-    if (user) refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const {
+    data: groups,
+    error,
+    reload: refresh,
+  } = useAsyncData(() => {
+    if (!user) return Promise.resolve(undefined);
+    return listMyGroups(supabase, user.id);
   }, [user?.id]);
 
   async function handleCreate(e) {
@@ -126,6 +127,7 @@ function GroupList() {
     router.push(`/groups?group=${data.id}`);
   }
 
+  if (error) return <ErrorState message={`Could not load your groups: ${error}`} onRetry={refresh} />;
   if (groups === undefined) return <Skeleton className="h-64" />;
 
   return (
@@ -177,22 +179,17 @@ function GroupDetail({ groupId }) {
   const { user } = useAuth();
   const supabase = getSupabaseBrowserClient();
   const router = useRouter();
-  const [detail, setDetail] = useState(undefined);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [sessionOpen, setSessionOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [sessionForm, setSessionForm] = useState({ scheduledAt: "", durationMinutes: 45, topic: "" });
   const [latestInviteUrl, setLatestInviteUrl] = useState(null);
 
-  async function refresh() {
-    const data = await getGroupDetail(supabase, groupId);
-    setDetail(data);
-  }
-
-  useEffect(() => {
-    refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupId]);
+  const {
+    data: detail,
+    error,
+    reload: refresh,
+  } = useAsyncData(() => getGroupDetail(supabase, groupId), [groupId]);
 
   async function handleInvite(e) {
     e.preventDefault();
@@ -238,6 +235,7 @@ function GroupDetail({ groupId }) {
     router.push("/groups");
   }
 
+  if (error) return <ErrorState message={`Could not load this group: ${error}`} onRetry={refresh} />;
   if (detail === undefined) return <Skeleton className="h-64" />;
   const { group, members, invitations, sessions } = detail;
   if (!group) return <p>Group not found.</p>;

@@ -1,9 +1,10 @@
 export async function listMyGroups(supabase, userId) {
-  const { data: memberships } = await supabase
+  const { data: memberships, error } = await supabase
     .from("group_members")
     .select("group_id, role, status, study_groups(id, name, description, created_by, created_at)")
     .eq("user_id", userId)
     .eq("status", "active");
+  if (error) throw error;
   return (memberships ?? []).map((m) => ({ ...m.study_groups, myRole: m.role }));
 }
 
@@ -23,7 +24,7 @@ export async function createGroup(supabase, userId, values) {
 }
 
 export async function getGroupDetail(supabase, groupId) {
-  const [{ data: group }, { data: members }, { data: invitations }, { data: sessions }] = await Promise.all([
+  const [groupRes, membersRes, invitationsRes, sessionsRes] = await Promise.all([
     supabase.from("study_groups").select("*").eq("id", groupId).single(),
     supabase.from("group_members").select("id, user_id, role, status, joined_at, profiles(display_name, avatar_emoji)").eq("group_id", groupId),
     supabase.from("group_invitations").select("*").eq("group_id", groupId).order("created_at", { ascending: false }),
@@ -33,7 +34,19 @@ export async function getGroupDetail(supabase, groupId) {
       .eq("group_id", groupId)
       .order("scheduled_at", { ascending: true }),
   ]);
-  return { group, members: members ?? [], invitations: invitations ?? [], sessions: sessions ?? [] };
+  // .single() on study_groups legitimately errors with PGRST116 ("no rows")
+  // when the group doesn't exist or RLS hides it -- that is a real "not
+  // found" the page already handles, not a failure to surface.
+  if (groupRes.error && groupRes.error.code !== "PGRST116") throw groupRes.error;
+  for (const res of [membersRes, invitationsRes, sessionsRes]) {
+    if (res.error) throw res.error;
+  }
+  return {
+    group: groupRes.data ?? null,
+    members: membersRes.data ?? [],
+    invitations: invitationsRes.data ?? [],
+    sessions: sessionsRes.data ?? [],
+  };
 }
 
 export async function createInvitation(supabase, groupId, invitedBy, email) {

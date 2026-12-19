@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/providers/auth-provider";
+import { useAsyncData } from "@/hooks/use-async-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   listAssessments,
@@ -17,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/error-state";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
@@ -38,13 +40,16 @@ function AssessmentList() {
   const { user } = useAuth();
   const supabase = getSupabaseBrowserClient();
   const router = useRouter();
-  const [rows, setRows] = useState(undefined);
-
-  useEffect(() => {
-    if (user) listAssessments(supabase, user.id).then(setRows);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const {
+    data: rows,
+    error,
+    reload,
+  } = useAsyncData(() => {
+    if (!user) return Promise.resolve(undefined);
+    return listAssessments(supabase, user.id);
   }, [user?.id]);
 
+  if (error) return <ErrorState message={`Could not load assessments: ${error}`} onRetry={reload} />;
   if (rows === undefined) return <Skeleton className="h-64" />;
 
   return (
@@ -91,28 +96,40 @@ function AssessmentAttempt({ assessmentId }) {
   const [attempt, setAttempt] = useState(undefined);
   const [responses, setResponses] = useState({});
   const [result, setResult] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [loadVersion, setLoadVersion] = useState(0);
 
   useEffect(() => {
+    let active = true;
+    setLoadError(null);
     (async () => {
       const a = await getAssessmentWithQuestions(supabase, assessmentId);
+      if (!active) return;
       setAssessment(a);
-      const { data: graded } = await supabase
+      const { data: graded, error: gradedError } = await supabase
         .from("assessment_attempts")
         .select("*")
         .eq("assessment_id", assessmentId)
         .eq("user_id", user.id)
         .eq("status", "graded")
         .maybeSingle();
+      if (gradedError) throw gradedError;
+      if (!active) return;
       if (graded) {
         setAttempt(graded);
         setResult(graded);
       } else {
         const att = await startOrResumeAttempt(supabase, assessmentId, user.id);
-        setAttempt(att);
+        if (active) setAttempt(att);
       }
-    })();
+    })().catch((err) => {
+      if (active) setLoadError(err?.message || "Could not load this assessment.");
+    });
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assessmentId, user?.id]);
+  }, [assessmentId, user?.id, loadVersion]);
 
   function setResponse(questionId, value) {
     setResponses((r) => ({ ...r, [questionId]: value }));
@@ -138,11 +155,22 @@ function AssessmentAttempt({ assessmentId }) {
       await submitAnswer(supabase, attempt.id, q.id, storedResponse, score, q.grading_mode);
     }
     await finalizeAttempt(supabase, attempt.id);
-    const { data: finalAttempt } = await supabase.from("assessment_attempts").select("*").eq("id", attempt.id).single();
+    const { data: finalAttempt, error: finalError } = await supabase
+      .from("assessment_attempts")
+      .select("*")
+      .eq("id", attempt.id)
+      .single();
+    if (finalError) {
+      toast.error(`Could not load your result: ${finalError.message}`);
+      return;
+    }
     setResult(finalAttempt);
     toast.success("Assessment submitted");
   }
 
+  if (loadError) {
+    return <ErrorState message={`Could not load this assessment: ${loadError}`} onRetry={() => setLoadVersion((v) => v + 1)} />;
+  }
   if (assessment === undefined || attempt === undefined) return <Skeleton className="h-64" />;
 
   return (

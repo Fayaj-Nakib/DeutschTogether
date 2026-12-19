@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/providers/auth-provider";
+import { useAsyncData } from "@/hooks/use-async-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   listEnrolledCourseTree,
@@ -16,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/error-state";
 import { ExerciseRunner } from "@/components/exercises/exercise-runner";
 import { CheckCircle2, Circle, CircleDot, ArrowLeft, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
@@ -36,15 +38,18 @@ function LearnContent() {
 
 function CurriculumBrowser() {
   const { user } = useAuth();
-  const [tree, setTree] = useState(undefined);
   const supabase = getSupabaseBrowserClient();
 
-  useEffect(() => {
-    if (!user) return;
-    listEnrolledCourseTree(supabase, user.id).then(setTree);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const {
+    data: tree,
+    error,
+    reload,
+  } = useAsyncData(() => {
+    if (!user) return Promise.resolve(undefined);
+    return listEnrolledCourseTree(supabase, user.id);
   }, [user?.id]);
 
+  if (error) return <ErrorState message={`Could not load your curriculum: ${error}`} onRetry={reload} />;
   if (tree === undefined) return <Skeleton className="h-64" />;
   if (tree === null) {
     return <p className="text-muted-foreground">You're not enrolled in a course yet. Finish onboarding to get one.</p>;
@@ -106,14 +111,10 @@ function LessonRow({ lesson }) {
 function LessonDetail({ lessonId }) {
   const { user } = useAuth();
   const supabase = getSupabaseBrowserClient();
-  const [detail, setDetail] = useState(undefined);
   const [index, setIndex] = useState(0);
   const [doneCount, setDoneCount] = useState(0);
 
-  useEffect(() => {
-    getLessonDetail(supabase, lessonId).then(setDetail);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lessonId]);
+  const { data: detail, error, reload } = useAsyncData(() => getLessonDetail(supabase, lessonId), [lessonId]);
 
   useEffect(() => {
     if (user && lessonId) {
@@ -155,6 +156,7 @@ function LessonDetail({ lessonId }) {
     toast.success("Lesson completed!");
   }
 
+  if (error) return <ErrorState message={`Could not load this lesson: ${error}`} onRetry={reload} />;
   if (detail === undefined) return <Skeleton className="h-64" />;
   if (!detail?.lesson) return <p>Lesson not found.</p>;
 

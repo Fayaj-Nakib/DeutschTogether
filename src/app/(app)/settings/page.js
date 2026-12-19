@@ -51,7 +51,11 @@ export default function SettingsPage() {
       .select("*")
       .eq("user_id", user.id)
       .single()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) {
+          toast.error(`Could not load your learning preferences: ${error.message}`);
+          return;
+        }
         if (data) {
           setPrefsForm({
             currentLevel: data.current_level_code,
@@ -119,9 +123,13 @@ export default function SettingsPage() {
   }
 
   async function handleExport() {
-    const data = await exportUserData(supabase, user.id);
-    downloadJson(`deutschtogether-export-${user.id}.json`, data);
-    toast.success("Export downloaded");
+    try {
+      const data = await exportUserData(supabase, user.id);
+      downloadJson(`deutschtogether-export-${user.id}.json`, data);
+      toast.success("Export downloaded");
+    } catch (err) {
+      toast.error(`Could not export your data: ${err.message}`);
+    }
   }
 
   async function handleDelete() {

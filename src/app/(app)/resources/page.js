@@ -1,25 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useAsyncData } from "@/hooks/use-async-data";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/error-state";
 import { ExternalLink } from "lucide-react";
 
 export default function ResourcesPage() {
   const supabase = getSupabaseBrowserClient();
-  const [resources, setResources] = useState(undefined);
-
-  useEffect(() => {
-    supabase
+  const { data: resources, error, reload } = useAsyncData(async () => {
+    const { data, error: queryError } = await supabase
       .from("curriculum_resources")
       .select("*")
       .is("lesson_id", null)
-      .order("provider")
-      .then(({ data }) => setResources(data ?? []));
-  }, [supabase]);
+      .order("provider");
+    if (queryError) throw queryError;
+    return data ?? [];
+  }, []);
 
+  if (error) return <ErrorState message={`Could not load resources: ${error}`} onRetry={reload} />;
   if (resources === undefined) return <Skeleton className="h-64" />;
 
   const byProvider = resources.reduce((acc, r) => {

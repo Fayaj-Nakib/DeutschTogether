@@ -1,13 +1,14 @@
 import { computeNextReview } from "@/lib/srs";
 
 export async function loadDueFlashcards(supabase, userId, limit = 20) {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("flashcards")
     .select("*, vocabulary(*)")
     .eq("user_id", userId)
     .lte("due_at", new Date().toISOString())
     .order("due_at", { ascending: true })
     .limit(limit);
+  if (error) throw error;
   return data ?? [];
 }
 
@@ -54,7 +55,8 @@ export async function listVocabulary(supabase, userId, { search, levelCode, mine
     query = query.eq("is_custom", false);
   }
   if (search) query = query.ilike("german_word", `%${search}%`);
-  const { data } = await query.order("german_word", { ascending: true }).limit(200);
+  const { data, error } = await query.order("german_word", { ascending: true }).limit(200);
+  if (error) throw error;
   let rows = data ?? [];
   if (levelCode && !mine) rows = rows.filter((r) => r.cefr_levels?.code === levelCode);
   return rows;
