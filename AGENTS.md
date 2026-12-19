@@ -27,11 +27,19 @@ Rules for agents working in this repo:
    Route Handlers, Server Actions, middleware, or anything else that needs a Node server at
    request time -- it will silently break the static-hosting deployment story. All data access
    goes through the Supabase browser client (`src/lib/supabase/client.js`).
-2. **Every table needs RLS.** A new table without Row Level Security enabled and explicit
-   policies is a bug. Follow the patterns in `supabase/migrations/`: owner-only tables use
-   `user_id = auth.uid()`; shared/group tables use the `is_group_member()` / `is_group_owner()` /
-   `is_admin()` SECURITY DEFINER helpers from `00001_extensions_and_helpers.sql` and
-   `00006_groups.sql` to avoid recursive-policy bugs.
+2. **Every table needs RLS *and* an explicit Data-API grant.** A new table without Row Level
+   Security enabled and explicit policies is a bug. Follow the patterns in `supabase/migrations/`:
+   owner-only tables use `user_id = auth.uid()`; shared/group tables use the `is_group_member()` /
+   `is_group_owner()` / `is_admin()` SECURITY DEFINER helpers from `00001_extensions_and_helpers.sql`
+   and `00006_groups.sql` to avoid recursive-policy bugs. RLS is not the first gate Postgres
+   checks -- a plain table-level `GRANT` is, and this hosted project's Supabase defaults do *not*
+   auto-grant one to a new table (see `00016_explicit_api_grants.sql` and docs/SECURITY.md's
+   "Deployment-compatibility audit" section for why). Every new table's migration must also
+   include its own explicit `grant select/insert/update/delete ... to authenticated` (matching
+   exactly what its own RLS policies allow, never more -- `anon` almost certainly gets nothing,
+   and `service_role` gets a blanket grant already in `00016`) and, if the table's RLS policies
+   call a new SECURITY DEFINER helper function, an explicit `grant execute ... to authenticated`
+   on that function too.
 3. **Never add a self-service path to admin.** `user_roles` has no client-writable INSERT/UPDATE
    policy. Promotion only happens through `promote_to_admin()`, callable only by an existing
    admin. Do not "simplify" this.

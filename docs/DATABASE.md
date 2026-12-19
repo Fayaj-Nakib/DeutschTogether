@@ -71,6 +71,14 @@ Every table has RLS enabled. The pattern, consistently:
 
 Full policy-by-policy reasoning and the authorization test results are in docs/SECURITY.md.
 
+**Data-API grants (below RLS, since this project's hosted Supabase project):** a table-level
+`GRANT` is checked before any RLS policy is -- this app's hosted project does not auto-grant one
+to a new table the way the local CLI's stack still does. `00016_explicit_api_grants.sql` grants
+each table exactly what its own policies already allow, per role; see docs/SECURITY.md's
+"Deployment-compatibility audit" section for the full reasoning and how it was verified without
+touching the hosted project. A new table's migration must add its own explicit grant too
+(AGENTS.md rule 2).
+
 ## Local development
 
 ```bash

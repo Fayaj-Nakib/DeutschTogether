@@ -141,6 +141,80 @@ RLS but is never read or written by any application code -- `learner_preferences
 as-is per the standing instruction to preserve existing architecture and avoid unnecessary changes;
 flagged here so a future cleanup pass knows it is intentionally dead, not forgotten.
 
+## Deployment-compatibility audit (2026-12-19, hosted-project pass)
+
+The user created the actual hosted Supabase project for this app (Sydney region) and connected it
+to GitHub for automatic migration/function deployment on push to `main`. This section documents
+what changed as a direct result of that -- nothing here touches RLS policies themselves; it's
+entirely about the layer *below* RLS.
+
+**Finding: Data-API grants are no longer automatic on a project this new.** RLS is "the real
+enforcement point" (above) for *which rows* a role can see or change, but Postgres checks a
+coarser gate first -- a plain table-level GRANT -- before RLS policies are ever consulted at all.
+Every table in `00001`-`00015` was written and has only ever been tested against Supabase's old
+default, where every new table automatically got `select/insert/update/delete` granted to
+`anon`/`authenticated`/`service_role`. Verified against Supabase's own changelog
+(`supabase.com/changelog/45329-breaking-change-tables-not-exposed-to-data-and-graphql-api-automatically`):
+that automatic grant stopped applying to new projects on 2026-05-30 and to all projects on
+2026-10-30 -- both dates before this project's hosted Supabase project was created. Left
+unaddressed, every single query from this app would have failed with "permission denied for
+table ...", regardless of how correct the RLS policies already are.
+
+**Fix:** `supabase/migrations/00016_explicit_api_grants.sql` grants exactly what each table's
+existing RLS policies already permit, scoped per role -- not a blanket restore of the old
+automatic behavior (which would re-expose every *future* table too, with no review). `anon` gets
+nothing anywhere: every page that touches app data requires a signed-in session, confirmed by
+checking that no route outside the auth pages calls `.from(...)` at all. `authenticated` gets
+exactly the verbs each table's policies allow -- which is full CRUD for most tables, but
+deliberately less for a few found during this audit: `user_roles` (SELECT only -- all writes go
+through `promote_to_admin()`/`demote_admin()`), `reports` (no DELETE -- no delete policy exists),
+`user_feedback` (SELECT + INSERT only -- no update/delete policy exists), and `beta_invitations`
+(nothing at all -- every policy is admin-only and the app only ever reaches it through
+`SECURITY DEFINER` RPCs). `service_role` gets full access to every table, matching Supabase's own
+recommended pattern for that already-fully-trusted, RLS-bypassing role. Five `SECURITY DEFINER`
+functions called from inside RLS policies or directly via `.rpc()`
+(`is_admin`, `is_group_member`, `is_group_owner`, `promote_to_admin`, `demote_admin`) also gained
+an explicit `grant execute ... to authenticated`, on the same reasoning: Supabase's separate
+function-EXECUTE default (unaffected by the May 2026 change, per the same research) almost
+certainly already covered them, but that specific assumption about *this* hosted project's
+defaults cannot be tested locally or against the hosted project itself (out of scope for this
+pass), so it is made explicit rather than trusted.
+
+**How this was actually verified**, since the constraints for this pass ruled out testing against
+the real hosted project directly: the local database's own legacy default grants would mask any
+difference this migration makes (confirmed -- querying `information_schema.role_table_grants`
+locally after the migration showed every role already had every privilege on every table, from
+`supabase start`'s own bootstrap, independent of this migration). To get a real signal, the
+legacy grants were stripped locally (`revoke all privileges on all tables in schema public from
+anon, authenticated, service_role, public;` plus the equivalent for function `execute`), then only
+the explicit grants that exist across every migration file (`00009`, `00010`, `00015`, `00016`)
+were replayed by hand -- i.e. the local database was made to look exactly like what the new
+hosted-project default produces. Both full suites were run again against that state: **52/52
+unit+integration, 34/34 E2E, all still passing**, including every admin, group-invite, assessment,
+flashcard, and account-deletion flow. The local database was reset back to normal immediately
+afterward; this was a one-time verification step, not a change to how local development works.
+
+**`supabase/config.toml`** gained a `[functions.delete-account]` section. Per Supabase's GitHub
+integration docs, automatic deployment on push to `main` applies new migrations and "Edge
+Functions declared in your config file ... under `functions.<slug>`" -- a function with no section
+here would simply be skipped by that automatic path (the manual `supabase functions deploy
+delete-account` in docs/DEPLOYMENT.md Step 3 was never affected, since it names the function
+directly). `verify_jwt = true` is the platform default, written out explicitly because it's
+correct for this function for a specific, checked reason: `deleteAccount()` in
+`src/lib/queries/account.js` always sends the caller's own real session access token, which
+satisfies both the platform's JWT check and the function's own internal `auth.getUser()`
+re-check.
+
+**`supabase/seed.sql`** gained an idempotency guard (see docs/DEPLOYMENT.md Step 2) so that a
+second, unintended run can never duplicate the entire curriculum -- a real gap, since only
+`languages`/`cefr_levels` had a natural key to put `on conflict` on; the course, its 16 modules,
+and every lesson/exercise/vocabulary/resource/assessment row did not. Verified by hand: running
+`seed.sql` twice against the same local database left `courses`/`modules`/`lessons`/`exercises`/
+`vocabulary` row counts unchanged on the second run.
+
+**AGENTS.md rule 2 extended**: a new table now needs an explicit Data-API grant in the same
+migration that creates it, the same way it already needs an explicit RLS policy -- see AGENTS.md.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of
@@ -167,14 +241,16 @@ flagged here so a future cleanup pass knows it is intentionally dead, not forgot
 **Unit + integration suite** (`npx vitest run`, run after `npx supabase db reset` against a local
 Supabase instance, per AGENTS.md rule 5): uses two independent learner accounts and one account
 promoted to admin for every cross-user authorization case, exactly as the brief requires. Last run
-(2026-12-19):
+(2026-12-19, against the local database with 00016's grants applied, and separately re-verified
+against the stripped-down grant state described above):
 
 ```
-Test Files  7 passed (7)
-     Tests  40 passed (40)
+Test Files  9 passed (9)
+     Tests  52 passed (52)
 ```
 
-(7 files: `grading`, `planner`, `srs`, `schemas`, `rls`, `data-export`, `assessment-attempt-race`.)
+(9 files: `grading`, `planner`, `srs`, `schemas`, `use-async-data`, `rls`, `data-export`,
+`assessment-attempt-race`, `beta-invitations`.)
 
 The authorization-specific cases in `tests/integration/rls.test.js`, all passing:
 
@@ -204,7 +280,7 @@ treated as a blocker, never as a reason to loosen a policy.
 
 **End-to-end browser suite** (`npm run test:e2e`, which now runs through a cross-process lock
 wrapper, `scripts/run-e2e.mjs`, so two invocations can never corrupt each other by sharing one dev
-server -- see docs/TESTING.md): 26/26 passing on both `chromium-desktop` and `mobile-viewport`
+server -- see docs/TESTING.md): 34/34 passing on both `chromium-desktop` and `mobile-viewport`
 after a fresh `db reset`, as of the last run (2026-12-19), across 8 spec files including two
 genuine two-browser-context, two-account tests: `tests/e2e/group-invite.spec.js` (create a group,
 invite a second user by email, accept in an independent browser context, confirm mutual visibility,
@@ -219,7 +295,12 @@ rejection, not just that the UI navigated away.
 
 ## What was not done (do not infer otherwise)
 
-No penetration test, fuzzing, or third-party security audit has been performed. No production
-Supabase project exists yet, so nothing above has been verified against a real hosted deployment
--- only against a local Supabase instance (`npx supabase start`). Before any real deployment, rerun
-the full test suite against the target project and re-verify the admin bootstrap step manually.
+No penetration test, fuzzing, or third-party security audit has been performed. A hosted Supabase
+project now exists (per the user; this assistant has not queried it and was instructed not to
+modify it), but **nothing in this document has been verified against it directly** -- every result
+above is from a local Supabase instance (`npx supabase start`) only, including the verification of
+`00016_explicit_api_grants.sql` (done by simulating the hosted project's grant defaults locally,
+not by testing the real one -- see the audit section above for exactly how and why). Before real
+learner signups, run the full test suite against a *disposable staging* project
+(docs/DEPLOYMENT.md Step 6), re-verify the admin bootstrap step manually, and do the non-destructive
+production smoke test (docs/DEPLOYMENT_CHECKLIST.md section E) against the real one.
