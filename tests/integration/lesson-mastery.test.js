@@ -8,13 +8,23 @@ import { adminClient, createSignedInUser, deleteUser, hasTestCredentials } from 
 // anything the client asserts. Per the milestone brief: test 79%, 80%
 // and 100% mastery outcomes, retries, refresh/resume, a failed write,
 // and revisiting an already-completed lesson.
+//
+// Also covers 00031_server_side_exercise_grading.sql: exercise_attempts
+// itself must not trust a client-supplied is_correct/score for an
+// auto-gradable exercise -- the test lesson's own exercise is a
+// reading_comprehension with 100 one-point questions specifically so
+// "79%"/"80%"/"100%" can be produced by a genuinely correct/incorrect mix
+// of answers (a real server-graded outcome), not by asserting an
+// arbitrary score directly the way a pre-00031 test could.
 
 const skip = !hasTestCredentials();
 if (skip) {
   console.warn("Skipping lesson-mastery integration tests: no .env.test.local found.");
 }
 
-describe.skipIf(skip)("Lesson mastery system (complete_lesson RPC)", () => {
+const QUESTION_COUNT = 100;
+
+describe.skipIf(skip)("Lesson mastery system (complete_lesson RPC + server-side grading)", () => {
   const admin = adminClient();
   let userA;
   let courseId, lessonId, exerciseId;
@@ -48,16 +58,24 @@ describe.skipIf(skip)("Lesson mastery system (complete_lesson RPC)", () => {
     if (lessonError) throw lessonError;
     lessonId = lesson.id;
 
+    // 100 one-point multiple-choice-style questions (answerIndex always 0,
+    // "a" correct / "b" wrong) so a correct count out of 100 lines up
+    // exactly with a percentage: 79 correct -> 79%, 80 -> 80%, 100 -> 100%.
+    const questions = Array.from({ length: QUESTION_COUNT }, (_, i) => ({
+      q: `Question ${i + 1}`,
+      options: ["a", "b"],
+      answerIndex: 0,
+    }));
+
     const { data: exercise, error: exerciseError } = await admin
       .from("exercises")
       .insert({
         lesson_id: lessonId,
         skill: "grammar",
-        type: "multiple_choice",
-        stage: "guided_practice",
+        type: "reading_comprehension",
+        stage: "independent_practice",
         prompt: "Test prompt",
-        content: { options: ["a", "b"] },
-        correct_answer: { index: 0 },
+        content: { passage: "Test passage.", questions },
         points: 100,
         sort_order: 1,
         status: "published",
@@ -73,20 +91,69 @@ describe.skipIf(skip)("Lesson mastery system (complete_lesson RPC)", () => {
     if (userA) await deleteUser(admin, userA.userId);
   });
 
-  async function recordAttempt(score) {
-    const { error } = await userA.client.from("exercise_attempts").insert({
-      user_id: userA.userId,
-      exercise_id: exerciseId,
-      response: { index: 0 },
-      is_correct: score === 100,
-      score,
-      graded_by: "auto",
-    });
+  /** Submits an honest attempt with exactly `correctCount` right answers
+   * out of 100 -- the server's own grading trigger (00031) computes
+   * is_correct/score from this response; nothing here asserts a score. */
+  async function submitAttempt(correctCount) {
+    const answers = Array.from({ length: QUESTION_COUNT }, (_, i) => (i < correctCount ? 0 : 1));
+    const { data, error } = await userA.client
+      .from("exercise_attempts")
+      .insert({
+        user_id: userA.userId,
+        exercise_id: exerciseId,
+        response: { answers },
+        graded_by: "auto",
+      })
+      .select()
+      .single();
     expect(error).toBeNull();
+    return data;
   }
 
+  it("the server, not the client, computes is_correct/score from the response (79/100 correct -> score 79)", async () => {
+    const row = await submitAttempt(79);
+    expect(Number(row.score)).toBe(79);
+    expect(row.is_correct).toBe(false);
+  });
+
+  it("ignores/overwrites a forged is_correct/score on direct insert, grading from the real response instead", async () => {
+    const answers = Array.from({ length: QUESTION_COUNT }, () => 1); // every answer wrong
+    const { data: row, error } = await userA.client
+      .from("exercise_attempts")
+      .insert({
+        user_id: userA.userId,
+        exercise_id: exerciseId,
+        response: { answers },
+        is_correct: true, // forged
+        score: 100, // forged
+        graded_by: "auto",
+      })
+      .select()
+      .single();
+    expect(error).toBeNull();
+    // The server recomputed it from the (all-wrong) response, not from
+    // what was claimed on the way in.
+    expect(row.is_correct).toBe(false);
+    expect(Number(row.score)).toBe(0);
+  });
+
+  it("also re-grades on UPDATE, so a client cannot patch an existing attempt to look correct after the fact", async () => {
+    const row = await submitAttempt(0);
+    expect(Number(row.score)).toBe(0);
+
+    const { data: patched, error } = await userA.client
+      .from("exercise_attempts")
+      .update({ score: 100, is_correct: true }) // response is untouched, still all-wrong
+      .eq("id", row.id)
+      .select()
+      .single();
+    expect(error).toBeNull();
+    expect(patched.is_correct).toBe(false);
+    expect(Number(patched.score)).toBe(0);
+  });
+
   it("does not mark mastery at 79%, does at the 80% threshold and at 100%, as retries improve the score", async () => {
-    await recordAttempt(79);
+    await submitAttempt(79);
     let { data: row, error } = await userA.client.rpc("complete_lesson", { p_lesson_id: lessonId });
     expect(error).toBeNull();
     expect(Number(row.objective_score)).toBe(79);
@@ -97,13 +164,13 @@ describe.skipIf(skip)("Lesson mastery system (complete_lesson RPC)", () => {
     // even though it isn't yet mastered -- the two are tracked separately.
     expect(row.status).toBe("completed");
 
-    await recordAttempt(80);
+    await submitAttempt(80);
     ({ data: row, error } = await userA.client.rpc("complete_lesson", { p_lesson_id: lessonId }));
     expect(error).toBeNull();
     expect(Number(row.objective_score)).toBe(80);
     expect(row.is_mastered).toBe(true);
 
-    await recordAttempt(100);
+    await submitAttempt(100);
     ({ data: row, error } = await userA.client.rpc("complete_lesson", { p_lesson_id: lessonId }));
     expect(error).toBeNull();
     expect(Number(row.objective_score)).toBe(100);
@@ -122,7 +189,7 @@ describe.skipIf(skip)("Lesson mastery system (complete_lesson RPC)", () => {
     expect(againError).toBeNull();
     expect(again.completed_at).toBe(firstCompletedAt);
 
-    await recordAttempt(100);
+    await submitAttempt(100);
     const { data: afterRetry, error: retryError } = await userA.client.rpc("complete_lesson", { p_lesson_id: lessonId });
     expect(retryError).toBeNull();
     expect(afterRetry.completed_at).toBe(firstCompletedAt);
