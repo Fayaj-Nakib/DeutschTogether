@@ -44,4 +44,13 @@ describe("gradeExercise", () => {
     expect(result.isCorrect).toBeNull();
     expect(result.score).toBe(12);
   });
+
+  it("treats explanation (teach/demonstrate content) as non-gradable with zero max score", () => {
+    const exercise = { type: "explanation", points: 0 };
+    const result = gradeExercise(exercise, { viewed: true });
+    expect(result.gradable).toBe(false);
+    expect(result.isCorrect).toBeNull();
+    expect(result.score).toBeNull();
+    expect(result.maxScore).toBe(0);
+  });
 });

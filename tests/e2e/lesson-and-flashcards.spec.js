@@ -10,7 +10,11 @@ test("completing a lesson's vocabulary exercise queues flashcards for review", a
 
   await expect(page.getByRole("heading", { name: "Saying hello and introducing yourself" })).toBeVisible();
 
-  // First exercise on this lesson is the vocabulary flashcard_set introduction.
+  // First two exercises are the teach/demonstrate explanation cards.
+  await page.getByRole("button", { name: "Continue" }).first().click();
+  await page.getByRole("button", { name: "Continue" }).first().click();
+
+  // Third exercise on this lesson is the vocabulary flashcard_set introduction.
   await page.getByRole("button", { name: "Got it" }).click();
   await expect(page.getByText("Saved. Compare your answer with the reference below.")).toBeVisible();
 
@@ -33,7 +37,9 @@ test("answering a multiple-choice grammar exercise gives immediate feedback", as
   await page.getByRole("link", { name: "Start lesson" }).click();
   await page.waitForURL("**/learn?lesson=*");
 
-  // Skip past the flashcard intro exercise.
+  // Skip past the teach/demonstrate explanation cards and the flashcard intro exercise.
+  await page.getByRole("button", { name: "Continue" }).first().click();
+  await page.getByRole("button", { name: "Continue" }).first().click();
   await page.getByRole("button", { name: "Got it" }).click();
 
   await expect(page.getByText('Wie sagt man "Hello" (informal) auf Deutsch?')).toBeVisible();

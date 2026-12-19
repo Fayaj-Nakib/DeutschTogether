@@ -50,6 +50,9 @@ export function gradeExercise(exercise, response) {
       return { isCorrect: null, score: response?.selfScore ?? null, maxScore, gradable: false };
     case "flashcard_set":
       return { isCorrect: null, score: null, maxScore: 0, gradable: false };
+    case "explanation":
+      // Teach/demonstrate content: nothing to grade, just acknowledged.
+      return { isCorrect: null, score: null, maxScore: 0, gradable: false };
     default:
       return { isCorrect: null, score: null, maxScore, gradable: false };
   }

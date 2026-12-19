@@ -58,12 +58,22 @@ export function ExerciseRunner({ exercise, onComplete }) {
       return <SpeakingPrompt exercise={exercise} onSubmit={handleSubmit} />;
     case "flashcard_set":
       return <FlashcardPreview exercise={exercise} onSubmit={handleSubmit} />;
+    case "explanation":
+      return <ExplanationCard exercise={exercise} onSubmit={handleSubmit} />;
     default:
       return <p className="text-muted-foreground">Unsupported exercise type.</p>;
   }
 }
 
 function ExerciseFeedback({ exercise, result }) {
+  if (exercise.type === "explanation") {
+    return (
+      <Alert>
+        <CheckCircle2 className="size-4" />
+        <AlertDescription>Got it. Moving on to practice.</AlertDescription>
+      </Alert>
+    );
+  }
   if (result.gradable) {
     return (
       <Alert variant={result.isCorrect ? "default" : "destructive"}>
@@ -301,6 +311,37 @@ function SpeakingPrompt({ exercise, onSubmit }) {
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+function ExplanationCard({ exercise, onSubmit }) {
+  const { body, examples, worked_example: workedExample, notes } = exercise.content ?? {};
+  return (
+    <div>
+      <Prompt exercise={exercise} />
+      {body && <p className="text-sm whitespace-pre-line mb-4">{body}</p>}
+      {workedExample && (
+        <pre className="text-sm whitespace-pre-line rounded-md border bg-muted/30 p-3 mb-4 font-sans">
+          {workedExample}
+        </pre>
+      )}
+      {examples?.length > 0 && (
+        <ul className="space-y-2 mb-4">
+          {examples.map((ex, i) => (
+            <li key={i} className="text-sm rounded-md border p-2">
+              <span className="font-medium">{ex.de}</span>
+              <span className="text-muted-foreground"> — {ex.en}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {notes?.length > 0 && (
+        <ul className="text-sm list-disc pl-5 mb-4 text-muted-foreground">
+          {notes.map((n, i) => <li key={i}>{n}</li>)}
+        </ul>
+      )}
+      <Button onClick={() => onSubmit({ viewed: true })}>Continue</Button>
     </div>
   );
 }
