@@ -14,7 +14,6 @@ import {
 
 const skip = !hasTestCredentials();
 if (skip) {
-  // eslint-disable-next-line no-console
   console.warn(
     "Skipping RLS integration tests: no .env.test.local found. Run `npx supabase start` and copy .env.test.example to .env.test.local."
   );
@@ -93,7 +92,7 @@ describe.skipIf(skip)("Row Level Security and authorization", () => {
     expect(error).toBeTruthy();
   });
 
-  it("isolates exercise_attempts and assessment_answers between users", async () => {
+  it("isolates exercise_attempts between users", async () => {
     const { data: exercise } = await admin.from("exercises").select("id").eq("status", "published").limit(1).single();
 
     await userA.client.from("exercise_attempts").insert({
@@ -106,6 +105,77 @@ describe.skipIf(skip)("Row Level Security and authorization", () => {
 
     const { data: bView } = await userB.client.from("exercise_attempts").select("*").eq("user_id", userA.userId);
     expect(bView).toEqual([]);
+  });
+
+  // Independent assessment-attempt isolation (00007_assessments.sql):
+  // a previous test's name claimed to cover assessment_answers but its
+  // body never actually touched the assessments tables at all -- this
+  // is the real coverage for assessment_attempts + assessment_answers,
+  // exercising every policy in 00007 (owner rw on attempts, ownership-
+  // via-attempt on answers) rather than assuming they work.
+  it("isolates assessment_attempts and assessment_answers between users", async () => {
+    const { data: assessment } = await admin
+      .from("assessments")
+      .select("id")
+      .eq("status", "published")
+      .limit(1)
+      .single();
+    const { data: question } = await admin
+      .from("assessment_questions")
+      .select("id")
+      .eq("assessment_id", assessment.id)
+      .limit(1)
+      .single();
+
+    const { data: attemptA, error: attemptAError } = await userA.client
+      .from("assessment_attempts")
+      .insert({ assessment_id: assessment.id, user_id: userA.userId })
+      .select()
+      .single();
+    expect(attemptAError).toBeNull();
+
+    const { error: answerAError } = await userA.client.from("assessment_answers").insert({
+      attempt_id: attemptA.id,
+      question_id: question.id,
+      response: { text: "A's private answer" },
+    });
+    expect(answerAError).toBeNull();
+
+    // B cannot see A's attempt or A's answer at all.
+    const { data: bAttemptView } = await userB.client
+      .from("assessment_attempts")
+      .select("*")
+      .eq("user_id", userA.userId);
+    expect(bAttemptView).toEqual([]);
+
+    const { data: bAnswerView } = await userB.client
+      .from("assessment_answers")
+      .select("*")
+      .eq("attempt_id", attemptA.id);
+    expect(bAnswerView).toEqual([]);
+
+    // B cannot spoof an attempt row as belonging to A.
+    const { error: spoofedAttemptError } = await userB.client
+      .from("assessment_attempts")
+      .insert({ assessment_id: assessment.id, user_id: userA.userId });
+    expect(spoofedAttemptError).toBeTruthy();
+
+    // B cannot attach an answer to A's attempt, even with B's own user_id
+    // nowhere in the row -- the policy must check attempt ownership, not
+    // just trust the caller.
+    const { error: spoofedAnswerError } = await userB.client.from("assessment_answers").insert({
+      attempt_id: attemptA.id,
+      question_id: question.id,
+      response: { text: "B trying to answer into A's attempt" },
+    });
+    expect(spoofedAnswerError).toBeTruthy();
+
+    // A's own data is still readable to A.
+    const { data: aOwnAnswers } = await userA.client
+      .from("assessment_answers")
+      .select("*")
+      .eq("attempt_id", attemptA.id);
+    expect(aOwnAnswers.length).toBe(1);
   });
 
   it("lets a learner enroll themselves directly, but not enroll someone else", async () => {
