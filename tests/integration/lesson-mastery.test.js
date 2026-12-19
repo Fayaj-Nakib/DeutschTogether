@@ -28,6 +28,7 @@ describe.skipIf(skip)("Lesson mastery system (complete_lesson RPC + server-side 
   const admin = adminClient();
   let userA;
   let courseId, lessonId, exerciseId;
+  let reviewLessonId, reviewExerciseId;
 
   beforeAll(async () => {
     userA = await createSignedInUser(admin, { displayName: "Mastery Tester" });
@@ -84,6 +85,37 @@ describe.skipIf(skip)("Lesson mastery system (complete_lesson RPC + server-side 
       .single();
     if (exerciseError) throw exerciseError;
     exerciseId = exercise.id;
+
+    // A second, independent lesson+exercise fixture dedicated to the
+    // sticky-mastery regression test below -- kept separate from the
+    // shared-state tests above (which rely on running in sequence against
+    // the same lessonId) so neither can interfere with the other's
+    // assertions.
+    const { data: reviewLesson, error: reviewLessonError } = await admin
+      .from("lessons")
+      .insert({ module_id: mod.id, title: "Mastery Review Test Lesson", status: "published" })
+      .select()
+      .single();
+    if (reviewLessonError) throw reviewLessonError;
+    reviewLessonId = reviewLesson.id;
+
+    const { data: reviewExercise, error: reviewExerciseError } = await admin
+      .from("exercises")
+      .insert({
+        lesson_id: reviewLessonId,
+        skill: "grammar",
+        type: "reading_comprehension",
+        stage: "independent_practice",
+        prompt: "Test prompt",
+        content: { passage: "Test passage.", questions },
+        points: 100,
+        sort_order: 1,
+        status: "published",
+      })
+      .select()
+      .single();
+    if (reviewExerciseError) throw reviewExerciseError;
+    reviewExerciseId = reviewExercise.id;
   }, 30000);
 
   afterAll(async () => {
@@ -94,13 +126,13 @@ describe.skipIf(skip)("Lesson mastery system (complete_lesson RPC + server-side 
   /** Submits an honest attempt with exactly `correctCount` right answers
    * out of 100 -- the server's own grading trigger (00031) computes
    * is_correct/score from this response; nothing here asserts a score. */
-  async function submitAttempt(correctCount) {
+  async function submitAttemptTo(targetExerciseId, correctCount) {
     const answers = Array.from({ length: QUESTION_COUNT }, (_, i) => (i < correctCount ? 0 : 1));
     const { data, error } = await userA.client
       .from("exercise_attempts")
       .insert({
         user_id: userA.userId,
-        exercise_id: exerciseId,
+        exercise_id: targetExerciseId,
         response: { answers },
         graded_by: "auto",
       })
@@ -108,6 +140,10 @@ describe.skipIf(skip)("Lesson mastery system (complete_lesson RPC + server-side 
       .single();
     expect(error).toBeNull();
     return data;
+  }
+
+  function submitAttempt(correctCount) {
+    return submitAttemptTo(exerciseId, correctCount);
   }
 
   it("the server, not the client, computes is_correct/score from the response (79/100 correct -> score 79)", async () => {
@@ -218,5 +254,36 @@ describe.skipIf(skip)("Lesson mastery system (complete_lesson RPC + server-side 
     expect(readError).toBeNull();
     expect(Number(row.objective_score)).toBe(100);
     expect(row.status).toBe("completed");
+  });
+
+  // Covers 00034_sticky_mastery_on_review.sql: once is_mastered has been
+  // earned, a later review attempt that scores worse must not un-master
+  // the lesson, and the displayed score must never contradict the
+  // "Mastered" badge by dropping below the best score already achieved.
+  it("does not revert is_mastered or drop the score when a later review attempt scores worse", async () => {
+    await submitAttemptTo(reviewExerciseId, 100);
+    let { data: row, error } = await userA.client.rpc("complete_lesson", { p_lesson_id: reviewLessonId });
+    expect(error).toBeNull();
+    expect(row.is_mastered).toBe(true);
+    expect(Number(row.objective_score)).toBe(100);
+
+    // A poor-scoring review attempt on the same exercise: the latest
+    // attempt alone would compute as 0%, but mastery and score must stick.
+    await submitAttemptTo(reviewExerciseId, 0);
+    ({ data: row, error } = await userA.client.rpc("complete_lesson", { p_lesson_id: reviewLessonId }));
+    expect(error).toBeNull();
+    expect(row.is_mastered).toBe(true);
+    expect(Number(row.objective_score)).toBe(100);
+    expect(Number(row.score)).toBe(100);
+
+    const { data: persisted, error: readError } = await userA.client
+      .from("lesson_progress")
+      .select("*")
+      .eq("user_id", userA.userId)
+      .eq("lesson_id", reviewLessonId)
+      .single();
+    expect(readError).toBeNull();
+    expect(persisted.is_mastered).toBe(true);
+    expect(Number(persisted.objective_score)).toBe(100);
   });
 });
