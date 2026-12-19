@@ -215,6 +215,58 @@ generate an invite, and -- without accepting it -- try, as account B, to directl
 name and inviter name when called with the real token. This is exactly what
 `tests/integration/rls.test.js` already automates -- read that test afterward and compare.
 
+**Addendum from the final pre-launch hardening pass: a function can look like it persists a write
+and not actually do so, and the only way to know for sure is to run it.** Writing a parity review
+of `decline_group_invitation()` against `accept_group_invitation()` (00017) surfaced code that had
+shipped with `00009_invitation_rpc.sql` from day one and never been directly tested:
+
+```sql
+if inv.expires_at < now() then
+  update public.group_invitations set status = 'expired' where id = inv.id;
+  raise exception 'invitation has expired';
+end if;
+```
+
+This reads as "mark it expired, then tell the caller it's expired" -- and the rejection half
+genuinely works (the exception is real and does stop the accept/decline). The persistence half
+never did: an uncaught exception inside a PL/pgSQL function aborts the *entire* enclosing
+transaction, and for a single Supabase RPC call that enclosing transaction is the whole call --
+every write made during it, including the `update` that ran one line before the `raise`, is rolled
+back along with it. The row's `status` column was always left exactly as it was found, `'pending'`,
+forever, for every invitation that ever expired, in every environment this code has ever run in.
+Not a security bug (the live `expires_at < now()` check re-runs correctly every single call,
+regardless of what the stored status says) but a real, years-possible data-accuracy bug: the group
+owner's own invitations list (`src/app/(app)/groups/page.js`) counts `status === "pending"` rows,
+so a stale invitation stayed counted as pending indefinitely.
+
+**The general lesson, independent of this specific bug:** there is no way to make a database write
+durably commit from inside a function call that goes on to raise an uncaught exception -- not with
+a differently-placed `update`, not by catching and re-raising in a nested `BEGIN...EXCEPTION`
+block (that nested block's own implicit savepoint rolls back everything inside it too, including
+writes made before the catch). The only fixes are an autonomous transaction (`dblink`/
+`pg_background` -- real infrastructure this project doesn't take on for one status flip) or moving
+the persisting write to a different call that *doesn't* raise. The fix here
+(`00019_invitation_expiry_persistence.sql`) does the latter: `get_invitation_preview()` never
+raises and is always called first in the real UI flow, before either the accept or decline button
+is even clickable, so doing the lazy-expire write there actually commits.
+
+**A second, smaller lesson from fixing the first one: a function's own `RETURNS TABLE` output
+columns are live identifiers inside its body, and can collide with a table column of the same
+name.** The first attempt at the fix above raised `ERROR: column reference "status" is ambiguous`
+on *every* call, including completely unaffected ones -- `get_invitation_preview`'s signature is
+`returns table (group_id uuid, group_name text, invited_by_name text, status text, expires_at
+timestamptz)`, and PL/pgSQL puts each of those names in scope as an identifier for the rest of the
+function body. The new `update ... where status = 'pending'` line was genuinely ambiguous between
+that output column and `group_invitations.status`. This was caught by actually running the
+function against a real row in the local database (`docker exec ... psql ... select * from
+get_invitation_preview(...)`) immediately after writing it, not by re-reading the SQL -- a second
+read would likely have missed it too, since the line looks completely ordinary in isolation. The
+fix is to alias the table and qualify every column in a statement like this (`update
+group_invitations gi set status = ... where gi.status = ...`), and the habit worth keeping is: any
+new statement inside a `RETURNS TABLE` function's body that references a column sharing a name
+with one of its own output columns needs that same qualification, checked by running it, not by
+proofreading it.
+
 ---
 
 ## 5. Authentication and the no-self-service-admin rule
@@ -520,3 +572,37 @@ beta's signups and password resets, so a free-tier custom SMTP provider (DEPLOYM
 kind of fact that goes stale silently: the platform changed its defaults after this project's first
 deployment plan was written, and the only way to catch that is to re-check the primary source
 before deploying, not to trust a plan that "sounded right" when it was first written.
+
+**Addendum from the final pre-launch hardening pass: a platform can have more than one
+independent "new project, new default" change, and finding one doesn't mean you've found all of
+them.** `00016_explicit_api_grants.sql` addressed Supabase's table/sequence Data-API grant change
+(new tables stopped auto-granting `select`/`insert`/etc. to `anon`/`authenticated` as of mid-to-late
+2026). This pass found a second, *completely separate* mechanism with the same shape: vanilla
+Postgres grants `EXECUTE` on every newly created function to the `PUBLIC` pseudo-role (everyone,
+including `anon`) by default, unrelated to the table-grant change and not fixed by `00016` at all.
+Supabase's own project bootstrap is documented to already revoke this and grant `EXECUTE`
+explicitly -- meaning it was almost certainly never actually a live exposure on the real hosted
+project -- but "the platform almost certainly already handles this" was exactly the same reasoning
+that turned out to be wrong for the table-grant case eight months earlier, so this pass made it
+explicit (`00018_function_execute_hardening.sql`) rather than trust the assumption a second time.
+The transferable habit: when a platform changes one default, go looking for siblings of that
+default instead of assuming the one you found is the only one -- "Postgres function EXECUTE" and
+"Postgres table SELECT/INSERT/UPDATE/DELETE" are governed by genuinely different ACL mechanisms
+(`PUBLIC` pseudo-role vs. per-role Data-API exposure), so fixing one tells you nothing about the
+state of the other.
+
+**Addendum: a key a function has always read successfully can still be worth hardening before it
+stops working.** `supabase/functions/delete-account/index.ts` read
+`Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!` -- the `!` is a TypeScript compile-time assertion with
+zero runtime effect; if that variable were ever actually unset, this would silently become
+`createClient(url, undefined)`, failing deep inside `supabase-js` with a confusing error instead of
+a clear one at the point of the real problem. Supabase now also injects modern
+`SUPABASE_PUBLISHABLE_KEYS`/`SUPABASE_SECRET_KEYS` (JSON dictionaries) alongside the legacy
+singular variables, with the legacy ones flagged "legacy" on Supabase's own docs and no removal
+date confirmed. The fix reads the modern variable first, falls back to the legacy one, and throws
+an explicit, readable error if neither is present -- changing only where the key comes from, never
+the authentication logic that uses it (the caller's own JWT is still verified via
+`callerClient.auth.getUser()` before the secret-key client does anything privileged). Verified
+end-to-end against the local stack, not just read: `supabase stop && supabase start` (Edge Runtime
+does not hot-reload a function it has already served -- see this module's main account above) then
+`tests/e2e/settings-account.spec.js` passing both its cases.

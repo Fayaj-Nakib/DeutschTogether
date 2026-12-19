@@ -215,6 +215,137 @@ and every lesson/exercise/vocabulary/resource/assessment row did not. Verified b
 **AGENTS.md rule 2 extended**: a new table now needs an explicit Data-API grant in the same
 migration that creates it, the same way it already needs an explicit RLS policy -- see AGENTS.md.
 
+## Final pre-launch hardening pass (2026-12-19, after the custom-domain deploy)
+
+The app is now live at `https://deutsch.fayajnakib.com` with all 16 migrations applied, all 34
+tables RLS-enabled, curriculum imported, and the first real learner signed in (per the user).
+This pass covered everything below, entirely against the local Supabase instance -- nothing here
+was tested against, or changes, the hosted project directly.
+
+**Finding: function EXECUTE privileges had the same "new project, new default" exposure as table
+grants did (00016), via a separate Postgres mechanism.** Postgres's own vanilla default grants
+`EXECUTE` on any newly created function to the `PUBLIC` pseudo-role (literally every role,
+including `anon`) unless explicitly revoked -- independent of, and unaffected by, the May/October
+2026 Data-API table-grant change `00016` addressed. Supabase's own project bootstrap is documented
+to revoke this and grant `EXECUTE` to `anon`/`authenticated`/`service_role` explicitly, which has
+almost certainly made every function in this app work correctly all along without any explicit
+grant -- but that specific assumption about the hosted project's current defaults cannot be
+verified against it directly under this pass's constraints, the same reasoning `00016` already
+used for table grants. **Fix:** `supabase/migrations/00018_function_execute_hardening.sql`
+explicitly revokes `EXECUTE` from `public`/`anon` and re-grants it to `authenticated` on all 12
+callable application functions, and deliberately grants nothing to any role on the two
+trigger-only functions (`set_updated_at()`, `handle_new_user()`) -- confirmed, not assumed, that a
+trigger fires independent of the triggering role's `EXECUTE` grant on the trigger function
+(Postgres invokes a trigger function internally, not as an ACL-checked call), and the full test
+suite below (which exercises both signup and every `updated_at` column) passing after this
+migration is itself direct evidence of that, not just the semantic argument. The re-grants to
+`authenticated` are deliberately redundant with the explicit grants `00009`/`00010`/`00015`/`00016`
+already made (`REVOKE ... FROM PUBLIC` never touches a grant already made to a specific named
+role), so this file changes nothing those migrations already set up correctly -- it exists so one
+file is a complete, standalone statement of exactly who can call what.
+
+**Finding: `decline_group_invitation()` had none of `accept_group_invitation()`'s defensive
+checks**, despite acting on the same token and the same table. Reviewed point-by-point rather than
+copying every check over:
+
+- **Authentication** (`auth.uid() is null`) and **expiry** (`expires_at < now()`): missing, added
+  in `supabase/migrations/00017_decline_invitation_parity.sql`, matching `accept()`'s posture.
+- **Blocked-user enforcement**: reviewed and *deliberately not added*. `accept()` blocks a blocked
+  relationship from completing (joining a group together again); `decline()` only ever closes an
+  invitation out and never creates any new relationship or contact. Requiring an unblock before a
+  blocked person can even decline a stale invitation would leave it stuck pending indefinitely for
+  them with no security upside -- this asymmetry is intentional, not an oversight, and is recorded
+  as such in the migration's own comments.
+- Two new regression tests in `tests/integration/rls.test.js` close a previously **zero** test
+  coverage gap for this RPC (confirmed by grep before writing them).
+
+**A genuine, previously-untested, pre-existing bug found while writing the expiry regression
+test**, in code that shipped with `00009_invitation_rpc.sql` and has been live since: both
+`accept_group_invitation()` and (the newly-matching) `decline_group_invitation()` contained
+
+```sql
+if inv.expires_at < now() then
+  update public.group_invitations set status = 'expired' where id = inv.id;
+  raise exception 'invitation has expired';
+end if;
+```
+
+which looks like it lazily marks a stale invitation `'expired'` before rejecting the attempt. It
+never actually did: an uncaught exception inside a PL/pgSQL function aborts the *entire* enclosing
+transaction, which for a single Supabase RPC call is the whole call -- every write made during that
+call, including the `update` that ran immediately before the `raise`, gets rolled back with it.
+The row's `status` column was always left `'pending'`; only the rejection itself ever had any
+effect. **This is not a security hole** -- expired invitations were, and still are, correctly
+rejected on every attempt, because `expires_at < now()` is re-checked live each call rather than
+trusting the stored status -- but it is a real data-accuracy bug: `src/app/(app)/groups/page.js`
+counts `status === "pending"` invitations for the group owner's own UI, so a stale invitation
+stayed counted as "pending" forever. There is no way to make a write durably commit from inside a
+function that then raises an uncaught exception, short of an autonomous transaction
+(dblink/pg_background) this project does not take on for one status flip. **Fix:**
+`supabase/migrations/00019_invitation_expiry_persistence.sql` moves the lazy-expire write into
+`get_invitation_preview()` -- the one invitation RPC that never raises, and that the real UI flow
+(`AcceptInvite` in `groups/page.js`) always calls first, before either the accept or decline button
+is even clickable -- so the write actually commits as part of that call's normal completion.
+`accept()`/`decline()` keep their own live `expires_at` check (the actual security-relevant
+rejection) and simply no longer attempt the no-op persist themselves.
+
+**A second bug found and fixed while verifying the above, by direct testing against the local
+database rather than by inspection alone:** the first version of `00019` raised
+`ERROR: column reference "status" is ambiguous` on every call -- `get_invitation_preview`'s own
+`RETURNS TABLE(... status text ...)` output column shares a name with `group_invitations.status`,
+and PL/pgSQL puts a `RETURNS TABLE` function's output columns in scope as identifiers for the rest
+of the function body, so the new `UPDATE ... WHERE status = 'pending'` line was genuinely ambiguous
+between the two. Confirmed directly via `psql` against the local database (not assumed from
+reading the code), then fixed by aliasing the table and qualifying every column in that statement
+(`update ... gi set status = ... where gi.token = ... and gi.status = ... and gi.expires_at ...`).
+Re-verified directly afterward: a normal, non-expired preview call still returns the full row, and
+forcing an invitation's `expires_at` into the past and calling preview again now actually persists
+`status = 'expired'` in the table. This is the kind of bug a syntax-only read of the SQL would not
+have caught -- it only surfaced by actually executing it -- which is why every change in this pass
+was run, not just reasoned about, before being counted as done.
+
+**`delete-account` Edge Function updated for modern Supabase key environment variables.** Supabase
+now injects both the modern `SUPABASE_PUBLISHABLE_KEYS`/`SUPABASE_SECRET_KEYS` (JSON dictionaries)
+and the legacy `SUPABASE_ANON_KEY`/`SUPABASE_SERVICE_ROLE_KEY` into every Edge Function's
+environment; the legacy names are flagged "legacy" on Supabase's own current docs with no
+confirmed removal date. The function previously read only the legacy names via
+`Deno.env.get(...)!`, a TypeScript non-null assertion that does nothing at runtime -- if either
+variable were ever actually absent, `createClient(url, undefined)` would fail with a confusing
+error deep inside `supabase-js` rather than a clear one. Fixed with a `readKey()` helper that tries
+the modern JSON-dict variable first, falls back to the legacy one, and throws a clear, explicit
+error if neither resolves. Only the key *lookup* changed -- the authentication logic itself
+(verify the caller's own JWT via `callerClient.auth.getUser()` before using the secret-key client)
+is untouched. Verified end-to-end against the local stack after a `supabase stop && supabase
+start` (Edge Runtime does not hot-reload a function it has already served): both the data-export
+and account-deletion cases in `tests/e2e/settings-account.spec.js` pass.
+
+**Landing page overclaimed curriculum completeness.** `src/app/page.js`'s hero copy read
+"Structured A1-B2 lessons," which implies finished content across all four CEFR levels this app's
+roadmap spans. Actual state (per `docs/CURRICULUM.md`): 6 published A1 weeks, 10 planned A1 weeks
+shown as a visible "coming soon" roadmap, and A2/B1/B2 existing only as empty `cefr_levels`
+scaffolding rows with no courses, modules, or lessons under them at all. Fixed to state the real
+numbers ("Six published A1 lessons today, with ten more on the roadmap"), matching the framing
+`docs/CURRICULUM.md` and the feature-card copy two lines below it already used correctly.
+
+**Re-confirmed, not re-litigated: signup confirmation, admin authorization, and password
+recovery.** All three were read in full this pass and found already correct, with no changes
+needed: `src/app/signup/page.js` correctly distinguishes GoTrue's three post-signup response
+shapes (confirmations-disabled immediate login, the anti-enumeration fake-success response for an
+existing confirmed email, and the real new-unconfirmed-account case) and maps the beta-rejection
+trigger error to a specific UI message; `promote_to_admin`/`demote_admin` (module 5 of
+docs/LEARNING_GUIDE.md) still have no self-service path and self-check `is_admin()` on the caller;
+`src/app/reset-password/page.js` still correctly races `getSession()` against the
+`PASSWORD_RECOVERY` auth event with a timeout fallback, and forces a fresh sign-in after a
+successful reset.
+
+**New:** `docs/ACCEPTANCE_TESTING.md` -- a by-hand checklist covering every significant application
+module (signup/confirmation, password recovery, onboarding, lessons, vocabulary, groups and both
+invitation outcomes, practice sessions, assessments, progress, resources, settings
+export/delete, and admin), safe to run against the real hosted project with disposable test
+accounts, for use before and after any change that touches auth, RLS, or a user-facing flow going
+forward. It is a superset of section E's smaller smoke test in docs/DEPLOYMENT_CHECKLIST.md, which
+stays as the minimal "did the deploy work" check.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of
@@ -241,12 +372,12 @@ migration that creates it, the same way it already needs an explicit RLS policy 
 **Unit + integration suite** (`npx vitest run`, run after `npx supabase db reset` against a local
 Supabase instance, per AGENTS.md rule 5): uses two independent learner accounts and one account
 promoted to admin for every cross-user authorization case, exactly as the brief requires. Last run
-(2026-12-19, against the local database with 00016's grants applied, and separately re-verified
-against the stripped-down grant state described above):
+(2026-12-19, against the local database with all 19 migrations applied, including the final
+pre-launch hardening pass's `00017`-`00019`):
 
 ```
 Test Files  9 passed (9)
-     Tests  52 passed (52)
+     Tests  54 passed (54)
 ```
 
 (9 files: `grading`, `planner`, `srs`, `schemas`, `use-async-data`, `rls`, `data-export`,
@@ -270,6 +401,10 @@ The authorization-specific cases in `tests/integration/rls.test.js`, all passing
 11. `session_feedback` stays private to its author even though both users share the same group and
     session.
 12. A blocked relationship cannot re-invite each other into a new group (added this audit).
+13. The invitee can decline an invitation without ever becoming a group member (added this pass).
+14. Declining an already-expired invitation is rejected, and the status-expiry flip is confirmed to
+    actually persist once `get_invitation_preview` is called -- the exact case that caught the
+    real `00009`-era bug described above (added this pass).
 
 Real bugs found and fixed by this exact suite before they shipped (documented in docs/DATABASE.md's
 migration history): a group-creation RLS ordering bug and a Postgres 15/18 encoding incompatibility
@@ -296,11 +431,16 @@ rejection, not just that the UI navigated away.
 ## What was not done (do not infer otherwise)
 
 No penetration test, fuzzing, or third-party security audit has been performed. A hosted Supabase
-project now exists (per the user; this assistant has not queried it and was instructed not to
-modify it), but **nothing in this document has been verified against it directly** -- every result
-above is from a local Supabase instance (`npx supabase start`) only, including the verification of
-`00016_explicit_api_grants.sql` (done by simulating the hosted project's grant defaults locally,
-not by testing the real one -- see the audit section above for exactly how and why). Before real
-learner signups, run the full test suite against a *disposable staging* project
-(docs/DEPLOYMENT.md Step 6), re-verify the admin bootstrap step manually, and do the non-destructive
-production smoke test (docs/DEPLOYMENT_CHECKLIST.md section E) against the real one.
+project is now live at `https://deutsch.fayajnakib.com` with a first real learner signed in (per
+the user), but **nothing in this document has been verified against it directly** -- this
+assistant has not queried or modified it at any point, and every result above, including this
+pass's `00017`-`00019` and the function-EXECUTE audit, is from a local Supabase instance
+(`npx supabase start`) only. The now-live project has never had the full automated test suite run
+against it (by design -- those suites are destructive and must never target production, per this
+and every prior pass's standing constraint) and has never had this pass's two new migrations'
+actual effect confirmed against its real data, only against local data shaped to match its
+defaults. Before relying further on this pass's findings in production: run
+`docs/ACCEPTANCE_TESTING.md`'s full by-hand checklist against the real site at least once, and
+confirm via the Supabase dashboard (not a live query) that migrations `00017`-`00019` actually
+applied cleanly through the automatic GitHub-triggered deploy, the same way `00016`'s application
+should already have been confirmed before this pass began.

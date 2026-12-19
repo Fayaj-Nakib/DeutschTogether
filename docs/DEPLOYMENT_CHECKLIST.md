@@ -6,11 +6,15 @@ hasn't). This file is for running through at deploy time without re-reading the 
 follow the cross-references back to DEPLOYMENT.md for *why* an item matters before checking it off
 blind, especially the first time through.
 
-**As of 2026-12-19:** per the user, Step 1 (production Supabase project, Sydney, free tier) is
-done, and it's connected to GitHub with automatic migration/function deployment on push to `main`
--- checked below. Every other box is still unchecked: no static host, SMTP provider, disposable
-staging project, or DNS record has been created, and this assistant has not independently queried
-or modified the production project in any pass.
+**As of 2026-12-19 (final pre-launch pass):** per the user, the app is now live at
+`https://deutsch.fayajnakib.com` over HTTPS, with all 16 migrations applied at that point, all 34
+tables RLS-enabled, the curriculum imported, and a first real learner signed in -- Netlify itself
+remains private. This assistant has not independently queried or modified the production project
+at any point in any pass; every status below still reflects only what the user has reported plus
+what has been verified locally. This pass added three more migrations (`00017`-`00019`, decline-
+invitation parity, function-EXECUTE hardening, and a real pre-existing invitation-expiry bug fix --
+see docs/SECURITY.md) which need the same "confirm the automatic deploy actually applied them"
+check as `00016` below, now for 19 total migrations.
 
 ## A. Production auth, email, and invitation configuration requirements
 
@@ -43,9 +47,14 @@ section)
 
 - [x] Step 1: Supabase project created (free tier, Sydney), connected to GitHub with automatic
       deploy on push to `main` -- per the user, 2026-12-19.
-- [ ] Verify `00016_explicit_api_grants.sql` has actually applied on the production project (check
-      Database > Migrations in the dashboard, or query `information_schema.role_table_grants`) --
-      it's essential, not optional, under the automatic-deploy architecture (see DEPLOYMENT.md).
+- [x] Step 1: production reports all 16 migrations applied as of 2026-12-19 (per the user) --
+      covers through `00016_explicit_api_grants.sql`.
+- [ ] Verify `00017_decline_invitation_parity.sql`, `00018_function_execute_hardening.sql`, and
+      `00019_invitation_expiry_persistence.sql` have applied on the production project (check
+      Database > Migrations in the dashboard) after this pass's changes are pushed and approved --
+      `00018` in particular revokes `PUBLIC`/`anon` EXECUTE on every application function, so
+      confirming it applied *and* that login/signup/invitations still work afterward (the
+      ACCEPTANCE_TESTING.md checklist's Modules 1 and 7) matters more than usual for this one.
 - [ ] Verify `delete-account` shows up under Edge Functions on the production project (confirms
       `[functions.delete-account]` in `supabase/config.toml` was picked up by the automatic
       deploy) -- do this with a dashboard check, not by invoking the function against production.
@@ -100,7 +109,9 @@ section)
 
 (Full detail: DEPLOYMENT.md Step 6, part 2 -- **never run `npm run test` or `npm run test:e2e`
 against production; this is the by-hand replacement for that, specifically because it's safe to
-run against the real project**)
+run against the real project**. For a fuller pass covering every significant application module --
+not just this minimal "did the deploy work" check -- use `docs/ACCEPTANCE_TESTING.md` instead,
+and re-run it after any change touching auth, RLS, or a user-facing flow.)
 
 - [ ] Deployed site loads; landing page and `/login` render without console errors.
 - [ ] A `beta_invitations` row is seeded for one disposable test email the operator controls
