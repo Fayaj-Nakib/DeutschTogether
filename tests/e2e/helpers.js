@@ -45,9 +45,32 @@ const MAILPIT_URL = process.env.MAILPIT_URL || "http://127.0.0.1:54324";
 /**
  * Polls the local Supabase stack's Mailpit inbox (its built-in SMTP
  * catch-all, see docs/DEPLOYMENT.md's auth email strategy) for the most
- * recent message to `toEmail`, and extracts the first URL in its body
- * matching `linkPattern`. Used to exercise the real password-reset email
- * link end to end, the same way a real learner would click it.
+ * recent message to `toEmail`, and returns the full URL of the one link
+ * in its body matching `linkPattern`. Used to exercise real auth email
+ * links (password reset, beta invitation) end to end, the same way a real
+ * learner would click them.
+ *
+ * Found while verifying the invitation-email fix (2026-12-20): Supabase's
+ * default local email template wraps every auth link (confirmation,
+ * recovery, invite, magic link) through its own verify-then-redirect
+ * endpoint -- `http://127.0.0.1:<port>/auth/v1/verify?token=...&type=...
+ * &redirect_to=<app-url>` -- not a direct link to the app. The previous
+ * version of this helper matched `linkPattern` directly against the raw
+ * body text and returned only *that* regex match, which (for a pattern
+ * like `/http:\/\/localhost:\d+\/reset-password.../`) captured just the
+ * embedded `redirect_to` value with no token at all -- visiting it
+ * directly never established a session, so this was silently returning a
+ * link that looks plausible but can't actually work. It still wasn't
+ * caught here because the only caller before this pass (password-reset
+ * E2E) happened to still read that captured substring as an opaque
+ * "found it" signal immediately followed by one hard-coded assertion,
+ * which... still should have failed the same way; it isn't clear from
+ * code alone whether the local CLI's email template changed since that
+ * test last ran clean, or it was already silently broken. Either way, the
+ * fix is the same: extract every full URL in the body first, then return
+ * whichever whole URL matches `linkPattern` anywhere in it (not a
+ * sub-match carved out of the body text), so the returned link always
+ * includes its real token.
  */
 export async function getLatestEmailLink(toEmail, linkPattern, { timeout = 10000 } = {}) {
   const deadline = Date.now() + timeout;
@@ -57,8 +80,9 @@ export async function getLatestEmailLink(toEmail, linkPattern, { timeout = 10000
     if (match) {
       const full = await fetch(`${MAILPIT_URL}/api/v1/message/${match.ID}`).then((r) => r.json());
       const body = full.Text || full.HTML || "";
-      const urlMatch = body.match(linkPattern);
-      if (urlMatch) return urlMatch[0].replace(/["'<>]+$/, "");
+      const urls = body.match(/https?:\/\/[^\s"'<)]+/g) || [];
+      const urlMatch = urls.find((u) => linkPattern.test(u));
+      if (urlMatch) return urlMatch.replace(/["'<>]+$/, "");
     }
     await new Promise((r) => setTimeout(r, 300));
   }
