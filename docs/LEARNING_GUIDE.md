@@ -692,3 +692,78 @@ normal, just missing those two rows) and (b) nothing in the test suite catches t
 specifically asserts an `explanation`-type exercise exists first in that lesson's list -- a good
 illustration of why "the migration is correct" and "the local environment under test is correct"
 are genuinely different claims that both need their own verification.
+
+## 11. Beginner Learning Experience milestone: a controlled-input bug, a GUC-gated trigger, and a missing test-cleanup hook
+
+**The problem.** Hosted-beta testing of the exercises themselves (not just the surrounding
+onboarding/pedagogy flow from section 10) surfaced that multiple-choice options never visibly
+showed as selected, that lesson completion trusted the client completely, and that the component
+test suite had been silently corrupting itself.
+
+**Files.** `src/components/exercises/exercise-runner.jsx`, `src/components/ui/radio-group.jsx`,
+`src/lib/grading.js`, `supabase/migrations/00030_lesson_mastery_system.sql`, `tests/setup.js`.
+
+**Finding 1: a Radix `RadioGroup`'s `value` prop is compared by strict equality against strings,
+and nothing enforces that at the type level.** `MultipleChoice`'s selection state was stored as a
+`Number` (`setChoice(Number(v))`), then passed straight back in as `value={choice ?? ""}`. Radix's
+`RadioGroupItem` always has a string `value` (`String(i)`), so `0 === "0"` is `false` -- Radix's
+internal "is this item the selected one" check never matched, and no option ever got marked
+`data-checked`/`aria-checked="true"`, even though the `onValueChange` callback fired correctly on
+every click (so the bug was invisible in a quick manual "does clicking register" check, and only
+showed up as "selecting an option visually does nothing"). Nothing in Radix's own types or this
+project's own TypeScript-free JS setup catches a mismatched string/number comparison like this --
+it fails silently at the `===`, not with a thrown error. **The fix and the transferable lesson:**
+keep any state that is bound to a controlled Radix (or similarly string-keyed) component as a
+string end-to-end through the whole component tree, and convert to the type the rest of your code
+actually wants (here, `Number`, to match `correct_answer.index`) only at the one point where it
+leaves that component's world -- the `onSubmit` call. Converting earlier reintroduces exactly this
+class of bug every time.
+
+**Finding 2 (the same shape as docs/SECURITY.md's admin-authorization rule, applied somewhere
+new): "the client asserts it" is not "it is true."** `lesson_progress.status` could be set to
+`'completed'`, with any `score`, by a plain client upsert -- structurally identical to the
+`user_roles` self-promotion risk AGENTS.md rule 3 already guards against, just on a different
+table. The fix introduces a pattern not used elsewhere in this codebase yet: a `BEFORE` trigger
+that only lets a write through if the *current transaction* has flagged itself trusted via
+`set_config('app.trusted_lesson_completion', 'true', true)` -- a Postgres GUC (configuration
+variable), set with `is_local = true` so it only applies for the rest of the current transaction,
+never leaking into any other session or even a later statement in the same connection pool
+session. Only `complete_lesson()`, a `SECURITY DEFINER` function, ever sets it, and it does so
+immediately before its own write, inside the same function call -- a client cannot set this GUC
+itself (there is no RPC or policy that exposes `set_config` to `authenticated`), so there is no way
+to "unlock" the trigger from outside that one function. **The transferable lesson:** when a
+SECURITY DEFINER RPC needs to make exactly one specific write that a trigger should otherwise
+block from everywhere else, a transaction-scoped GUC is a smaller, more auditable mechanism than
+either loosening the trigger's own condition (which would weaken it for every caller) or trying to
+detect "am I being called by that RPC" structurally (which Postgres has no direct way to do).
+
+**Finding 3: a test-cleanup hook silently never ran, and the failure looked like a selector bug at
+first.** `@testing-library/react`'s automatic `afterEach(cleanup)` only self-registers when it
+detects a *global* `afterEach` (i.e. `test.globals: true` in the Vitest config, or Jest's default
+globals). This project's `vitest.config.js` does not set `globals: true` -- every test file imports
+`afterEach` explicitly from `"vitest"` instead -- so that auto-registration never fired, and
+`tests/setup.js` never added an explicit one of its own either. The result: every `render()` call
+across every test in a file left its DOM mounted for the *next* test in that file, so
+`screen.getByRole("button", { name: "Submit" })` started failing with "found multiple elements"
+once a second exercise-runner test in the same file rendered a second `ExerciseRunner`. The error
+message pointed at the query, not at the real cause, which made it look like a `getByRole`
+specificity problem rather than a global test-isolation gap. **The fix:** one explicit
+`afterEach(() => cleanup())` in `tests/setup.js`. **The transferable lesson:** "multiple elements
+found" from a testing-library query, in a suite with more than one `render()` per file, is worth
+checking against the test harness's own cleanup configuration before assuming the selector itself
+is wrong -- especially in any project that does not enable `globals: true`, where testing-library's
+"automatic" cleanup is not actually automatic.
+
+**Deliberately scoped, not fixed:** a blanket ASCII-substitution grading rule (`ue`/`oe`/`ae`/`ss`
+for `ü`/`ö`/`ä`/`ß`) was considered and rejected in favor of per-exercise `accepted` array entries
+(see docs/CURRICULUM.md) -- the transferable reasoning there is that a normalization applied
+uniformly across a grading engine can silently accept a *different, wrong* word that happens to
+collide under that normalization, which a human reviewing one exercise at a time would never do by
+accident.
+
+**Exercise.** Find the other place in this codebase where a Radix (or any string-keyed controlled)
+component's value is compared against application state, and check whether that state is kept as
+the same type all the way through, the way `MultipleChoice`/`Comprehension` now are -- the
+assessments page's own `RadioGroup` (`src/app/(app)/assessments/page.js`) already does this
+correctly (`String(responses[q.id] ...)`); confirm you can explain *why* it was already safe there,
+specifically, before assuming every RadioGroup in the app needs the same fix.

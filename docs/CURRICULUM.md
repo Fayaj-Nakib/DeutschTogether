@@ -168,7 +168,8 @@ assessments.
 
 ## Exercise content schema
 
-`exercises` has two JSONB columns, `content` and `correct_answer`. Shape depends on `type`:
+`exercises` has two JSONB columns, `content` and `correct_answer`, plus a `prompt_en` text column
+(see "English instructional framing" below). Shape depends on `type`:
 
 | `type` | `content` | `correct_answer` |
 |---|---|---|
@@ -178,15 +179,153 @@ assessments.
 | `sentence_order` | `{ words: [...] }` (shuffled for display) | `{ sentence }` (correct order, space-joined) |
 | `reading_comprehension` | `{ passage, questions: [{ q, options: [...], answerIndex }] }` | `null` |
 | `listening_comprehension` | `{ transcript, questions: [{ q, options: [...], answerIndex }] }` | `null` |
-| `writing_prompt` | `{ instructions, referenceAnswer, rubric: [...] }` | `null` (self-assessed) |
-| `speaking_prompt` | `{ instructions, modelDialogue, rubric: [...] }` | `null` (self-assessed) |
+| `writing_prompt` | `{ instructions, referenceAnswer, rubric: [...] }` | `null` (self-assessed via `rubric`, see below) |
+| `speaking_prompt` | `{ instructions, modelDialogue, modelDialogueEn?, rubric: [...] }` | `null` (self- or partner-assessed via `rubric`) |
 | `flashcard_set` | `{ vocabulary_ids: [...] }` | `null` |
 
 `correct_answer` is `null` wherever a prompt has no single objectively-correct response (writing,
 speaking, `explanation`, and the comprehension types, which are graded by the learner checking
 their own answers against the rubric/transcript rather than auto-graded). See `src/lib/grading.js`
 for exactly how each type is graded, and docs/SECURITY.md for the accepted limitation that this
-grading runs client-side.
+grading runs client-side (the server-side mastery RPC does not trust this client-side score --
+see "Mastery system" below).
+
+### English instructional framing (`prompt_en`)
+
+Hosted-beta finding: every exercise's `prompt` is German, which is correct for the material being
+tested but unworkable as the *instruction wrapped around it* for a complete beginner who hasn't yet
+learned enough German to understand what's being asked. `exercises.prompt_en` (added in
+`00026_exercise_prompt_en.sql`, mirrored in `supabase/seed.sql`) carries an English paraphrase of
+the instruction only -- e.g. `prompt`: `Wie sagt man "Hello" (informal) auf Deutsch?`, `prompt_en`:
+`How do you say "Hello" (informal) in German?`. The German target content being tested (options,
+sentences, passages, audio transcripts, nested comprehension sub-questions) is never translated,
+only the framing around it, exactly like the existing `assessment_questions.prompt_en` pattern (see
+"Assessment taxonomy" below), now extended onto `exercises` itself.
+
+`src/components/exercises/exercise-runner.jsx`'s `Prompt` component shows `prompt_en` as the
+primary (bold) text with the original German `prompt` smaller underneath whenever
+`showEnglish=true` (from `profiles.preferred_explanation_language !== 'de'`), and only `prompt` when
+a learner has set that preference to German -- the same toggle `assessments/page.js` already used.
+`reading_comprehension`/`listening_comprehension` only get this treatment at the outer
+exercise-level instruction: their nested `questions[].q` and `options` are deliberately left
+German-only, since those stages are `independent_practice`, not `teach`/`guided_practice` --
+translating the sub-questions themselves would hand a beginner the answer to what's meant to be an
+independent comprehension check.
+
+Roleplay `speaking_prompt` exercises also got a parallel `content.modelDialogueEn` field (added in
+`00028_roleplay_dialogue_translations.sql`) -- an English translation of the German
+`content.modelDialogue`, shown behind a "Show English translation" toggle rather than inline, so
+the German model dialogue stays the primary thing a learner reads.
+
+### German special-character keyboard
+
+`src/components/exercises/german-char-keys.jsx` (`<GermanCharKeys targetRef value onInsert />`) is
+a small reusable row of ä/ö/ü/ß/Ä/Ö/Ü/ẞ buttons, wired into every exercise-runner field a learner
+types German into (`FillBlank`, `WritingPrompt`) and into the vocabulary page's "add your own word"
+dialog. It inserts at the field's current cursor position, or replaces the current selection, via
+`targetRef.current.selectionStart/selectionEnd`; `onMouseDown` calls `preventDefault()` so clicking
+a character button never steals focus away from the field first. The buttons are plain, tabbable
+`<button>`s, so keyboard and touch both work the same as a mouse click -- no custom key handling to
+maintain. See `tests/unit/german-char-keys.test.js`.
+
+**Deliberately not implemented:** a blanket ASCII-substitution rule in `grading.js` that would
+auto-accept `ue`/`oe`/`ae`/`ss` for `ü`/`ö`/`ä`/`ß` across every fill-blank exercise. That would risk
+conflating two genuinely different German words that happen to share an ASCII-substituted spelling.
+Instead, where a specific exercise's intended answer has a legitimate keyboard-substitution
+alternative worth accepting, that alternative is added directly to *that exercise's own*
+`correct_answer.accepted` array (`00029_fill_blank_alternate_spellings.sql`; currently Week 1's
+"heiße" also accepts "heisse", and Week 4's "möchte" also accepts "moechte") -- an
+exercise-by-exercise decision, not a grading-engine-wide normalization.
+
+## Grading, self/partner assessment, and the mastery system
+
+### Grading methods
+
+Every `gradeExercise()` result (`src/lib/grading.js`) now includes an `assessmentMethod`, recorded
+on the resulting `exercise_attempts.graded_by` column (`00027_exercise_attempt_grading_metadata.sql`):
+
+| `assessmentMethod` | Meaning | Exercise types |
+|---|---|---|
+| `auto` | Objectively, automatically graded against `correct_answer`. | `multiple_choice`, `fill_blank`, `sentence_order`, `reading_comprehension`, `listening_comprehension` |
+| `self` | The learner checked their own work against a rubric or reference answer/model dialogue. Never shown as a validated automated grade. | `writing_prompt`, `speaking_prompt` (rehearsed alone) |
+| `partner` | A roleplay partner gave the rubric feedback instead of the learner grading themselves. Stored privately in the learner's own `exercise_attempts.response` (same owner-only RLS as every other attempt -- no new table). | `speaking_prompt` (practiced with a partner) |
+| `completion` | Not gradable at all -- recorded only to track that the activity was done. | `flashcard_set`, `explanation` |
+
+`writing_prompt`/`speaking_prompt` no longer use an arbitrary 1-5 self-score button. Instead, each
+exercise defines `content.rubric: [...]` (concrete, specific criteria, e.g. `"Uses \"heißen\" or
+\"sein\" correctly"`), and the learner (or partner) checks off which were met;
+`scoreRubricAssessment()` derives a score as `(criteria met / total criteria) * maxScore`, or `null`
+if no rubric/assessment was given at all (vs. a real `0` if the rubric existed but nothing was
+checked). `multiple_choice`'s own "correct answer" feedback, which could previously render blank
+(the old fallback chain had no case for `multiple_choice`'s `{ index }` shape), is now produced by
+`correctAnswerText()`, which looks the option text up from `content.options[correct_answer.index]`.
+
+### Partner roleplay
+
+`speaking_prompt` exercises whose `modelDialogue` has more than one named speaker (parsed from its
+own `"Name: ..."` lines -- no separate role-name field needed) offer a learner the choice between "I
+rehearsed this alone" and "I practiced this with a partner" before revealing the rubric checklist;
+this choice is what sets the resulting attempt's `assessmentMethod` to `self` vs. `partner`. A
+single-speaker `speaking_prompt` (a monologue, e.g. a self-introduction) only offers the solo option.
+
+### Mastery system
+
+Hosted-beta finding: lesson completion used to be whatever the client asserted -- a learner's
+browser could call `markLessonProgress` with `status: 'completed'` and any `score` it liked, with
+nothing server-side recomputing or validating either. `00030_lesson_mastery_system.sql` replaces
+this with a server-authorized `complete_lesson(p_lesson_id uuid)` SECURITY DEFINER RPC, the *only*
+path by which `lesson_progress.status` can become `'completed'` (a `BEFORE INSERT OR UPDATE` trigger
+on `lesson_progress`, `block_direct_lesson_completion`, rejects any client-attempted write of
+`status = 'completed'` outside that RPC's own transaction).
+
+`complete_lesson()` recomputes everything itself from the caller's own `exercise_attempts`, never
+trusting a client-supplied score:
+
+- **Required activities**: every `published` exercise in the lesson except `type = 'explanation'`
+  (non-gradable teach-stage content). `required_completed` counts how many of those have at least
+  one attempt.
+- **Objective score**: computed only from auto-graded types -- i.e. excluding `explanation`,
+  `writing_prompt`, `speaking_prompt` and `flashcard_set` -- using each exercise's *latest* attempt
+  (so a retried, previously-wrong answer can be corrected). `objective_score` is
+  `earned / total * 100`, or treated as 100% if there are no objective exercises in the lesson at
+  all.
+- **Mastery**: `is_mastered = (required_completed >= required_total) AND (objective_score >=
+  lessons.mastery_threshold * 100)`. `lessons.mastery_threshold` (default `0.800`, i.e. 80%) is a
+  per-lesson column, not a hardcoded constant, so a future curriculum requirement (a different pass
+  mark for a specific lesson) needs only a data change, not a code change.
+- **Retries never lose history**: `ON CONFLICT (user_id, lesson_id) DO UPDATE` keeps
+  `completed_at = coalesce(existing.completed_at, excluded.completed_at)`, so refreshing, resuming,
+  or retrying a lesson never moves its original completion timestamp forward. `exercise_attempts`
+  rows themselves are never deleted or overwritten -- every attempt (including a retry's) is its own
+  row, full history preserved; `complete_lesson()` just reads the latest one per exercise.
+
+`lesson_progress` gained `objective_score`, `required_total`, `required_completed`, and
+`is_mastered` columns to expose this without the client recomputing it. Writing/speaking activities
+count toward `required_completed` (completing the activity matters) but never toward
+`objective_score` (they're self/partner-assessed, not objectively gradable) -- the lesson-results
+view shows their completion separately, explicitly labeled "not counted toward mastery %".
+
+The client-side `markLessonProgress` call is gone; `markLessonInProgress` (client-writable, can only
+ever set `status: 'in_progress'`, and is skipped entirely once a lesson is already `'completed'` --
+so merely reopening a finished lesson never resets it) and `completeLesson` (wraps the RPC) replace
+it in `src/lib/queries/curriculum.js`.
+
+### Lesson completion flow
+
+The old toast-only "lesson complete!" notification is replaced by a dedicated results view
+(`LessonResults` in `src/app/(app)/learn/page.js`): mastery badge, objective score percentage,
+required-activity count, a per-skill breakdown, unresolved mistakes for this lesson, a
+writing/speaking completion summary, and Retry / Review mistakes / Next lesson-or-dashboard actions.
+Critically, this view is only shown *after* `completeLesson()`'s RPC call and a follow-up
+`getLessonResults()` read have both resolved successfully -- never optimistically on submit -- so a
+learner is never told "you passed" before that result actually exists in the database. If the RPC
+call fails (e.g. a dropped connection), an explicit retryable error state is shown instead of a
+false-positive success toast.
+
+See `tests/integration/lesson-mastery.test.js` (79%/80%/100% outcomes, retry/refresh preserving
+`completed_at`, a rejected direct client write, a nonexistent-lesson RPC error) and
+`tests/e2e/lesson-completion.spec.js` (the full UI flow: results view instead of a toast, surviving
+a hard reload without resetting to in_progress, and a working retry).
 
 ## Assessment taxonomy and explanation language
 

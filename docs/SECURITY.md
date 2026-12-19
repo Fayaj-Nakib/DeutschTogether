@@ -346,6 +346,67 @@ accounts, for use before and after any change that touches auth, RLS, or a user-
 forward. It is a superset of section E's smaller smoke test in docs/DEPLOYMENT_CHECKLIST.md, which
 stays as the minimal "did the deploy work" check.
 
+## Beginner Learning Experience / mastery milestone (2026-12-20)
+
+Hosted-beta usability testing surfaced a real authorization gap, not just UX issues: lesson
+completion previously trusted whatever the client sent. `markLessonProgress` let any authenticated
+client upsert `lesson_progress` with `status: 'completed'` and any `score` it liked, for any lesson
+it had enrolled in, with nothing server-side recomputing or validating either value from the
+learner's actual answers.
+
+**Fix:** `supabase/migrations/00030_lesson_mastery_system.sql` introduces a new pattern for this
+codebase -- a GUC-gated trigger combined with the existing `SECURITY DEFINER` convention
+(`is_admin()`, `promote_to_admin()`, etc.):
+
+- `block_direct_lesson_completion()`, a `BEFORE INSERT OR UPDATE` trigger on `lesson_progress`,
+  rejects any write setting `status = 'completed'` unless the current transaction has set the
+  transaction-local setting `app.trusted_lesson_completion = 'true'`. A normal client upsert (e.g.
+  marking a lesson `in_progress` on open) never sets this, so it can never reach `'completed'`.
+- `complete_lesson(p_lesson_id uuid)`, a `SECURITY DEFINER` RPC, is the only code path that calls
+  `perform set_config('app.trusted_lesson_completion', 'true', true)` -- scoped to its own
+  transaction (`is_local = true`, the third argument) -- immediately before its own write, inside
+  the same function call. It always operates on `auth.uid()` (the caller's own session), never a
+  client-supplied user id, and recomputes required-activity completion and the objective score
+  itself from the caller's own `exercise_attempts` rows -- the client cannot pass in a score at all.
+  `revoke execute ... from public, anon; grant execute ... to authenticated;` follows the same
+  pattern `00018_function_execute_hardening.sql` already established.
+- This migration only adds columns to existing tables (`lessons.mastery_threshold`,
+  `lesson_progress.objective_score/required_total/required_completed/is_mastered`) and one new
+  function -- no new table, so AGENTS.md rule 2's "new table needs an explicit Data-API grant" does
+  not apply here; the function-EXECUTE grant above is the rule 2 obligation that does apply, and is
+  satisfied directly in the same migration.
+
+Covered by `tests/integration/lesson-mastery.test.js`: 79%/80%/100% objective-score outcomes
+against `is_mastered`, that a retry/refresh never moves `completed_at` backward, that a direct
+client `UPDATE`/`UPSERT` attempting `status = 'completed'` is rejected by the trigger (the
+`exercise_attempts`-grading-metadata and roleplay-translation migrations in this same milestone,
+`00025`-`00029`, only add columns/backfill existing rows and create no new callable function, so
+they needed no new grant beyond what AGENTS.md rule 2 already requires).
+
+**Accessibility finding (not fixed in this pass, reported here instead):** `tests/e2e/accessibility.spec.js`,
+added this milestone to cover the reworked exercise-runner RadioGroup and the new German-keyboard
+controls, ran axe-core (`@axe-core/playwright`) against the lesson exercise screen and the new
+lesson-results view. It found pre-existing, app-wide `color-contrast` violations unrelated to this
+milestone's own changes: the default `Button` component's primary-variant text-on-background ratio
+(2.4:1, needs 4.5:1), its outline-variant text when dimmed by the "not yet reached" exercise
+styling (3.41:1), and the `sonner` toast library's default success-toast green-on-mint text
+(4.25:1, just under 4.5:1). These predate this milestone (the dimming pattern and default button
+theme both existed before this pass) and are a design-system-wide color-token issue, not something
+this pass's own component changes introduced -- fixing them is out of scope here (risk of
+unintended visual-design regressions elsewhere in the app) and is recorded as a follow-up instead
+of being silently patched or masked by skipping the scan. The new accessibility tests disable only
+the `color-contrast` rule (`.disableRules(["color-contrast"])`), with every other WCAG 2 A/AA rule
+category still enforced and passing against both screens.
+
+**Updated test totals after this milestone** (local `npx supabase db reset` with all 30 migrations
+applied, then full suites run): unit + integration, `npx vitest run` -- 12 test files, 82 tests,
+all passing (up from the 9 files/54 tests recorded above; the increase is `grading.test.js`'s
+expanded cases plus three new files: `exercise-runner.test.js`, `german-char-keys.test.js`,
+`lesson-mastery.test.js`). End-to-end, `npx playwright test --project=chromium-desktop` -- 23
+tests across 11 spec files, all passing (up from 34 across 8 files on `chromium-desktop` **and**
+`mobile-viewport` combined in the prior pass; this count is `chromium-desktop` only -- see
+docs/TESTING.md for running both projects).
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of
@@ -366,6 +427,15 @@ stays as the minimal "did the deploy work" check.
 - **No production secrets are committed.** `.env.local` and `.env.test.local` are both
   gitignored; only `.env.example` and `.env.test.example` (containing Supabase's well-known local
   demo keys, which work solely against `127.0.0.1` and are not secret) are tracked.
+- **The separate weekly `assessments` self-score field (not a lesson's own exercises) still takes a
+  raw 0-to-max number**, not a rubric-criteria checklist. The Beginner Learning Experience
+  milestone (2026-12-20) replaced the lesson-exercise 1-5 self-score button with rubric criteria
+  (see docs/CURRICULUM.md) but deliberately left `AssessmentAttempt`'s `SelfAssessedQuestion` in
+  `src/app/(app)/assessments/page.js` unchanged: its `rubric` column is a single free-text string,
+  not a criteria array, so converting it would need a schema change to `assessment_questions`
+  itself, judged out of scope for a pass framed around lesson exercises. It is a numeric self-score,
+  not "1-5" specifically, and is still clearly labeled self-assessed rather than presented as a
+  validated automated grade.
 
 ## Test results (actually run, not claimed)
 

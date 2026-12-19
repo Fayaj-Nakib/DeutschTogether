@@ -45,7 +45,12 @@ site is built.
   (`supabase/functions/delete-account`) that verifies the caller's own JWT, then uses the
   `service_role` key (an Edge Function secret, never shipped to the browser) to perform the
   deletion. This is the "properly authorised backend function" the brief asks for in place of a
-  server.
+  server. A second privileged-operation pattern, not needing a whole Edge Function, is a Postgres
+  `SECURITY DEFINER` RPC combined with a trigger that only that RPC can satisfy: `complete_lesson()`
+  (`supabase/migrations/00030_lesson_mastery_system.sql`) recomputes a lesson's mastery outcome
+  itself from the caller's own stored `exercise_attempts`, and a `BEFORE` trigger on
+  `lesson_progress` rejects any other write that tries to set `status = 'completed'` directly --
+  see docs/SECURITY.md's "Beginner Learning Experience / mastery milestone" section.
 - **Spaced repetition** (`src/lib/srs.js`), **grading** (`src/lib/grading.js`), and the **daily
   planner** (`src/lib/planner.js`) are pure, framework-free JS functions, unit tested directly,
   that run in the browser and write their results back to Supabase under RLS.
@@ -72,8 +77,12 @@ tests/e2e/                Playwright, full browser flows incl. two-user scenario
 ## Known architectural limitations (see docs/SECURITY.md and docs/ROADMAP.md for detail)
 
 - Objective-exercise answer keys (`exercises.correct_answer`) are readable by any authenticated
-  user via the network tab, because grading happens client-side. Acceptable for a non-commercial
-  MVP with nothing graded at high stakes; the fix is a grading Edge Function.
+  user via the network tab, because the immediate per-exercise feedback (correct/incorrect, which
+  option was right) happens client-side in `src/lib/grading.js`. This is still an accepted
+  trade-off for a non-commercial MVP with nothing graded at high stakes; the fix remains a grading
+  Edge Function. A full lesson's final mastery outcome is a separate, already-hardened case: the
+  client-side score is never trusted for that -- `complete_lesson()` (above) recomputes it
+  server-side from the learner's own persisted attempts before any "mastered" status is recorded.
 - The PWA caches the app shell only, not Supabase data -- there's no offline-first data sync.
 - Rich in-app authoring of exercise JSON content isn't built; admins add new exercises via
   Supabase Studio using the schema documented in docs/CURRICULUM.md.
