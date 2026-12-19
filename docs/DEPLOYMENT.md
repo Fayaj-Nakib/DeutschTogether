@@ -1,9 +1,23 @@
 # Deployment
 
-**Nothing in this document has been executed against a real/hosted project.** No Supabase project
-has been created, no DNS has been touched, and nothing has been pushed to GitHub or deployed
-anywhere -- all of that requires explicit approval that hasn't been given yet. This is a plan to
-follow when that approval is given, written so the first real deployment isn't improvised.
+**No hosted Supabase project, static host, or domain has been created or configured.** No DNS has
+been touched and nothing has been deployed anywhere -- all of that requires explicit approval that
+hasn't been given yet. This is a plan to follow when that approval is given, written so the first
+real deployment isn't improvised.
+
+**GitHub status (this part has actually happened):** the code is on GitHub at
+`https://github.com/Fayaj-Nakib/DeutschTogether`, pushed to `main`, confirmed with the remote SHA
+matching the local HEAD. Every step below -- from "create a Supabase project" onward -- is still
+unexecuted; having a GitHub repository doesn't imply any of the hosted-Supabase or static-hosting
+steps have happened, since this app's own static-export build doesn't depend on GitHub at all
+(no GitHub Actions/Pages deploy is wired up; the static host in Step 5 builds from the repo
+directly or from a manual upload, whichever that host's own setup flow asks for).
+
+This pass (2026-12-19) verified the specifics below -- backup limits, auth email limits, Edge
+Function default secrets, and the free-tier pause/restore window -- against Supabase's current
+published docs (`supabase.com/docs/guides/platform/backups`, `.../going-into-prod`,
+`.../functions/secrets`, `.../platform/free-project-pausing`), since defaults like these change
+over a product's lifetime and shouldn't be assumed stable from memory.
 
 ## Local development (this is what has actually been run)
 
@@ -29,41 +43,105 @@ this local stack only.
    not secrecy, per docs/SECURITY.md).
 3. **Never** put the `service_role` key in any `NEXT_PUBLIC_*` variable, in `.env.example`, or
    anywhere the frontend bundle can reach. It belongs only in the Edge Function's own secret
-   store (step 3).
+   store (step 3, though as corrected there it's actually already present automatically).
 
-## Step 2: apply the schema
+## Step 1b: configure a zero-cost production auth email provider (prerequisite, before real signups)
+
+**This is a real prerequisite, not an optional polish step.** Supabase's own built-in email
+sender is rate-limited to **2 emails per hour** per project (Supabase's own docs: "As of 3 Sep
+2024, this has been updated to 2 emails per hour", and this limit can only be raised by switching
+to a custom SMTP provider). Two emails an hour cannot serve 2-100 learners signing up and
+resetting passwords even during a quiet private beta -- a handful of people trying to sign up
+within the same hour would already exceed it, and everyone past the first two would see their
+signup silently stall waiting on an email that hasn't actually failed, just queued behind Supabase's
+own throttle. This must be fixed before announcing the beta, not discovered from a support
+question afterward.
+
+Fix: add a free-tier custom SMTP provider under **Authentication > Emails > SMTP Settings** in the
+Supabase dashboard. Doing so raises Supabase's own default limit to **30 new users per hour**
+(configurable higher from Authentication > Rate Limits once the SMTP provider can sustain it), and
+makes Supabase's own docs' production checklist happy ("Use your own SMTP credentials so that you
+have full control over the deliverability of your transactional auth emails"). For a 2-100-learner
+beta, any provider with a zero-cost tier that comfortably covers a few hundred emails a month
+works; **Brevo's free plan** (300 emails/day, no card required, direct SMTP relay credentials) is
+the most generous no-expiry free option found, and is a reasonable default recommendation here --
+**no Brevo (or other provider) account has been created for this project**; this is a
+recommendation to act on when going live, not something already done. Whichever provider is
+chosen, Supabase's own docs recommend disabling that provider's link-tracking/click-tracking
+feature for the auth emails specifically, since URL-rewriting trackers can break Supabase's
+one-time confirmation/recovery links.
+
+This complements, not replaces, the app's own password-recovery flow already shipped in
+`src/app/forgot-password/page.js` / `src/app/reset-password/page.js` -- that code works
+independent of which SMTP provider actually sends the email.
+
+## Step 2: apply the schema and the initial curriculum seed
 
 ```bash
 npx supabase link --project-ref <your-project-ref>
 npx supabase db push          # applies supabase/migrations/*.sql, in order, to the hosted project
 ```
 
-Do **not** run `supabase/seed.sql` blindly against a project that already has real user data --
-it's idempotent for the curriculum/reference rows (`on conflict ... do update`) but was written
-and tested against a fresh database. Review it once before the first push to a new project.
+**Correction: `supabase db push` alone does not apply `supabase/seed.sql`.** Seeding a remote
+project is a separate, explicit step -- the Supabase CLI only auto-runs `seed.sql` as part of
+`supabase db reset`, which is local-only (it recreates the database from scratch). Against a
+hosted project, run the seed with the dedicated flag the very first time, on a database that has
+no real user data yet:
+
+```bash
+npx supabase db push --include-seed --remote
+```
+
+The CLI prompts for confirmation before applying either migrations or the seed; answer yes
+deliberately rather than scripting past that prompt unattended for this one-time bootstrap. The
+curriculum/reference rows in `seed.sql` do use `on conflict ... do update`, so re-running this same
+command later (e.g. after adding more weeks) is safe and idempotent for that content -- but it was
+written and tested only against an otherwise-fresh database, so still review it once before the
+very first run on a new hosted project, and never run it as a reflex against a project that
+already has real learner data without reviewing what it would touch first.
 
 ## Step 3: deploy the Edge Function
 
 ```bash
 npx supabase functions deploy delete-account
-npx supabase secrets set SUPABASE_SERVICE_ROLE_KEY=<from project API settings, service_role>
 ```
 
-`SUPABASE_URL` and `SUPABASE_ANON_KEY` are already available to Edge Functions automatically;
-only the service-role secret needs to be set by hand. Confirm with `npx supabase secrets list`
-that no other secret leaked in by accident.
+**Correction (verified against the current docs):** no manual secret-setting step is needed here.
+Every hosted Edge Function already has `SUPABASE_URL`, `SUPABASE_DB_URL`, and the service-role key
+available in its environment automatically -- under the legacy name `SUPABASE_SERVICE_ROLE_KEY`,
+or, on projects using the newer publishable/secret API key scheme, as
+`SUPABASE_SECRET_KEYS['default']`. `delete-account`'s own source should read whichever of those
+two the project actually exposes (confirm with `npx supabase secrets list` right after deploying,
+and check the function's logs for the first real invocation) rather than assuming the older name.
+Do **not** additionally run `supabase secrets set SUPABASE_SERVICE_ROLE_KEY=...` by hand -- that
+would just redundantly duplicate a value Supabase already injects, and typing the service-role key
+into a shell command is itself a needless exposure (shell history, process list) to avoid when it
+isn't required.
 
-## Step 4: bootstrap the first admin
+## Step 4: bootstrap the first invitation and the first admin
 
-There is intentionally no self-service path to admin (docs/SECURITY.md). After the first real
-user signs up, grant them admin directly with the `service_role` key, e.g. via the Supabase SQL
-editor in Studio (never from a frontend client):
+This app is a private beta (`supabase/migrations/00015_beta_invitations.sql`): signup is rejected
+for any email with no row in `beta_invitations`, with no exception for the very first user. Before
+anyone -- including the eventual admin -- can sign up on the hosted project, seed that first
+invitation by hand, via the Supabase SQL editor in Studio (never from a frontend client, since
+there is deliberately no self-service write path to this table either):
+
+```sql
+insert into public.beta_invitations (email) values ('<the first real user''s email>');
+```
+
+That person can then sign up normally through the deployed app. Once they have an `auth.users`
+row, grant them admin -- there is intentionally no self-service path to admin either
+(docs/SECURITY.md):
 
 ```sql
 insert into public.user_roles (user_id, role)
 values ('<that user's auth.users id>', 'admin')
 on conflict (user_id) do update set role = 'admin';
 ```
+
+From that point on, every further invitation can go through the app's own Admin > Invitations tab
+instead of the SQL editor -- the bootstrap step above is only needed once, for the first account.
 
 ## Step 5: build and host the static frontend
 
@@ -78,60 +156,120 @@ been set up for this project. Whichever is chosen:
 - Set the build command to `npm run build` and the output directory to `out`.
 - Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` as the host's build-time
   environment variables (same values as `.env.local`, for the production project from step 1).
-- In Supabase Auth settings, add the deployed site's URL to the allowed redirect URLs, or signup
-  confirmation emails (if enabled) will link back to `localhost`.
+- In Supabase Auth settings, set the **Site URL** to the deployed site's URL and add it (plus
+  `<site>/reset-password`, which `forgot-password/page.js` builds its redirect link to) to the
+  allowed **Redirect URLs** -- otherwise both signup confirmation links and password-reset links
+  will point back at `localhost`. If a custom SMTP provider's link-tracking rewrites these URLs
+  (see Step 1b), the one-time token in them can break before the learner ever clicks it, which is
+  exactly why Supabase's docs recommend disabling tracking for the auth-email template specifically.
 
 ## Step 6: re-verify before calling it live
 
-Re-run the full test suite (docs/TESTING.md) against the **hosted** project before announcing it
-to real learners:
+**Do not run this repo's integration/RLS test suite or Playwright E2E suite against the project
+that real learners will use.** Those suites create and delete real `auth.users` rows, insert and
+roll back real rows across every table, and `tests/integration/helpers.js` / `tests/e2e/helpers.js`
+both require a service-role key specifically so they can do exactly that -- fine, even necessary,
+against a database nobody's real progress lives in yet; not something to point at the production
+project once a single real learner has signed up, since a test failure mid-run or a flaky
+assertion could leave partial rows behind in a database you can't just `supabase db reset` anymore.
+
+Two separate things belong here, and they are not interchangeable:
+
+**1. Disposable staging verification (destructive tests allowed, but only against a throwaway project).**
+Create a *second*, separate Supabase free-tier project used for nothing but this verification pass
+-- never the one real learners will sign into. Point `.env.test.local` at it and run the full
+suite exactly as locally:
 
 ```bash
-# .env.test.local pointed at the hosted project's URL + its own anon/service-role keys
-npm run test        # unit + RLS/authorization
-npm run test:e2e    # full browser flows, against the deployed URL (set E2E_PORT or baseURL accordingly)
+# .env.test.local pointed at the STAGING project's own URL + its own anon/service-role keys --
+# never the production project's
+npx supabase link --project-ref <staging-project-ref>
+npx supabase db push        # apply migrations to staging first
+npm run test                # unit + RLS/authorization
+npm run test:e2e            # full browser flows, against the deployed staging URL
 ```
 
 This matters because RLS, invitation tokens, and the delete-account Edge Function have only ever
-been exercised against the local stack so far -- a hosted project is a different Postgres/Auth
-instance and deserves its own pass, not an assumption that "it worked locally" is sufficient.
+been exercised against the local CLI stack so far -- a *hosted* project is a different Postgres/
+Auth instance (different network path, different auth email behavior, its own rate limits) and
+deserves its own pass before being trusted, not an assumption that "it worked locally" transfers
+automatically. Once this is green, the staging project can be torn down or left running for the
+next release's verification -- it never holds real learner data, so there's nothing to preserve.
 
-## Proposed subdomain
+**2. Non-destructive production smoke test (after deploying to the real project, not instead of step 1).**
+On the actual production project, do only read-only or fully-reversible-by-hand checks, by hand,
+not by running the automated suites:
 
-No domain is owned or configured for this project. If/when one is available, the suggested
-layout is a single subdomain for the whole app (e.g. `learn.<your-domain>` or
-`deutschtogether.<your-domain>`) pointed at the static host's CNAME target, with a second,
-separate subdomain never needed -- Supabase serves its own `*.supabase.co` URL directly; the app
-never needs its own API subdomain. HTTPS is not a separate step to plan for: every option listed
-in Step 5 (Cloudflare Pages, Netlify, GitHub Pages, Vercel) provisions and renews a free TLS
-certificate automatically for any domain or subdomain pointed at it, and Supabase's own hosted
-project URL is HTTPS-only by default. No DNS record should be created until the user explicitly
-approves it, per the standing constraint.
+- Load the deployed site; confirm the landing page and `/login` render.
+- Sign up with one disposable test email you control and immediately delete afterward (via the
+  app's own Settings > Delete account, the same path a real learner would use -- this doubles as
+  confirming the delete-account Edge Function actually works against this project), after first
+  seeding an invitation for that email per Step 4.
+- Confirm the confirmation/recovery email actually arrives (validates the Step 1b SMTP setup end
+  to end) and that its link lands on the deployed domain, not `localhost`.
+- Log in as that same disposable account, view the dashboard, then delete it.
+
+Nothing in this smoke test touches another person's account, row, or data, and nothing in it is
+run by the automated test runners (which assume throwaway state and a service-role key with no
+rate limit of its own).
+
+## Domain: fayajnakib.com, subdomain deutsch.fayajnakib.com
+
+`fayajnakib.com` is an existing domain the user already owns; it is **not** this project's domain
+and no DNS record on it has been created or modified by this app's work. The proposed layout is a
+single subdomain carved out for this app -- `deutsch.fayajnakib.com` -- pointed at whichever
+static host is chosen in Step 5 via a CNAME (or that host's documented equivalent -- some hosts
+want an `ALIAS`/`ANAME` record instead of `CNAME` at the subdomain level; follow the chosen host's
+own current instructions rather than assuming CNAME universally). A second, separate subdomain for
+the API is never needed -- Supabase serves its own `<project-ref>.supabase.co` URL directly, and
+the app talks to that URL from the browser; it has no reason to live under `fayajnakib.com` too.
+
+HTTPS is not a separate step to plan for: every static host option listed in Step 5 (Cloudflare
+Pages, Netlify, GitHub Pages, Vercel) provisions and renews a free TLS certificate automatically
+for any domain or subdomain pointed at it, and Supabase's own hosted project URL is HTTPS-only by
+default. **No DNS record on `fayajnakib.com` should be created or changed until the user
+explicitly approves it**, per the standing constraint -- this section documents the plan, it does
+not execute any part of it.
 
 ## Backups
 
-Supabase's free tier does **not** include automatic point-in-time-recovery backups (that is a paid
-add-on); the free tier does keep daily backups for a short rolling window, but do not rely on that
-alone. For a project this size, the practical zero-cost backup is:
+**Correction:** the free tier gets **no automatic backups at all**, not a short rolling window --
+Supabase's own docs say daily backups apply to "Pro, Team, and Enterprise Plan projects" and that
+"Database backups are not available for download for Free Plan projects." Point-in-time recovery
+is a separate paid add-on on top of that, for Pro and above. For a project on the free tier, there
+is no built-in safety net to fall back on; the backup strategy below is not optional polish, it's
+the only backup that will exist.
+
+For a project this size, the practical zero-cost backup is:
 
 - `supabase/migrations/*.sql` and `supabase/seed.sql` are already the full source of truth for
   schema and curriculum content, and already live in the project (append-only, per AGENTS.md rule
   4) -- re-applying them from scratch reconstructs an empty-of-users database exactly.
-- For actual user-generated data (accounts, progress, custom vocabulary, group history), schedule
-  a periodic `pg_dump` against the hosted project's connection string (Supabase exposes one in the
-  project's database settings) and store the dump file somewhere durable outside Supabase (e.g. the
-  user's own machine or a private cloud-storage folder they already control). This is a manual or
-  cron-scheduled step, not something this app automates, and should be set up before real user data
-  accumulates, not after.
+- For actual user-generated data (accounts, progress, custom vocabulary, group history), run
+  Supabase's own recommended free-tier backup command periodically:
+  ```bash
+  npx supabase db dump --remote --data-only -f backup-$(date +%F).sql
+  ```
+  (schema is already covered by the migrations above; `--data-only` avoids re-dumping it). Store
+  the resulting file somewhere durable outside Supabase -- the user's own machine or a private
+  cloud-storage folder they already control -- not on the Supabase project itself. This is a
+  manual or cron-scheduled step, not something this app automates, and should be set up **before**
+  real user data accumulates, not after. Note each dump is a logical export at that moment, not
+  continuous protection -- data written between dumps is still exposed if something goes wrong, and
+  each dump also counts toward the free tier's egress allowance, so daily is reasonable for 2-100
+  learners but dumping on every write is not.
 
 ## Infrastructure limitations (free tier)
 
-- Supabase free tier: projects pause automatically after a period of inactivity (currently ~1 week
-  with no API requests) and must be manually un-paused from the dashboard -- acceptable for a
-  private beta with 2-100 learners who are expected to use it somewhat regularly, but worth
-  knowing before silence is mistaken for an outage. Also has a hard row-count/storage ceiling and a
-  monthly API-request ceiling; both are far above what 2-100 learners doing a daily lesson would
-  generate, but should be watched (see Usage monitoring) rather than assumed.
+- Supabase free tier: a project pauses after roughly 7 days of low database activity and must be
+  manually un-paused from the dashboard -- acceptable for a private beta with 2-100 learners who
+  are expected to use it somewhat regularly, but worth knowing before silence is mistaken for an
+  outage. Supabase emails a warning roughly a week before pausing and a confirmation once paused.
+  A paused free project stays restorable for up to 90 days afterward, not indefinitely, so a pause
+  that goes unnoticed for months would still eventually need the backup from the Backups section
+  above, not just an un-pause click. Also has a hard row-count/storage ceiling and a monthly
+  API-request ceiling; both are far above what 2-100 learners doing a daily lesson would generate,
+  but should be watched (see Usage monitoring) rather than assumed.
 - Edge Functions on the free tier have a monthly invocation ceiling and a per-invocation CPU time
   limit; `delete-account` is the only Edge Function this app uses and is invoked rarely (only on
   account deletion), so this is not expected to be a constraint.
@@ -174,8 +312,10 @@ rely on instead:
 
 ## What explicitly has not happened
 
-No GitHub repository exists for this project yet (confirmed: not a git repo at the time of
-writing). No code has been pushed anywhere. No DNS record has been created or modified. No
-Supabase project, hosting account, or domain has been purchased or configured. All of the above
-requires the user's explicit go-ahead per the original brief's constraints, and none of those
-steps should be taken without it.
+The GitHub repository exists and is pushed (see the status note at the top of this document) --
+that is the one piece of this plan that is actually done. Nothing else is: no Supabase project has
+been created, no custom SMTP provider has been configured, no static host has been set up, no DNS
+record on `fayajnakib.com` has been created or modified, and no domain, hosting account, or paid
+service of any kind has been purchased or configured. All of the above requires the user's
+explicit go-ahead per the original brief's constraints, and none of those steps should be taken
+without it.
