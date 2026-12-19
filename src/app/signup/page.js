@@ -12,6 +12,16 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toast } from "sonner";
 
+// Supabase's GoTrue wraps any error raised inside the handle_new_user()
+// trigger (including the private-beta invitation check in
+// 00015_beta_invitations.sql) into this generic message, so a real
+// database error and "you weren't invited" look identical at the HTTP
+// layer. In this codebase the trigger has exactly one way to raise during
+// a normal signup, so it's safe to treat this specific message as the
+// beta-invite rejection rather than a generic failure -- confirmed
+// empirically against the local stack (see docs/BETA_READINESS_REPORT.md).
+const BETA_REJECTION_PATTERN = /database error saving new user/i;
+
 export default function SignUpPage() {
   const supabase = getSupabaseBrowserClient();
   const router = useRouter();
@@ -19,6 +29,12 @@ export default function SignUpPage() {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState(null);
+  // null: showing the form. "confirm": a new, not-yet-confirmed account was
+  // created and needs an email click. "maybe-existing": Supabase's
+  // anti-enumeration response for an email that may already have a
+  // confirmed account -- deliberately worded not to confirm or deny that.
+  const [pendingState, setPendingState] = useState(null);
+  const [resending, setResending] = useState(false);
 
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
@@ -40,7 +56,7 @@ export default function SignUpPage() {
     setErrors({});
     setSubmitting(true);
 
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email: result.data.email,
       password: result.data.password,
       options: { data: { display_name: result.data.displayName } },
@@ -49,12 +65,93 @@ export default function SignUpPage() {
     setSubmitting(false);
 
     if (error) {
-      setFormError(error.message);
+      setFormError(
+        BETA_REJECTION_PATTERN.test(error.message)
+          ? "This app is in a private beta. Ask the person who invited you to send an invitation to this email address, then try again."
+          : error.message
+      );
       return;
     }
 
-    toast.success("Account created! Let's set up your learning profile.");
-    router.push("/onboarding");
+    if (data.session) {
+      // Confirmations disabled (e.g. local dev) -- already signed in.
+      toast.success("Account created! Let's set up your learning profile.");
+      router.push("/onboarding");
+      return;
+    }
+
+    if (data.user && data.user.identities?.length === 0) {
+      // Supabase's documented anti-enumeration response for some project
+      // configurations: a fake "success" with no session and an empty
+      // identities array, for an email that already has a confirmed
+      // account. Not observed against this local stack's default config
+      // (which instead returns a direct "User already registered" error,
+      // handled by the branch above) -- kept as a defensive case in case a
+      // hosted project enables stricter enumeration protection.
+      setPendingState("maybe-existing");
+      return;
+    }
+
+    // A new, unconfirmed account was created; GoTrue sent a confirmation
+    // email. There is no session yet, so navigating to /onboarding would
+    // just bounce off useRequireAuth back to /login.
+    setPendingState("confirm");
+  }
+
+  async function handleResend() {
+    setResending(true);
+    const { error } = await supabase.auth.resend({ type: "signup", email: form.email });
+    setResending(false);
+    if (error) toast.error(error.message);
+    else toast.success("Confirmation email re-sent.");
+  }
+
+  if (pendingState === "confirm") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
+        <Card className="w-full max-w-md">
+          <CardHeader>
+            <CardTitle>Check your email</CardTitle>
+            <CardDescription>
+              We sent a confirmation link to <strong>{form.email}</strong>. Click it to activate your
+              account, then log in.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Button variant="outline" className="w-full" onClick={handleResend} disabled={resending}>
+              {resending ? "Resending..." : "Resend confirmation email"}
+            </Button>
+            <Button variant="ghost" className="w-full" asChild>
+              <Link href="/login">Back to log in</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (pendingState === "maybe-existing") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
+        <Card className="w-full max-w-md">
+          <CardHeader>
+            <CardTitle>Check your email</CardTitle>
+            <CardDescription>
+              If <strong>{form.email}</strong> doesn&apos;t already have an account, check your inbox for a
+              confirmation link. If it does, try logging in or resetting your password instead.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex gap-2">
+            <Button variant="outline" className="flex-1" asChild>
+              <Link href="/login">Log in</Link>
+            </Button>
+            <Button variant="outline" className="flex-1" asChild>
+              <Link href="/forgot-password">Forgot password</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   return (

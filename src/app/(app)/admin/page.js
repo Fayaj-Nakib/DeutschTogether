@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useRequireAuth } from "@/hooks/use-require-auth";
+import { useAsyncData } from "@/hooks/use-async-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   getUsageMetrics,
@@ -16,6 +17,9 @@ import {
   createCourse,
   createModule,
   createLesson,
+  listBetaInvitations,
+  inviteToBeta,
+  revokeBetaInvitation,
 } from "@/lib/queries/admin";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -26,7 +30,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Trash2, Plus } from "lucide-react";
+import { ErrorState } from "@/components/ui/error-state";
+import { Trash2, Plus, Mail } from "lucide-react";
 import { toast } from "sonner";
 
 export default function AdminPage() {
@@ -47,11 +52,13 @@ export default function AdminPage() {
       <Tabs defaultValue="overview">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="invitations">Invitations</TabsTrigger>
           <TabsTrigger value="content">Content</TabsTrigger>
           <TabsTrigger value="reports">Reports</TabsTrigger>
           <TabsTrigger value="resources">Resources</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" className="mt-4"><Overview /></TabsContent>
+        <TabsContent value="invitations" className="mt-4"><Invitations /></TabsContent>
         <TabsContent value="content" className="mt-4"><ContentManager /></TabsContent>
         <TabsContent value="reports" className="mt-4"><Reports /></TabsContent>
         <TabsContent value="resources" className="mt-4"><Resources /></TabsContent>
@@ -62,13 +69,9 @@ export default function AdminPage() {
 
 function Overview() {
   const supabase = getSupabaseBrowserClient();
-  const [metrics, setMetrics] = useState(undefined);
+  const { data: metrics, error, reload } = useAsyncData(() => getUsageMetrics(supabase), []);
 
-  useEffect(() => {
-    getUsageMetrics(supabase).then(setMetrics).catch((e) => toast.error(e.message));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
+  if (error) return <ErrorState message={`Could not load usage metrics: ${error}`} onRetry={reload} />;
   if (metrics === undefined) return <Skeleton className="h-32" />;
 
   const items = [
@@ -95,20 +98,123 @@ function Overview() {
   );
 }
 
+function Invitations() {
+  const supabase = getSupabaseBrowserClient();
+  const [email, setEmail] = useState("");
+  const [note, setNote] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const {
+    data: invitations,
+    error,
+    reload,
+  } = useAsyncData(() => listBetaInvitations(supabase), []);
+
+  async function handleInvite(e) {
+    e.preventDefault();
+    if (!email.trim()) return;
+    setSubmitting(true);
+    const { error: inviteError } = await inviteToBeta(supabase, email, note);
+    setSubmitting(false);
+    if (inviteError) {
+      toast.error(inviteError.message);
+      return;
+    }
+    toast.success(`Invited ${email.trim().toLowerCase()}`);
+    setEmail("");
+    setNote("");
+    reload();
+  }
+
+  async function handleRevoke(inviteEmail) {
+    const { error: revokeError } = await revokeBetaInvitation(supabase, inviteEmail);
+    if (revokeError) {
+      toast.error(revokeError.message);
+      return;
+    }
+    toast.success("Invitation revoked");
+    reload();
+  }
+
+  if (error) return <ErrorState message={`Could not load invitations: ${error}`} onRetry={reload} />;
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Invite a learner</CardTitle>
+          <CardDescription>
+            This is a private beta: signup is rejected at the database level for any email that
+            isn&apos;t on this list, not just hidden from the UI. Invite the people you expect,
+            then share the signup link with them directly.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleInvite} className="flex flex-wrap gap-2">
+            <Input
+              aria-label="Invite email"
+              type="email"
+              placeholder="friend@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="min-w-56 flex-1"
+            />
+            <Input
+              aria-label="Invite note"
+              placeholder="Note (optional, e.g. their name)"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              className="min-w-56 flex-1"
+            />
+            <Button type="submit" disabled={submitting}>
+              <Mail className="size-4" /> Send invitation
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      {invitations === undefined ? (
+        <Skeleton className="h-48" />
+      ) : invitations.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No invitations yet.</p>
+      ) : (
+        <div className="space-y-2">
+          {invitations.map((inv) => (
+            <Card key={inv.id}>
+              <CardContent className="pt-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium">{inv.email}</p>
+                  {inv.note && <p className="text-xs text-muted-foreground">{inv.note}</p>}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant={inv.status === "accepted" ? "default" : inv.status === "revoked" ? "outline" : "secondary"}>
+                    {inv.status}
+                  </Badge>
+                  {inv.status === "pending" && (
+                    <Button size="sm" variant="ghost" onClick={() => handleRevoke(inv.email)}>
+                      Revoke
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ContentManager() {
   const supabase = getSupabaseBrowserClient();
-  const [courses, setCourses] = useState(undefined);
   const [newModule, setNewModule] = useState({ courseId: "", title: "", weekNumber: "" });
   const [newLesson, setNewLesson] = useState({ moduleId: "", title: "", description: "" });
 
-  async function refresh() {
-    setCourses(await listCourseTree(supabase));
-  }
-
-  useEffect(() => {
-    refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const {
+    data: courses,
+    error,
+    reload: refresh,
+  } = useAsyncData(() => listCourseTree(supabase), []);
 
   async function toggleStatus(table, id, current, options) {
     const next = options[(options.indexOf(current) + 1) % options.length];
@@ -148,6 +254,7 @@ function ContentManager() {
     }
   }
 
+  if (error) return <ErrorState message={`Could not load course content: ${error}`} onRetry={refresh} />;
   if (courses === undefined) return <Skeleton className="h-64" />;
 
   return (
@@ -237,21 +344,18 @@ function ContentManager() {
 function Reports() {
   const { user } = useAuth();
   const supabase = getSupabaseBrowserClient();
-  const [reports, setReports] = useState(undefined);
-
-  async function refresh() {
-    setReports(await listReports(supabase));
-  }
-  useEffect(() => {
-    refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const {
+    data: reports,
+    error,
+    reload: refresh,
+  } = useAsyncData(() => listReports(supabase), []);
 
   async function setStatus(id, status) {
     await updateReportStatus(supabase, id, status, user.id);
     refresh();
   }
 
+  if (error) return <ErrorState message={`Could not load reports: ${error}`} onRetry={refresh} />;
   if (reports === undefined) return <Skeleton className="h-64" />;
   if (reports.length === 0) return <p className="text-sm text-muted-foreground">No reports.</p>;
 
@@ -282,16 +386,13 @@ function Reports() {
 
 function Resources() {
   const supabase = getSupabaseBrowserClient();
-  const [resources, setResources] = useState(undefined);
   const [form, setForm] = useState({ title: "", url: "", provider: "", description: "", resource_type: "external_link" });
 
-  async function refresh() {
-    setResources(await listAllResources(supabase));
-  }
-  useEffect(() => {
-    refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const {
+    data: resources,
+    error,
+    reload: refresh,
+  } = useAsyncData(() => listAllResources(supabase), []);
 
   async function handleCreate(e) {
     e.preventDefault();
@@ -309,6 +410,7 @@ function Resources() {
     refresh();
   }
 
+  if (error) return <ErrorState message={`Could not load resources: ${error}`} onRetry={refresh} />;
   if (resources === undefined) return <Skeleton className="h-64" />;
 
   return (

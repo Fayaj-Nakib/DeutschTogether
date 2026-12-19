@@ -28,3 +28,20 @@ test("signed-out visitor is redirected away from the dashboard", async ({ page }
   await page.waitForURL("**/login");
   await expect(page.getByText("Log in to continue your German practice.")).toBeVisible();
 });
+
+test("signup for an email with no beta invitation is rejected, not silently hidden", async ({ page }) => {
+  // Deliberately does NOT call inviteToBeta() first -- this is the direct
+  // UI path a real uninvited visitor would hit, proving rejection happens
+  // at the database, not just by the signup link being hard to find.
+  const email = freshEmail("uninvited");
+  await page.goto("/signup");
+  await page.getByLabel("Display name").fill("Uninvited Visitor");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("Test-password-123!");
+  await page.getByLabel("Confirm password").fill("Test-password-123!");
+  await page.getByRole("button", { name: "Create account" }).click();
+
+  await expect(page.getByText("This app is in a private beta.", { exact: false })).toBeVisible();
+  // Never left the signup page -- no onboarding/dashboard navigation happened.
+  await expect(page).toHaveURL(/\/signup$/);
+});

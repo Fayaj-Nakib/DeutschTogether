@@ -34,6 +34,14 @@ export async function createSignedInUser(admin, { displayName } = {}) {
   const email = `rls-test-${Date.now()}-${counter}@example.test`;
   const password = "Test-password-123!";
 
+  // Private beta gate (00015_beta_invitations.sql): handle_new_user() now
+  // rejects any auth.users insert whose email isn't on the allow-list, so
+  // every test account -- created here via the service-role Admin API,
+  // same auth.users insert path as a real signup -- needs an invitation
+  // first, exactly as a real learner would.
+  const { error: inviteError } = await admin.from("beta_invitations").insert({ email });
+  if (inviteError) throw inviteError;
+
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email,
     password,

@@ -52,3 +52,46 @@ test("an admin can view metrics, publish content, and manage resources", async (
   await page.getByText("Test Resource", { exact: false }).locator("..").getByRole("button").click();
   await expect(page.getByText("Test Resource", { exact: false })).not.toBeVisible();
 });
+
+test("an admin can invite a new learner through the UI, who can then sign up", async ({ page, browser }) => {
+  const adminEmail = freshEmail("invite-admin");
+  await signUpAndOnboard(page, { displayName: "Invite Admin", email: adminEmail });
+  await promoteToAdminByEmail(adminEmail);
+  await page.reload();
+  await openNavIfMobile(page);
+  await page.getByRole("link", { name: "Admin" }).click();
+  await page.waitForURL("**/admin");
+
+  const invitedEmail = freshEmail("invited-by-admin");
+  await page.getByRole("tab", { name: "Invitations" }).click();
+  await page.getByLabel("Invite email").fill(invitedEmail);
+  await page.getByRole("button", { name: "Send invitation" }).click();
+  // Exact match: the toast ("Invited <email>") also contains this text, but
+  // isn't an exact match for just the email on its own.
+  await expect(page.getByText(invitedEmail, { exact: true })).toBeVisible();
+  await expect(page.getByText("pending", { exact: true }).first()).toBeVisible();
+
+  // The invited email can now sign up for real, in a separate browser
+  // context -- a different, uninvited email in the same admin session is
+  // already proven rejected by the "private beta" test in
+  // auth-onboarding.spec.js.
+  const context = await browser.newContext();
+  const invitedPage = await context.newPage();
+  await invitedPage.goto("/signup");
+  await invitedPage.getByLabel("Display name").fill("Invited Learner");
+  await invitedPage.getByLabel("Email").fill(invitedEmail);
+  await invitedPage.getByLabel("Password", { exact: true }).fill("Test-password-123!");
+  await invitedPage.getByLabel("Confirm password").fill("Test-password-123!");
+  await invitedPage.getByRole("button", { name: "Create account" }).click();
+  await invitedPage.waitForURL("**/onboarding", { timeout: 15000 });
+  await context.close();
+
+  await page.reload();
+  await openNavIfMobile(page);
+  await page.getByRole("link", { name: "Admin" }).click();
+  await page.getByRole("tab", { name: "Invitations" }).click();
+  await expect(page.getByText(invitedEmail, { exact: true })).toBeVisible();
+  await expect(
+    page.locator("div", { hasText: invitedEmail }).filter({ hasText: "accepted" }).first()
+  ).toBeVisible();
+});

@@ -4,12 +4,28 @@ export async function getUsageMetrics(supabase) {
   return data;
 }
 
+export async function listBetaInvitations(supabase) {
+  const { data, error } = await supabase.rpc("list_beta_invitations");
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function inviteToBeta(supabase, email, note) {
+  const { data, error } = await supabase.rpc("invite_to_beta", { invite_email: email, invite_note: note || null });
+  return { data, error };
+}
+
+export async function revokeBetaInvitation(supabase, email) {
+  return supabase.rpc("revoke_beta_invitation", { invite_email: email });
+}
+
 export async function listCourseTree(supabase) {
-  const { data: courses } = await supabase
+  const { data, error } = await supabase
     .from("courses")
     .select("*, cefr_levels(code), modules(*, lessons(id, title, status, sort_order))")
     .order("sort_order");
-  return courses ?? [];
+  if (error) throw error;
+  return data ?? [];
 }
 
 export async function setContentStatus(supabase, table, id, status) {
@@ -17,10 +33,11 @@ export async function setContentStatus(supabase, table, id, status) {
 }
 
 export async function listReports(supabase) {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("reports")
     .select("*, reporter:profiles!reporter_id(display_name), reported:profiles!reported_user_id(display_name)")
     .order("created_at", { ascending: false });
+  if (error) throw error;
   return data ?? [];
 }
 
@@ -32,7 +49,8 @@ export async function updateReportStatus(supabase, id, status, reviewerId) {
 }
 
 export async function listAllResources(supabase) {
-  const { data } = await supabase.from("curriculum_resources").select("*").order("provider");
+  const { data, error } = await supabase.from("curriculum_resources").select("*").order("provider");
+  if (error) throw error;
   return data ?? [];
 }
 

@@ -35,6 +35,31 @@ export async function promoteToAdminByEmail(email) {
   return match.id;
 }
 
+const MAILPIT_URL = process.env.MAILPIT_URL || "http://127.0.0.1:54324";
+
+/**
+ * Polls the local Supabase stack's Mailpit inbox (its built-in SMTP
+ * catch-all, see docs/DEPLOYMENT.md's auth email strategy) for the most
+ * recent message to `toEmail`, and extracts the first URL in its body
+ * matching `linkPattern`. Used to exercise the real password-reset email
+ * link end to end, the same way a real learner would click it.
+ */
+export async function getLatestEmailLink(toEmail, linkPattern, { timeout = 10000 } = {}) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const list = await fetch(`${MAILPIT_URL}/api/v1/messages`).then((r) => r.json());
+    const match = (list.messages || []).find((m) => m.To?.some((t) => t.Address === toEmail));
+    if (match) {
+      const full = await fetch(`${MAILPIT_URL}/api/v1/message/${match.ID}`).then((r) => r.json());
+      const body = full.Text || full.HTML || "";
+      const urlMatch = body.match(linkPattern);
+      if (urlMatch) return urlMatch[0].replace(/["'<>]+$/, "");
+    }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  throw new Error(`No email to ${toEmail} with a link matching ${linkPattern} arrived within ${timeout}ms`);
+}
+
 export function freshEmail(prefix = "e2e") {
   counter += 1;
   return `${prefix}-${Date.now()}-${counter}@example.test`;
@@ -61,7 +86,21 @@ export async function openNavIfMobile(page) {
   }
 }
 
+/**
+ * Invites `email` directly via the service role, exactly as an admin would
+ * through the Invitations tab. Private-beta signup (00015_beta_invitations.sql)
+ * rejects any email not on this allow-list, so every E2E test that signs up
+ * a fresh account needs this first.
+ */
+export async function inviteToBeta(email) {
+  const admin = adminTestClient();
+  if (!admin) throw new Error("No .env.test.local -- copy .env.test.example to run E2E tests.");
+  const { error } = await admin.from("beta_invitations").insert({ email });
+  if (error) throw error;
+}
+
 export async function signUpAndOnboard(page, { displayName, email, password = "Test-password-123!" }) {
+  await inviteToBeta(email);
   await page.goto("/signup");
   await page.getByLabel("Display name").fill(displayName);
   await page.getByLabel("Email").fill(email);
