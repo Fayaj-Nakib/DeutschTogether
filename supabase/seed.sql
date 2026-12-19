@@ -136,9 +136,9 @@ begin
     (v_lang_id, 'ja', null, null, 'yes', 'Ja, das stimmt.', 'Yes, that is right.', v_a1_id, v_lesson),
     (v_lang_id, 'nein', null, null, 'no', 'Nein, ich heiße nicht Ben.', 'No, my name is not Ben.', v_a1_id, v_lesson);
 
-  insert into public.exercises (lesson_id, skill, type, stage, prompt, content, correct_answer, explanation, points, sort_order, status)
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
   values
-  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: "heißen" vs. "sein", and greetings by time of day',
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: "heißen" vs. "sein", and greetings by time of day', null,
     jsonb_build_object(
       'body', 'German has two different verbs where English just uses "to be" for introductions: "heißen" (to be called) gives a name, and "sein" (to be) describes a state, like how someone is doing. Asking for a name uses "Wie heißt du?", never a form of "sein". Greetings also change by time of day: Guten Morgen (morning), Guten Tag (midday/afternoon), Guten Abend (evening). "Hallo" and "Tschüss" work informally at any time.',
       'examples', jsonb_build_array(
@@ -148,7 +148,7 @@ begin
       )
     ), null, null, 0, 1, 'published'),
 
-  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: a real greeting exchange',
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: a real greeting exchange', null,
     jsonb_build_object(
       'worked_example', E'Anna: Hallo! Ich heiße Anna. Wie heißt du?\nBen: Hallo Anna, ich heiße Ben. Wie geht es dir?\nAnna: Mir geht es gut, danke! Und dir?\nBen: Auch gut, danke. Bis später!\nAnna: Tschüss, Ben!',
       'notes', jsonb_build_array(
@@ -158,31 +158,31 @@ begin
       )
     ), null, null, 0, 2, 'published'),
 
-  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review today''s greeting vocabulary',
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review today''s greeting vocabulary', null,
     jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)),
     null, null, 5, 3, 'published'),
 
-  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Wie sagt man "Hello" (informal) auf Deutsch?',
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Wie sagt man "Hello" (informal) auf Deutsch?', 'How do you say "Hello" (informal) in German?',
     jsonb_build_object('question', 'Wie sagt man "Hello" (informal) auf Deutsch?', 'options', jsonb_build_array('Hallo', 'Tschüss', 'Danke', 'Bitte')),
     jsonb_build_object('index', 0),
     '"Hallo" is the everyday informal greeting, usable any time of day.', 10, 4, 'published'),
 
-  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich ___ Anna.',
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich ___ Anna.', 'Complete the sentence: Ich ___ Anna. (the verb that gives a name)',
     jsonb_build_object('sentence', 'Ich ___ Anna.', 'hint', 'heißen'),
-    jsonb_build_object('accepted', jsonb_build_array('heiße')),
+    jsonb_build_object('accepted', jsonb_build_array('heiße', 'heisse')),
     '"heißen" (to be called) conjugates as: ich heiße, du heißt, er/sie/es heißt.', 10, 5, 'published'),
 
-  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Wie ___ dein Name? (sein)',
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Wie ___ dein Name? (sein)', 'Complete the sentence: Wie ___ dein Name? (the verb "to be")',
     jsonb_build_object('sentence', 'Wie ___ dein Name?', 'hint', 'sein'),
     jsonb_build_object('accepted', jsonb_build_array('ist')),
     '"sein" (to be): ich bin, du bist, er/sie/es ist, wir sind, ihr seid, sie/Sie sind. Note: "Wie ist dein Name?" asks for a name; to ask how someone is doing, German uses "Wie geht es dir?" (informal) or "Wie geht es Ihnen?" (formal) -- not a form of "sein" directly with "du".', 10, 6, 'published'),
 
-  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.',
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Guten', 'Tag,', 'wie', 'geht', 'es', 'Ihnen?')),
     jsonb_build_object('sentence', 'Guten Tag, wie geht es Ihnen?'),
     'This is the formal way to ask "how are you".', 10, 7, 'published'),
 
-  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Dialog und beantworte die Fragen.',
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Dialog und beantworte die Fragen.', 'Read the dialogue and answer the questions.',
     jsonb_build_object(
       'passage', E'Anna: Hallo! Ich heiße Anna. Wie heißt du?\nBen: Hallo Anna, ich heiße Ben. Wie geht es dir?\nAnna: Mir geht es gut, danke! Und dir?\nBen: Auch gut, danke. Bis später!\nAnna: Tschüss, Ben!',
       'questions', jsonb_build_array(
@@ -192,7 +192,7 @@ begin
       )
     ), null, null, 15, 8, 'published'),
 
-  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör dir den Text an (Text-zu-Sprache) und beantworte die Fragen.',
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör dir den Text an (Text-zu-Sprache) und beantworte die Fragen.', 'Listen to the text (text-to-speech) and answer the questions.',
     jsonb_build_object(
       'transcript', 'Guten Tag! Ich heiße Markus. Ich komme aus Deutschland. Wie heißt du? Wie geht es dir heute?',
       'ttsLang', 'de-DE',
@@ -202,17 +202,18 @@ begin
       )
     ), null, 'Played with the browser''s built-in speech synthesis; this is a practice aid, not a certified pronunciation grader.', 10, 9, 'published'),
 
-  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 3-4 Sätze: Stelle dich vor.',
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 3-4 Sätze: Stelle dich vor.', 'Write 3-4 sentences: introduce yourself.',
     jsonb_build_object(
       'instructions', 'Write 3-4 sentences introducing yourself in German: your name, where you are from, and how you are today.',
       'referenceAnswer', 'Hallo! Ich heiße Fayaj. Ich komme aus Bangladesch. Mir geht es heute gut. Wie heißt du?',
       'rubric', jsonb_build_array('Uses "heißen" or "sein" correctly', 'Includes a greeting and a farewell or question', 'Spelling of key words is correct', 'At least 3 complete sentences')
     ), null, null, 15, 10, 'published'),
 
-  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Rollenspiel: Begrüße einen Partner und stelle dich vor.',
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Rollenspiel: Begrüße einen Partner und stelle dich vor.', 'Roleplay: greet a partner and introduce yourself.',
     jsonb_build_object(
       'instructions', 'With a partner (or alone, speaking aloud), greet each other, exchange names, and ask how you are. Use formal "Sie" if you are meeting for the first time in a professional context, otherwise "du".',
-      'modelDialogue', 'A: Guten Tag! Ich heiße ... Wie heißen Sie?\nB: Guten Tag! Ich heiße ... Wie geht es Ihnen?\nA: Danke, gut. Und Ihnen?',
+      'modelDialogue', E'A: Guten Tag! Ich heiße ... Wie heißen Sie?\nB: Guten Tag! Ich heiße ... Wie geht es Ihnen?\nA: Danke, gut. Und Ihnen?',
+      'modelDialogueEn', E'A: Good day! My name is ... What is your name?\nB: Good day! My name is ... How are you?\nA: Thanks, good. And you?',
       'rubric', jsonb_build_array('Correct greeting for time of day', 'Clear name exchange', 'Appropriate du/Sie register', 'Natural pronunciation of "ch", "ü", "ß" sounds')
     ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 11, 'published');
 
@@ -244,9 +245,9 @@ begin
     (v_lang_id, 'Englisch', null, null, 'English (language)', 'Sie spricht gut Englisch.', 'She speaks English well.', v_a1_id, v_lesson),
     (v_lang_id, 'Bengalisch', null, null, 'Bengali (language)', 'Meine Muttersprache ist Bengalisch.', 'My mother tongue is Bengali.', v_a1_id, v_lesson);
 
-  insert into public.exercises (lesson_id, skill, type, stage, prompt, content, correct_answer, explanation, points, sort_order, status)
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
   values
-  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: "kommen aus" and "sprechen"',
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: "kommen aus" and "sprechen"', null,
     jsonb_build_object(
       'body', '"kommen" (to come) is a regular verb: ich komme, du kommst, er/sie/es kommt. "sprechen" (to speak) is irregular -- its stem vowel changes from "e" to "i" for "du" and "er/sie/es" only: du sprichst, er/sie/es spricht, but ich spreche, wir sprechen. Saying where you live uses a different verb, "wohnen" ("Ich wohne in..."), which does not change for origin vs. residence -- the two can differ.',
       'examples', jsonb_build_array(
@@ -256,7 +257,7 @@ begin
       )
     ), null, null, 0, 1, 'published'),
 
-  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: introducing where you are from',
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: introducing where you are from', null,
     jsonb_build_object(
       'worked_example', 'Ich heiße Fayaj. Ich komme aus Bangladesch und ich wohne in Dhaka. Meine Muttersprache ist Bengalisch, aber ich spreche auch Englisch. Jetzt lerne ich Deutsch, weil ich nach Deutschland reisen möchte.',
       'notes', jsonb_build_array(
@@ -266,25 +267,25 @@ begin
       )
     ), null, null, 0, 2, 'published'),
 
-  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review countries & languages vocabulary',
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review countries & languages vocabulary', null,
     jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)), null, null, 5, 3, 'published'),
 
-  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich ___ aus Bangladesch. (kommen)',
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich ___ aus Bangladesch. (kommen)', 'Complete the sentence: Ich ___ aus Bangladesch. (the verb "to come")',
     jsonb_build_object('sentence', 'Ich ___ aus Bangladesch.', 'hint', 'kommen'),
     jsonb_build_object('accepted', jsonb_build_array('komme')),
     '"kommen" (to come): ich komme, du kommst, er/sie/es kommt, wir kommen, ihr kommt, sie/Sie kommen.', 10, 4, 'published'),
 
-  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Welches Verb passt? Er ___ Deutsch und Englisch.',
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Welches Verb passt? Er ___ Deutsch und Englisch.', 'Which verb fits? Er ___ Deutsch und Englisch.',
     jsonb_build_object('question', 'Er ___ Deutsch und Englisch.', 'options', jsonb_build_array('spricht', 'sprechen', 'spreche', 'sprichst')),
     jsonb_build_object('index', 0),
     '"sprechen" is irregular in the du/er-sie-es forms: du sprichst, er/sie/es spricht.', 10, 5, 'published'),
 
-  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.',
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Woher', 'kommst', 'du?')),
     jsonb_build_object('sentence', 'Woher kommst du?'),
     '"Woher" (from where) starts the W-question, followed by the verb in position two.', 10, 6, 'published'),
 
-  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Text und beantworte die Fragen.',
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Text und beantworte die Fragen.', 'Read the text and answer the questions.',
     jsonb_build_object(
       'passage', E'Ich heiße Fayaj. Ich komme aus Bangladesch und ich wohne in Dhaka. Meine Muttersprache ist Bengalisch, aber ich spreche auch Englisch. Jetzt lerne ich Deutsch, weil ich nach Deutschland reisen möchte.',
       'questions', jsonb_build_array(
@@ -294,7 +295,7 @@ begin
       )
     ), null, null, 15, 7, 'published'),
 
-  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und beantworte die Fragen.',
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und beantworte die Fragen.', 'Listen and answer the questions.',
     jsonb_build_object(
       'transcript', 'Hallo, ich heiße Lena. Ich komme aus Deutschland, aber ich wohne jetzt in Dhaka. Ich spreche Deutsch und ein bisschen Bengalisch.',
       'ttsLang', 'de-DE',
@@ -304,17 +305,18 @@ begin
       )
     ), null, null, 10, 8, 'published'),
 
-  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 3-4 Sätze über dich: Land, Sprache, Wohnort.',
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 3-4 Sätze über dich: Land, Sprache, Wohnort.', 'Write 3-4 sentences about yourself: country, language, where you live.',
     jsonb_build_object(
       'instructions', 'Write 3-4 sentences about where you come from, where you live, and which languages you speak.',
       'referenceAnswer', 'Ich komme aus Bangladesch. Ich wohne in Dhaka. Meine Muttersprache ist Bengalisch, aber ich spreche auch Englisch und ein bisschen Deutsch.',
       'rubric', jsonb_build_array('Uses "kommen aus" and "wohnen in" correctly', 'Names at least one language with "sprechen"', 'At least 3 complete sentences')
     ), null, null, 15, 9, 'published'),
 
-  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Sprich: Beantworte "Woher kommst du?" und "Welche Sprachen sprichst du?"',
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Sprich: Beantworte "Woher kommst du?" und "Welche Sprachen sprichst du?"', 'Speak: answer "Woher kommst du?" (Where are you from?) and "Welche Sprachen sprichst du?" (What languages do you speak?)',
     jsonb_build_object(
       'instructions', 'Speak aloud (or with a partner): say where you are from, where you live, and which languages you speak.',
-      'modelDialogue', 'A: Woher kommst du?\nB: Ich komme aus ... Und du?\nA: Ich komme aus ... Welche Sprachen sprichst du?\nB: Ich spreche ... und ein bisschen Deutsch.',
+      'modelDialogue', E'A: Woher kommst du?\nB: Ich komme aus ... Und du?\nA: Ich komme aus ... Welche Sprachen sprichst du?\nB: Ich spreche ... und ein bisschen Deutsch.',
+      'modelDialogueEn', E'A: Where are you from?\nB: I''m from ... And you?\nA: I''m from ... What languages do you speak?\nB: I speak ... and a little German.',
       'rubric', jsonb_build_array('Correct use of "kommen aus"', 'Correct use of "sprechen"', 'Clear pronunciation of country/language names')
     ), null, null, 15, 10, 'published');
 
@@ -353,9 +355,9 @@ begin
     (v_lang_id, 'die Adresse', null, 'die Adressen', 'address', 'Meine Adresse ist Hauptstraße 5.', 'My address is Hauptstraße 5.', v_a1_id, v_lesson),
     (v_lang_id, 'die Straße', null, 'die Straßen', 'street', 'Die Schule ist in dieser Straße.', 'The school is on this street.', v_a1_id, v_lesson);
 
-  insert into public.exercises (lesson_id, skill, type, stage, prompt, content, correct_answer, explanation, points, sort_order, status)
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
   values
-  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: age with "sein", and numbers 0-21',
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: age with "sein", and numbers 0-21', null,
     jsonb_build_object(
       'body', 'German asks and states age with "sein" (to be) + number + "Jahre alt" -- never with "haben" (to have) as English speakers might expect from "I have 20 years" in some other languages. Numbers 0-12 are single words to memorize; 13-19 mostly add "-zehn"; numbers 21-99 use a reversed compound pattern: the ones digit, then "und", then the tens word, all as one word -- "einundzwanzig" (twenty-one) is literally "one-and-twenty".',
       'examples', jsonb_build_array(
@@ -365,7 +367,7 @@ begin
       )
     ), null, null, 0, 1, 'published'),
 
-  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: a registration form',
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: a registration form', null,
     jsonb_build_object(
       'worked_example', E'Anmeldeformular\nName: Fayaj Khan\nAlter: 22 Jahre\nAdresse: Grünstraße 12, Berlin\nTelefonnummer: 0176 1234567',
       'notes', jsonb_build_array(
@@ -375,23 +377,23 @@ begin
       )
     ), null, null, 0, 2, 'published'),
 
-  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review numbers & personal info vocabulary',
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review numbers & personal info vocabulary', null,
     jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)), null, null, 5, 3, 'published'),
 
-  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Wie fragt man nach dem Alter?',
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Wie fragt man nach dem Alter?', 'How do you ask about someone''s age?',
     jsonb_build_object('question', 'Wie fragt man nach dem Alter?', 'options', jsonb_build_array('Wie alt bist du?', 'Wie heißt du?', 'Wo wohnst du?', 'Was sprichst du?')),
     jsonb_build_object('index', 0), null, 10, 4, 'published'),
 
-  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich ___ zwanzig Jahre alt. (sein)',
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich ___ zwanzig Jahre alt. (sein)', 'Complete the sentence: Ich ___ zwanzig Jahre alt. (the verb "to be")',
     jsonb_build_object('sentence', 'Ich ___ zwanzig Jahre alt.', 'hint', 'sein'),
     jsonb_build_object('accepted', jsonb_build_array('bin')),
     'Age in German uses "sein" + number + "Jahre alt", not "haben" as in English.', 10, 5, 'published'),
 
-  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.',
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Wie', 'ist', 'deine', 'Telefonnummer?')),
     jsonb_build_object('sentence', 'Wie ist deine Telefonnummer?'), null, 10, 6, 'published'),
 
-  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies das Formular und beantworte die Fragen.',
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies das Formular und beantworte die Fragen.', 'Read the form and answer the questions.',
     jsonb_build_object(
       'passage', E'Anmeldeformular\nName: Fayaj Khan\nAlter: 22 Jahre\nAdresse: Grünstraße 12, Berlin\nTelefonnummer: 0176 1234567',
       'questions', jsonb_build_array(
@@ -400,7 +402,7 @@ begin
       )
     ), null, null, 15, 7, 'published'),
 
-  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und notiere die Zahlen.',
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und notiere die Zahlen.', 'Listen and note the numbers.',
     jsonb_build_object(
       'transcript', 'Meine Telefonnummer ist null eins sieben sechs, eins zwei drei vier fünf sechs sieben. Ich bin einundzwanzig Jahre alt.',
       'ttsLang', 'de-DE',
@@ -409,17 +411,18 @@ begin
       )
     ), null, null, 10, 8, 'published'),
 
-  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib einen kurzen Steckbrief über dich.',
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib einen kurzen Steckbrief über dich.', 'Write a short personal profile about yourself.',
     jsonb_build_object(
       'instructions', 'Write a short personal profile: name, age, address, phone number (you may invent a fictional number for practice).',
       'referenceAnswer', 'Ich heiße Fayaj. Ich bin zweiundzwanzig Jahre alt. Meine Adresse ist Grünstraße 12. Meine Telefonnummer ist 0176 1234567.',
       'rubric', jsonb_build_array('Age given with "sein ... Jahre alt"', 'Address and phone number included', 'Numbers spelled or written correctly')
     ), null, null, 15, 9, 'published'),
 
-  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Sprich: Stelle und beantworte Fragen zu Alter, Adresse, Telefonnummer.',
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Sprich: Stelle und beantworte Fragen zu Alter, Adresse, Telefonnummer.', 'Speak: ask and answer questions about age, address, and phone number.',
     jsonb_build_object(
       'instructions', 'Practice asking and answering: Wie alt bist du? Wie ist deine Adresse? Wie ist deine Telefonnummer?',
-      'modelDialogue', 'A: Wie alt bist du?\nB: Ich bin ... Jahre alt. Und du?\nA: Wie ist deine Telefonnummer?\nB: Meine Telefonnummer ist ...',
+      'modelDialogue', E'A: Wie alt bist du?\nB: Ich bin ... Jahre alt. Und du?\nA: Wie ist deine Telefonnummer?\nB: Meine Telefonnummer ist ...',
+      'modelDialogueEn', E'A: How old are you?\nB: I am ... years old. And you?\nA: What is your phone number?\nB: My phone number is ...',
       'rubric', jsonb_build_array('Correctly says numbers aloud', 'Correct "Jahre alt" construction', 'Clear, confident delivery')
     ), null, null, 15, 10, 'published');
 
@@ -451,9 +454,9 @@ begin
     (v_lang_id, 'lecker', null, null, 'tasty', 'Das Essen ist lecker!', 'The food is tasty!', v_a1_id, v_lesson),
     (v_lang_id, 'der Kellner', null, 'die Kellner', 'waiter', 'Der Kellner bringt die Speisekarte.', 'The waiter brings the menu.', v_a1_id, v_lesson);
 
-  insert into public.exercises (lesson_id, skill, type, stage, prompt, content, correct_answer, explanation, points, sort_order, status)
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
   values
-  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: "möchten" and polite ordering',
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: "möchten" and polite ordering', null,
     jsonb_build_object(
       'body', '"möchten" (would like) is the polite way to ask for something, used instead of the blunter "wollen" (to want): ich möchte, du möchtest, er/sie/es möchte, wir möchten, ihr möchtet, sie/Sie möchten. Ordering phrases typically end with "bitte" (please), and asking for the bill uses "die Rechnung, bitte!".',
       'examples', jsonb_build_array(
@@ -463,7 +466,7 @@ begin
       )
     ), null, null, 0, 1, 'published'),
 
-  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: ordering at a cafe',
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: ordering at a cafe', null,
     jsonb_build_object(
       'worked_example', 'Kellner: Guten Tag! Was möchten Sie? Gast: Ich möchte einen Kaffee und ein Brot mit Käse, bitte. Kellner: Gerne. Noch etwas? Gast: Nein danke. Die Rechnung, bitte!',
       'notes', jsonb_build_array(
@@ -473,23 +476,23 @@ begin
       )
     ), null, null, 0, 2, 'published'),
 
-  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review food & drink vocabulary',
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review food & drink vocabulary', null,
     jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)), null, null, 5, 3, 'published'),
 
-  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich ___ einen Kaffee. (möchten)',
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich ___ einen Kaffee. (möchten)', 'Complete the sentence: Ich ___ einen Kaffee. (the verb "would like")',
     jsonb_build_object('sentence', 'Ich ___ einen Kaffee.', 'hint', 'möchten'),
-    jsonb_build_object('accepted', jsonb_build_array('möchte')),
+    jsonb_build_object('accepted', jsonb_build_array('möchte', 'moechte')),
     '"möchten" (would like): ich möchte, du möchtest, er/sie/es möchte, wir möchten, ihr möchtet, sie/Sie möchten.', 10, 4, 'published'),
 
-  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Welcher Artikel? ___ Rechnung',
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Welcher Artikel? ___ Rechnung', 'Which article fits? ___ Rechnung (the bill)',
     jsonb_build_object('question', 'Welcher Artikel passt? ___ Rechnung', 'options', jsonb_build_array('der', 'die', 'das')),
     jsonb_build_object('index', 1), '"die Rechnung" is feminine.', 10, 5, 'published'),
 
-  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.',
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Ich', 'möchte', 'einen', 'Kaffee,', 'bitte.')),
     jsonb_build_object('sentence', 'Ich möchte einen Kaffee, bitte.'), null, 10, 6, 'published'),
 
-  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies die Speisekarte und beantworte die Fragen.',
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies die Speisekarte und beantworte die Fragen.', 'Read the menu and answer the questions.',
     jsonb_build_object(
       'passage', E'Speisekarte\nKaffee - 2,50 Euro\nTee - 2,00 Euro\nSuppe des Tages - 4,50 Euro\nBrot mit Käse - 3,00 Euro\nWasser - 1,50 Euro',
       'questions', jsonb_build_array(
@@ -498,7 +501,7 @@ begin
       )
     ), null, null, 15, 7, 'published'),
 
-  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör den Dialog im Café an und beantworte die Fragen.',
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör den Dialog im Café an und beantworte die Fragen.', 'Listen to the cafe dialogue and answer the questions.',
     jsonb_build_object(
       'transcript', 'Kellner: Guten Tag! Was möchten Sie? Gast: Ich möchte einen Kaffee und ein Brot mit Käse, bitte. Kellner: Gerne. Noch etwas? Gast: Nein danke. Die Rechnung, bitte!',
       'ttsLang', 'de-DE',
@@ -507,21 +510,22 @@ begin
       )
     ), null, null, 10, 8, 'published'),
 
-  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib eine Bestellung im Café.',
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib eine Bestellung im Café.', 'Write a cafe order.',
     jsonb_build_object(
       'instructions', 'Write a short dialogue (4-6 lines) between a customer and a waiter ordering food and drinks, and asking for the bill.',
-      'referenceAnswer', 'Kellner: Guten Tag! Was möchten Sie?\nGast: Ich möchte einen Tee und eine Suppe, bitte.\nKellner: Gerne, kommt sofort.\nGast: Danke. Die Rechnung, bitte!',
+      'referenceAnswer', E'Kellner: Guten Tag! Was möchten Sie?\nGast: Ich möchte einen Tee und eine Suppe, bitte.\nKellner: Gerne, kommt sofort.\nGast: Danke. Die Rechnung, bitte!',
       'rubric', jsonb_build_array('Uses "möchten" correctly', 'Includes at least two menu items', 'Includes a polite request for the bill')
     ), null, null, 15, 9, 'published'),
 
-  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Rollenspiel: Bestelle im Café.',
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Rollenspiel: Bestelle im Café.', 'Roleplay: order at a cafe.',
     jsonb_build_object(
       'instructions', 'With a partner, roleplay a cafe order: one is the waiter, one is the customer. Order at least two items and ask for the bill.',
-      'modelDialogue', 'Kellner: Was möchten Sie?\nGast: Ich möchte ... und ... , bitte.\nKellner: Gerne. Noch etwas?\nGast: Nein, danke. Die Rechnung, bitte!',
+      'modelDialogue', E'Kellner: Was möchten Sie?\nGast: Ich möchte ... und ... , bitte.\nKellner: Gerne. Noch etwas?\nGast: Nein, danke. Die Rechnung, bitte!',
+      'modelDialogueEn', E'Waiter: What would you like?\nGuest: I would like ... and ..., please.\nWaiter: Sure. Anything else?\nGuest: No, thanks. The bill, please!',
       'rubric', jsonb_build_array('Correct "möchten" conjugation', 'Natural ordering phrases', 'Polite register throughout')
     ), null, null, 15, 10, 'published'),
 
-  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Unabhängige Sprechübung: Beschreibe dein Lieblingsessen.',
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Unabhängige Sprechübung: Beschreibe dein Lieblingsessen.', 'Independent speaking practice: describe your favourite food.',
     jsonb_build_object(
       'instructions', 'Speak for 1 minute, unscripted, describing your favourite food or drink and why you like it, in German.',
       'rubric', jsonb_build_array('Speaks for close to the full minute', 'Uses at least 3 food/drink words from this lesson', 'Uses "lecker" or a similar opinion word')
@@ -557,9 +561,9 @@ begin
     (v_lang_id, 'bezahlen', null, null, 'to pay', 'Ich bezahle mit Karte.', 'I am paying by card.', v_a1_id, v_lesson),
     (v_lang_id, 'das Bargeld', null, null, 'cash', 'Ich habe kein Bargeld dabei.', 'I don''t have any cash on me.', v_a1_id, v_lesson);
 
-  insert into public.exercises (lesson_id, skill, type, stage, prompt, content, correct_answer, explanation, points, sort_order, status)
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
   values
-  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: "kosten"/"bezahlen" and asking the price',
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: "kosten"/"bezahlen" and asking the price', null,
     jsonb_build_object(
       'body', '"kosten" (to cost) is used from the item''s point of view ("Das Hemd kostet zwanzig Euro"), while "bezahlen" (to pay) is used from the customer''s point of view ("Ich bezahle mit Karte"). The standard question for a price is "Was kostet das/dieses/diese...?" -- it does not use "sein" the way English "how much is this" does.',
       'examples', jsonb_build_array(
@@ -569,7 +573,7 @@ begin
       )
     ), null, null, 0, 1, 'published'),
 
-  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: buying a shirt',
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: buying a shirt', null,
     jsonb_build_object(
       'worked_example', 'Verkäufer: Guten Tag! Kann ich Ihnen helfen? Kundin: Ja, ich suche ein Hemd in Größe M. Verkäufer: Hier, bitte. Es kostet zwanzig Euro. Kundin: Gut, ich nehme es. Kann ich mit Karte bezahlen? Verkäufer: Ja, natürlich.',
       'notes', jsonb_build_array(
@@ -579,23 +583,23 @@ begin
       )
     ), null, null, 0, 2, 'published'),
 
-  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review shopping & price vocabulary',
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review shopping & price vocabulary', null,
     jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)), null, null, 5, 3, 'published'),
 
-  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Wie fragt man nach dem Preis?',
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Wie fragt man nach dem Preis?', 'How do you ask about the price?',
     jsonb_build_object('question', 'Wie fragt man nach dem Preis?', 'options', jsonb_build_array('Was kostet das?', 'Wie heißt das?', 'Wo ist das?', 'Wer kauft das?')),
     jsonb_build_object('index', 0), null, 10, 4, 'published'),
 
-  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich ___ mit Karte. (bezahlen)',
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich ___ mit Karte. (bezahlen)', 'Complete the sentence: Ich ___ mit Karte. (the verb "to pay")',
     jsonb_build_object('sentence', 'Ich ___ mit Karte.', 'hint', 'bezahlen'),
     jsonb_build_object('accepted', jsonb_build_array('bezahle')),
     '"bezahlen" (to pay): ich bezahle, du bezahlst, er/sie/es bezahlt.', 10, 5, 'published'),
 
-  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.',
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Was', 'kostet', 'das', 'Hemd?')),
     jsonb_build_object('sentence', 'Was kostet das Hemd?'), null, 10, 6, 'published'),
 
-  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies das Preisschild und beantworte die Fragen.',
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies das Preisschild und beantworte die Fragen.', 'Read the price tag and answer the questions.',
     jsonb_build_object(
       'passage', E'Sonderangebot!\nHemd (blau, Größe M) - 19,99 Euro\nHose (schwarz, Größe L) - 29,99 Euro\nRock (rot, Größe S) - 15,99 Euro\nBezahlung: Karte oder Bargeld',
       'questions', jsonb_build_array(
@@ -605,7 +609,7 @@ begin
       )
     ), null, null, 15, 7, 'published'),
 
-  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör den Dialog im Geschäft an und beantworte die Fragen.',
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör den Dialog im Geschäft an und beantworte die Fragen.', 'Listen to the shop dialogue and answer the questions.',
     jsonb_build_object(
       'transcript', 'Verkäufer: Guten Tag! Kann ich Ihnen helfen? Kundin: Ja, ich suche ein Hemd in Größe M. Verkäufer: Hier, bitte. Es kostet zwanzig Euro. Kundin: Gut, ich nehme es. Kann ich mit Karte bezahlen? Verkäufer: Ja, natürlich.',
       'ttsLang', 'de-DE',
@@ -615,21 +619,22 @@ begin
       )
     ), null, null, 10, 8, 'published'),
 
-  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib einen kurzen Dialog beim Einkaufen.',
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib einen kurzen Dialog beim Einkaufen.', 'Write a short shopping dialogue.',
     jsonb_build_object(
       'instructions', 'Write a short dialogue (4-6 lines) between a shop assistant and a customer: ask about size, colour and price, then pay.',
-      'referenceAnswer', 'Verkäufer: Guten Tag! Kann ich Ihnen helfen?\nKundin: Ja, was kostet diese Hose?\nVerkäufer: Sie kostet dreißig Euro.\nKundin: Gut, ich nehme sie. Ich bezahle mit Karte.',
+      'referenceAnswer', E'Verkäufer: Guten Tag! Kann ich Ihnen helfen?\nKundin: Ja, was kostet diese Hose?\nVerkäufer: Sie kostet dreißig Euro.\nKundin: Gut, ich nehme sie. Ich bezahle mit Karte.',
       'rubric', jsonb_build_array('Asks about price with "kosten"', 'Mentions size or colour', 'Includes a payment method')
     ), null, null, 15, 9, 'published'),
 
-  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Rollenspiel: Kaufe Kleidung im Geschäft.',
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Rollenspiel: Kaufe Kleidung im Geschäft.', 'Roleplay: buy clothing in a shop.',
     jsonb_build_object(
       'instructions', 'With a partner, roleplay buying an item of clothing: ask the price, ask for a different size if needed, and pay.',
-      'modelDialogue', 'Kunde: Was kostet dieses Hemd?\nVerkäuferin: Es kostet ... Euro.\nKunde: Haben Sie es auch in Größe ...?\nVerkäuferin: Ja, hier bitte.',
+      'modelDialogue', E'Kunde: Was kostet dieses Hemd?\nVerkäuferin: Es kostet ... Euro.\nKunde: Haben Sie es auch in Größe ...?\nVerkäuferin: Ja, hier bitte.',
+      'modelDialogueEn', E'Customer: What does this shirt cost?\nShop assistant: It costs ... euros.\nCustomer: Do you also have it in size ...?\nShop assistant: Yes, here you go.',
       'rubric', jsonb_build_array('Correct use of "kosten" and a number', 'Asks about size or colour', 'Polite closing (bezahlen/danke)')
     ), null, null, 15, 10, 'published'),
 
-  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Unabhängige Sprechübung: Beschreibe einen Einkauf.',
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Unabhängige Sprechübung: Beschreibe einen Einkauf.', 'Independent speaking practice: describe a purchase.',
     jsonb_build_object(
       'instructions', 'Speak for 1 minute, unscripted, describing something you recently bought (or would like to buy): what it was, what it cost, and whether it was billig or teuer.',
       'rubric', jsonb_build_array('Speaks for close to the full minute', 'Uses "kaufen" or "kosten"', 'Uses "billig" or "teuer" with an opinion')
@@ -664,9 +669,9 @@ begin
     (v_lang_id, 'die Woche', null, 'die Wochen', 'week', 'Die Woche hat sieben Tage.', 'The week has seven days.', v_a1_id, v_lesson),
     (v_lang_id, 'das Wochenende', null, 'die Wochenenden', 'weekend', 'Am Wochenende schlafe ich lange.', 'On the weekend I sleep in.', v_a1_id, v_lesson);
 
-  insert into public.exercises (lesson_id, skill, type, stage, prompt, content, correct_answer, explanation, points, sort_order, status)
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
   values
-  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: separable verbs and telling the time',
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: separable verbs and telling the time', null,
     jsonb_build_object(
       'body', 'Separable verbs like "aufstehen" (to get up) split in a main clause: the prefix ("auf") detaches and moves to the very end of the sentence, while the core verb ("stehe") stays in position two -- "Ich stehe um sieben Uhr auf." Time of day is stated with "um ... Uhr" ("at ... o''clock"), and parts of the day use adverbs ending in "-s": morgens, mittags, abends.',
       'examples', jsonb_build_array(
@@ -676,7 +681,7 @@ begin
       )
     ), null, null, 0, 1, 'published'),
 
-  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: a daily routine',
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: a daily routine', null,
     jsonb_build_object(
       'worked_example', E'Mein Tag\nIch stehe um sieben Uhr auf. Morgens frühstücke ich und trinke Kaffee. Ich arbeite von neun bis fünf. Abends koche ich und lese ein bisschen. Ich gehe um elf Uhr schlafen.',
       'notes', jsonb_build_array(
@@ -686,23 +691,23 @@ begin
       )
     ), null, null, 0, 2, 'published'),
 
-  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review daily routine & time vocabulary',
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review daily routine & time vocabulary', null,
     jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)), null, null, 5, 3, 'published'),
 
-  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Wie fragt man nach der Uhrzeit?',
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Wie fragt man nach der Uhrzeit?', 'How do you ask for the time?',
     jsonb_build_object('question', 'Wie fragt man nach der Uhrzeit?', 'options', jsonb_build_array('Wie spät ist es?', 'Wie alt bist du?', 'Was kostet das?', 'Wer bist du?')),
     jsonb_build_object('index', 0), null, 10, 4, 'published'),
 
-  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich stehe um sieben Uhr ___. (aufstehen)',
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich stehe um sieben Uhr ___. (aufstehen)', 'Complete the sentence: Ich stehe um sieben Uhr ___. (the separable verb "to get up")',
     jsonb_build_object('sentence', 'Ich stehe um sieben Uhr ___.', 'hint', 'aufstehen (separable verb)'),
     jsonb_build_object('accepted', jsonb_build_array('auf')),
     '"aufstehen" is a separable verb: "auf" moves to the end of the sentence -- "Ich stehe ... auf".', 10, 5, 'published'),
 
-  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.',
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Ich', 'frühstücke', 'um', 'acht', 'Uhr.')),
     jsonb_build_object('sentence', 'Ich frühstücke um acht Uhr.'), null, 10, 6, 'published'),
 
-  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Tagesablauf und beantworte die Fragen.',
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Tagesablauf und beantworte die Fragen.', 'Read the daily routine and answer the questions.',
     jsonb_build_object(
       'passage', E'Mein Tag\nIch stehe um sieben Uhr auf. Morgens frühstücke ich und trinke Kaffee. Ich arbeite von neun bis fünf. Abends koche ich und lese ein bisschen. Ich gehe um elf Uhr schlafen.',
       'questions', jsonb_build_array(
@@ -711,7 +716,7 @@ begin
       )
     ), null, null, 15, 7, 'published'),
 
-  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und beantworte die Fragen zum Tagesablauf.',
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und beantworte die Fragen zum Tagesablauf.', 'Listen and answer the questions about the daily routine.',
     jsonb_build_object(
       'transcript', 'Ich stehe jeden Tag um sechs Uhr auf. Mittags esse ich zu Hause. Am Wochenende schlafe ich länger, bis neun Uhr.',
       'ttsLang', 'de-DE',
@@ -721,17 +726,18 @@ begin
       )
     ), null, null, 10, 8, 'published'),
 
-  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 4-5 Sätze über deinen Tagesablauf.',
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 4-5 Sätze über deinen Tagesablauf.', 'Write 4-5 sentences about your daily routine.',
     jsonb_build_object(
       'instructions', 'Write 4-5 sentences describing your typical daily routine: when you get up, eat, work or study, and go to sleep.',
       'referenceAnswer', 'Ich stehe um sieben Uhr auf. Morgens frühstücke ich. Ich lerne von neun bis zwölf Uhr Deutsch. Abends lese ich. Ich gehe um elf Uhr schlafen.',
       'rubric', jsonb_build_array('Uses at least one separable verb (aufstehen/schlafen gehen)', 'Includes at least two specific times with "um ... Uhr"', 'At least 4 complete sentences')
     ), null, null, 15, 9, 'published'),
 
-  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Sprich: Beschreibe deinen typischen Tag.',
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Sprich: Beschreibe deinen typischen Tag.', 'Speak: describe your typical day.',
     jsonb_build_object(
       'instructions', 'Speak aloud (or with a partner): describe your typical day from morning to night, including at least three specific times.',
-      'modelDialogue', 'A: Wie sieht dein Tag aus?\nB: Ich stehe um ... Uhr auf. Dann ... . Abends ... .',
+      'modelDialogue', E'A: Wie sieht dein Tag aus?\nB: Ich stehe um ... Uhr auf. Dann ... . Abends ... .',
+      'modelDialogueEn', E'A: What does your day look like?\nB: I get up at ... o''clock. Then ... . In the evening ... .',
       'rubric', jsonb_build_array('Uses separable verbs correctly (verb at the end)', 'States at least three specific times', 'Logical order: morning to evening')
     ), null, null, 15, 10, 'published');
 
