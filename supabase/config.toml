@@ -62,3 +62,21 @@ verify_jwt = true
 # defense in depth, not one replacing the other.
 [functions.send-beta-invitation]
 verify_jwt = true
+
+# Disabled: the local analytics stack (Logflare + its Vector log-shipper
+# sidecar) requires Docker Desktop's TCP daemon socket
+# (DOCKER_HOST=http://host.docker.internal:2375), which is off by default
+# for security and was never enabled on this machine. With it off, the
+# vector container crash-loops (~every 60s: "Listing currently running
+# containers failed ... Connection refused") for as long as the stack is
+# up. Confirmed via `docker logs supabase_vector_<project>` during this
+# session's E2E-flakiness investigation -- the repeated crash/restart
+# cycle was the most plausible shared cause of the intermittent ~30s
+# Playwright timeouts (lesson-completion, assessments specs) seen only
+# under concurrent multi-project E2E load, never from a specific code
+# path. This stack's own request/response logs were never used by any
+# test or by the app itself -- only Studio's log viewer reads them -- so
+# disabling it costs nothing here and removes a real, currently-broken
+# background process from every local run.
+[analytics]
+enabled = false
