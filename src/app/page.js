@@ -42,8 +42,9 @@ export default function LandingPage() {
           </h1>
           <p className="mt-4 text-lg text-muted-foreground text-balance">
             A free, non-commercial German learning app built for individual study and small
-            private study groups. Structured A1-B2 lessons, spaced-repetition vocabulary, and
-            real partner practice sessions &mdash; no ads, no payments, no stranger matching.
+            private study groups. Six published A1 lessons today, with ten more on the roadmap,
+            spaced-repetition vocabulary, and real partner practice sessions &mdash; no ads, no
+            payments, no stranger matching.
           </p>
           <div className="mt-8 flex items-center justify-center gap-3">
             <Button asChild size="lg">
