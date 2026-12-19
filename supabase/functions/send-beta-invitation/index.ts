@@ -120,17 +120,6 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (existingError) return json({ error: existingError.message }, 500);
 
-    if (existing?.status === "accepted") {
-      // An account already exists for this email -- inviteUserByEmail
-      // would just error "User already registered". Nothing to send;
-      // tell the admin plainly rather than attempting and failing.
-      return json({
-        invitation: existing,
-        emailSent: false,
-        error: "This email already has an account. There is nothing to (re)invite.",
-      });
-    }
-
     if (existing?.last_email_attempt_at) {
       const elapsed = Date.now() - new Date(existing.last_email_attempt_at).getTime();
       if (elapsed < RESEND_COOLDOWN_MS) {
@@ -141,32 +130,45 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Authorize on the allow-list first (status -> 'pending' if it was
-    // 'revoked' or didn't exist yet; leave 'pending' as-is on a resend),
-    // *before* calling inviteUserByEmail -- handle_new_user() checks this
-    // row the moment the Admin API inserts the auth.users row below, so
-    // the order here is load-bearing, not cosmetic.
+    // Authorize on the allow-list first, *before* calling
+    // inviteUserByEmail -- handle_new_user() checks this row the moment
+    // the Admin API inserts the auth.users row below, so the order here
+    // is load-bearing, not cosmetic. Only force status back to 'pending'
+    // when there's no row yet or it was 'revoked' (reactivating it) --
+    // never when it's already 'accepted', which inviteUserByEmail sets
+    // immediately at send time, before the learner has clicked anything
+    // (see 00032's column comments). A resend to that same still-
+    // unconfirmed address is a normal, supported case (verified against
+    // the real Admin API: inviteUserByEmail succeeds again for an
+    // existing but unconfirmed account, and only errors for one that's
+    // actually confirmed) -- downgrading its status back to 'pending' on
+    // every resend would be a regression, not a fix.
+    const upsertPayload: Record<string, unknown> = {
+      email,
+      invited_by: userData.user.id,
+      note,
+      email_status: "queued",
+      last_email_attempt_at: new Date().toISOString(),
+    };
+    if (!existing || existing.status === "revoked") {
+      upsertPayload.status = "pending";
+    }
     const { data: authorized, error: authorizeError } = await admin
       .from("beta_invitations")
-      .upsert(
-        {
-          email,
-          invited_by: userData.user.id,
-          note,
-          status: "pending",
-          email_status: "queued",
-          last_email_attempt_at: new Date().toISOString(),
-        },
-        { onConflict: "email" }
-      )
+      .upsert(upsertPayload, { onConflict: "email" })
       .select()
       .single();
     if (authorizeError) return json({ error: authorizeError.message }, 500);
 
-    const { error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
-      redirectTo,
-      data: note ? { display_name: note } : undefined,
-    });
+    // `note` is the admin's own free-text record about this invitation
+    // (e.g. "already contacted via WhatsApp", not necessarily a name --
+    // the admin UI's placeholder suggestion is not a guarantee) and is
+    // stored only on beta_invitations.note above. It must never become
+    // the invited learner's profile display name. Passing no
+    // display_name here lets handle_new_user() (00015) fall back to its
+    // own default, `split_part(new.email, '@', 1)`, exactly as it already
+    // does for a self-service signup that didn't set one either.
+    const { error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo });
 
     const attemptCount = (authorized.email_attempts ?? 0) + 1;
 
@@ -181,11 +183,23 @@ Deno.serve(async (req) => {
         .eq("email", email)
         .select()
         .single();
+      // Supabase's Admin API itself is the authority on whether this
+      // email already has a *confirmed* account (code "email_exists" /
+      // "already registered") -- verified empirically: it still succeeds,
+      // with no error, when resending to an existing but unconfirmed
+      // invited account, so this branch only means a real, confirmed
+      // account already exists, or the SMTP/provider send genuinely
+      // failed. Both land here honestly; only the message differs.
+      const alreadyConfirmed = /already.*registered|email_exists/i.test(
+        `${inviteError.message} ${("code" in inviteError && inviteError.code) || ""}`
+      );
       return json(
         {
           invitation: failed ?? authorized,
           emailSent: false,
-          error: `${email} is authorized to register, but the invitation email could not be sent: ${inviteError.message}. Use "Copy signup link" below to share it directly instead.`,
+          error: alreadyConfirmed
+            ? `${email} already has a confirmed account. There is nothing to (re)invite -- they should log in, or use "forgot password" if they need a new one.`
+            : `${email} is authorized to register, but the invitation email could not be sent: ${inviteError.message}. Use "Copy signup link" below to share it directly instead.`,
         },
         200
       );

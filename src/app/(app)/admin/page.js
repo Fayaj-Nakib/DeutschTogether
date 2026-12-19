@@ -233,36 +233,51 @@ function Invitations() {
                     </p>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant={inv.status === "accepted" ? "default" : inv.status === "revoked" ? "outline" : "secondary"}>
-                    {inv.status}
-                  </Badge>
-                  {inv.email_status && inv.email_status !== "not_sent" && (
-                    <Badge variant={inv.email_status === "sent" ? "secondary" : inv.email_status === "failed" ? "destructive" : "outline"}>
-                      email {inv.email_status}
-                    </Badge>
-                  )}
-                  {inv.status !== "accepted" && (
-                    <Button size="sm" variant="ghost" onClick={() => handleCopyLink(inv.email)}>
-                      <Copy className="size-3" /> Copy signup link
-                    </Button>
-                  )}
-                  {inv.status === "pending" && (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={resendingEmail === inv.email}
-                        onClick={() => handleResend(inv)}
-                      >
-                        <RefreshCw className="size-3" /> {inv.email_status === "failed" ? "Retry" : "Resend"}
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => handleRevoke(inv.email)}>
-                        Revoke
-                      </Button>
-                    </>
-                  )}
-                </div>
+                {(() => {
+                  // status "accepted" alone only means an auth.users row
+                  // exists -- inviteUserByEmail creates it immediately at
+                  // send time, before the learner has clicked anything.
+                  // account_confirmed (00033, from auth.users.email_confirmed_at)
+                  // is the real "the learner actually used the link"
+                  // signal. A still-unconfirmed account can legitimately
+                  // be resent to (verified against the real Admin API) --
+                  // only a genuinely confirmed account has nothing left
+                  // to (re)invite.
+                  const registered = inv.status === "accepted" && inv.account_confirmed;
+                  const canResend = inv.status !== "revoked" && !registered;
+                  return (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={registered ? "default" : inv.status === "revoked" ? "outline" : "secondary"}>
+                        {inv.status === "accepted" && !inv.account_confirmed ? "invited, unconfirmed" : inv.status}
+                      </Badge>
+                      {inv.email_status && inv.email_status !== "not_sent" && (
+                        <Badge variant={inv.email_status === "sent" ? "secondary" : inv.email_status === "failed" ? "destructive" : "outline"}>
+                          email {inv.email_status}
+                        </Badge>
+                      )}
+                      {!registered && (
+                        <Button size="sm" variant="ghost" onClick={() => handleCopyLink(inv.email)}>
+                          <Copy className="size-3" /> Copy signup link
+                        </Button>
+                      )}
+                      {canResend && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={resendingEmail === inv.email}
+                          onClick={() => handleResend(inv)}
+                        >
+                          <RefreshCw className="size-3" /> {inv.email_status === "failed" ? "Retry" : "Resend"}
+                        </Button>
+                      )}
+                      {inv.status === "pending" && (
+                        <Button size="sm" variant="ghost" onClick={() => handleRevoke(inv.email)}>
+                          Revoke
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })()}
               </CardContent>
             </Card>
           ))}
