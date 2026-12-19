@@ -47,7 +47,9 @@ day one -- but have no lesson content yet.
 | 16 | Revision and assessment | planned |
 
 Each published week's lesson includes 8-13 vocabulary entries (word, meaning, article/plural where
-relevant, an example sentence) and 8-9 exercises spanning vocabulary (flashcard_set), grammar
+relevant, an example sentence) -- except Week 3, which has 17 (see the numbers-gap fix below: it
+needed the full 0-9 digit set plus one compound number, on top of its original personal-info
+vocabulary) -- and 8-9 exercises spanning vocabulary (flashcard_set), grammar
 (multiple_choice / fill_blank / sentence_order), reading and listening comprehension, a writing
 prompt, and a speaking prompt -- i.e. every module touches every skill named in the brief, not
 just vocabulary. Each week also links 2 curated external resources (DW Nicos Weg, Goethe-Institut,
@@ -81,14 +83,32 @@ ___ dein Name?" (accepted: "ist") -- it keeps the same grammar point (conjugatin
 lesson's own vocabulary example for "der Name" ("Wie ist dein Name?"), and the explanation text now
 explicitly calls out that "sein" + "du" is not how German asks "how are you".
 
-**One overclaim found and corrected:** Week 3's lesson description said "Count from 0-100", but
-the seeded vocabulary only includes four number words (null, eins, zehn, zwanzig) -- the full
-teen/tens/compound number system (elf-neunzehn, dreißig-neunzig, compounds like einundzwanzig) is
-never explicitly taught, only used unexplained inside later exercises' audio/reading text. The
-description has been corrected to "Learn core numbers for everyday use, and ask and give your age,
-phone number and address", which matches what is actually seeded. Teaching the full 0-100 system
-properly is a reasonable future addition (see docs/ROADMAP.md candidates) but was not added here,
-to avoid expanding curriculum scope beyond what this audit was asked to verify and fix.
+**One overclaim found and corrected (2026-12-19, earlier pass):** Week 3's lesson description said
+"Count from 0-100", but the seeded vocabulary only included four number words (null, eins, zehn,
+zwanzig) -- the full teen/tens/compound number system (elf-neunzehn, dreißig-neunzig, compounds
+like einundzwanzig) was never explicitly taught, only used unexplained inside the lesson's own
+listening exercise and writing-prompt reference answer. At the time, the description was corrected
+to "Learn core numbers for everyday use, and ask and give your age, phone number and address" to
+match what was actually seeded, and teaching the full 0-100 system was deliberately deferred as
+out of scope for that pass.
+
+**That gap has since been closed for the content this lesson's own exercises actually need
+(2026-12-19, later pass):** the listening exercise's transcript (`'Meine Telefonnummer ist null
+eins sieben sechs...'`) and graded question ("Wie alt ist die Person?" -> "21") required
+recognizing `sieben`, `sechs`, `zwei`, `drei`, `vier`, `fünf` (none previously taught) and the
+compound `einundzwanzig` (also previously untaught) to answer correctly from the audio alone --
+the only way a learner could have gotten that answer right was by already knowing German numbers
+coming in, which defeats the point of a graded exercise. The writing prompt's reference answer
+("Ich bin zweiundzwanzig Jahre alt") had the same problem for its own un-taught compound, though it
+is self-assessed rather than auto-graded so the gap there was lower-stakes. Fixed by adding the
+missing single digits (zwei through neun) and `einundzwanzig` as vocabulary entries in this
+lesson, with `einundzwanzig`'s example sentence explicitly spelling out the
+ones+"und"+tens pattern (the same pattern that produces zweiundzwanzig, dreiundzwanzig, etc.), so
+the graded listening question is now answerable from content this lesson actually teaches. This
+intentionally stops at what Week 3's *existing, already-published* exercises need, not a full
+0-100 curriculum -- teaching the complete number system (elf-neunzehn, the full tens, and
+systematic compound practice beyond this one worked example) remains a reasonable future addition,
+out of scope for a fix framed as "where needed for existing exercises."
 
 **Everything else checked and found correct:** every vocabulary entry's article and plural form;
 every exercise's `correct_answer` against its `content` (multiple-choice option order, fill-blank
