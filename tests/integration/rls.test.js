@@ -108,6 +108,29 @@ describe.skipIf(skip)("Row Level Security and authorization", () => {
     expect(bView).toEqual([]);
   });
 
+  it("lets a learner enroll themselves directly, but not enroll someone else", async () => {
+    const { data: course } = await admin.from("courses").select("id").eq("status", "published").limit(1).single();
+
+    const { error: selfEnrollError } = await userA.client
+      .from("enrollments")
+      .upsert({ user_id: userA.userId, course_id: course.id }, { onConflict: "user_id,course_id" });
+    expect(selfEnrollError).toBeNull();
+
+    const { data: ownRow } = await userA.client
+      .from("enrollments")
+      .select("*")
+      .eq("user_id", userA.userId)
+      .eq("course_id", course.id);
+    expect(ownRow?.length).toBe(1);
+
+    const { error: spoofedEnrollError } = await userB.client
+      .from("enrollments")
+      .upsert({ user_id: userA.userId, course_id: course.id }, { onConflict: "user_id,course_id" });
+    expect(spoofedEnrollError).toBeTruthy();
+
+    await admin.from("enrollments").delete().eq("user_id", userA.userId).eq("course_id", course.id);
+  });
+
   it("hides draft courses from learners but shows them to admins", async () => {
     const { data: level } = await admin.from("cefr_levels").select("id").eq("code", "A2").single();
     const { data: draftCourse, error: insertError } = await admin

@@ -38,6 +38,23 @@ export async function listEnrolledCourseTree(supabase, userId) {
   return { course: enrollment.courses, modules: modulesWithProgress };
 }
 
+export async function listPublishedCourses(supabase) {
+  const { data, error } = await supabase
+    .from("courses")
+    .select("id, title, description, cefr_levels(code, title)")
+    .eq("status", "published")
+    .order("sort_order", { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function enrollInCourse(supabase, userId, courseId) {
+  const { error } = await supabase
+    .from("enrollments")
+    .upsert({ user_id: userId, course_id: courseId }, { onConflict: "user_id,course_id" });
+  if (error) throw error;
+}
+
 export async function getLessonDetail(supabase, lessonId) {
   const [lessonRes, exercisesRes, resourcesRes] = await Promise.all([
     supabase.from("lessons").select("*, modules(title, week_number, course_id)").eq("id", lessonId).single(),

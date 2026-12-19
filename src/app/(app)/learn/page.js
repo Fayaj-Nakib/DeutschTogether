@@ -7,6 +7,8 @@ import { useAsyncData } from "@/hooks/use-async-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   listEnrolledCourseTree,
+  listPublishedCourses,
+  enrollInCourse,
   getLessonDetail,
   recordAttempt,
   logMistake,
@@ -52,7 +54,7 @@ function CurriculumBrowser() {
   if (error) return <ErrorState message={`Could not load your curriculum: ${error}`} onRetry={reload} />;
   if (tree === undefined) return <Skeleton className="h-64" />;
   if (tree === null) {
-    return <p className="text-muted-foreground">You're not enrolled in a course yet. Finish onboarding to get one.</p>;
+    return <CourseEnrollment onEnrolled={reload} />;
   }
 
   return (
@@ -76,6 +78,69 @@ function CurriculumBrowser() {
                 {m.lessons.map((l) => (
                   <LessonRow key={l.id} lesson={l} />
                 ))}
+              </CardContent>
+            )}
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CourseEnrollment({ onEnrolled }) {
+  const { user } = useAuth();
+  const supabase = getSupabaseBrowserClient();
+  const [enrollingId, setEnrollingId] = useState(null);
+
+  const {
+    data: courses,
+    error,
+    reload,
+  } = useAsyncData(() => listPublishedCourses(supabase), []);
+
+  async function handleEnroll(courseId) {
+    setEnrollingId(courseId);
+    try {
+      await enrollInCourse(supabase, user.id, courseId);
+      toast.success("You're enrolled! Loading your course...");
+      onEnrolled();
+    } catch (err) {
+      toast.error(`Couldn't enroll: ${err.message ?? "please try again."}`);
+    } finally {
+      setEnrollingId(null);
+    }
+  }
+
+  if (error) return <ErrorState message={`Could not load available courses: ${error}`} onRetry={reload} />;
+  if (courses === undefined) return <Skeleton className="h-48" />;
+
+  if (courses.length === 0) {
+    return <p className="text-muted-foreground">No courses are available to enroll in right now. Check back soon.</p>;
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-2xl font-bold">Choose a course</h1>
+        <p className="text-muted-foreground">Pick a course to start learning. You can change this later.</p>
+      </div>
+      <div className="space-y-3">
+        {courses.map((c) => (
+          <Card key={c.id}>
+            <CardHeader>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <CardTitle className="text-base">{c.title}</CardTitle>
+                  {c.cefr_levels?.title && <CardDescription>{c.cefr_levels.title}</CardDescription>}
+                </div>
+                <Button onClick={() => handleEnroll(c.id)} disabled={enrollingId === c.id}>
+                  {enrollingId === c.id ? "Enrolling..." : "Enroll"}
+                </Button>
+              </div>
+            </CardHeader>
+            {c.description && (
+              <CardContent>
+                <p className="text-sm text-muted-foreground">{c.description}</p>
               </CardContent>
             )}
           </Card>
