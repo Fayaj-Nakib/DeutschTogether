@@ -1,5 +1,12 @@
 import { test, expect } from "@playwright/test";
-import { signUpAndOnboard, freshEmail, openNavIfMobile, promoteToAdminByEmail, adminTestClient } from "./helpers";
+import {
+  signUpAndOnboard,
+  freshEmail,
+  openNavIfMobile,
+  promoteToAdminByEmail,
+  adminTestClient,
+  getLatestEmailLink,
+} from "./helpers";
 
 test.skip(!adminTestClient(), "Admin E2E tests need .env.test.local -- copy .env.test.example.");
 
@@ -64,13 +71,17 @@ test("an admin can view metrics, publish content, and manage resources", async (
   await expect(page.getByText("Test Resource", { exact: false })).not.toBeVisible();
 });
 
-test("an admin can invite a new learner through the UI, who can then sign up", async ({ page, browser }) => {
-  // This test chains two full signups (each its own first-visit route
-  // compiles in dev mode), a promotion, two page reloads, and a second
-  // browser context -- legitimately more real work than the 30s default
-  // budgets for, especially under load. See the equivalent note in
-  // settings-account.spec.js for the same category of fix.
-  test.setTimeout(75000);
+test("an admin can invite a new learner through the UI, and the real invitation email lets them set a password and log in", async ({
+  page,
+  browser,
+}) => {
+  // This test chains a full signup (first-visit route compiles in dev
+  // mode), a promotion, two page reloads, a real email round-trip through
+  // the local Mailpit catcher, and a second browser context -- legitimately
+  // more real work than the 30s default budgets for, especially under
+  // load. See the equivalent note in settings-account.spec.js for the same
+  // category of fix.
+  test.setTimeout(90000);
 
   const adminEmail = freshEmail("invite-admin");
   await signUpAndOnboard(page, { displayName: "Invite Admin", email: adminEmail });
@@ -84,32 +95,42 @@ test("an admin can invite a new learner through the UI, who can then sign up", a
   await page.getByRole("tab", { name: "Invitations" }).click();
   await page.getByLabel("Invite email").fill(invitedEmail);
   await page.getByRole("button", { name: "Send invitation" }).click();
-  // Exact match: the toast ("Invited <email>") also contains this text, but
-  // isn't an exact match for just the email on its own.
-  await expect(page.getByText(invitedEmail, { exact: true })).toBeVisible();
-  await expect(page.getByText("pending", { exact: true }).first()).toBeVisible();
+  // Sending now does a real round trip through the send-beta-invitation
+  // Edge Function (admin API call + SMTP send attempt), which is
+  // meaningfully slower than the old allow-list-only RPC this replaced,
+  // especially on a cold Edge Function isolate -- the default 5s
+  // assertion timeout isn't enough here.
+  // Exact match: the success toast also contains this text, but isn't an
+  // exact match for just the email on its own.
+  await expect(page.getByText(invitedEmail, { exact: true })).toBeVisible({ timeout: 20000 });
+  // send-beta-invitation (00032) creates the auth.users account at send
+  // time via Supabase's inviteUserByEmail, before the learner has clicked
+  // anything -- so the allow-list status is already "accepted" right away,
+  // not "pending" (unlike the old allow-list-only inviteToBeta() flow this
+  // replaced). The separate "email sent" badge is the one that reflects
+  // whether delivery itself succeeded.
+  await expect(page.getByText("accepted", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("email sent", { exact: true }).first()).toBeVisible();
 
-  // The invited email can now sign up for real, in a separate browser
-  // context -- a different, uninvited email in the same admin session is
-  // already proven rejected by the "private beta" test in
-  // auth-onboarding.spec.js.
+  // Follow the real invitation email -- captured locally by Mailpit, never
+  // a real external send -- the same way the invited learner actually
+  // would: click its link, land on /reset-password already signed in, and
+  // set a password, rather than going through /signup (which would now
+  // fail with "already registered", since the account already exists).
+  const inviteLink = await getLatestEmailLink(invitedEmail, /http:\/\/localhost:\d+\/reset-password[^\s"'<]*/);
+
   const context = await browser.newContext();
   const invitedPage = await context.newPage();
-  await invitedPage.goto("/signup");
-  await invitedPage.getByLabel("Display name").fill("Invited Learner");
-  await invitedPage.getByLabel("Email").fill(invitedEmail);
-  await invitedPage.getByLabel("Password", { exact: true }).fill("Test-password-123!");
-  await invitedPage.getByLabel("Confirm password").fill("Test-password-123!");
-  await invitedPage.getByRole("button", { name: "Create account" }).click();
-  await invitedPage.waitForURL("**/onboarding", { timeout: 15000 });
-  await context.close();
+  await invitedPage.goto(inviteLink);
+  await expect(invitedPage.getByText("Set a new password")).toBeVisible({ timeout: 10000 });
+  await invitedPage.getByLabel("New password", { exact: true }).fill("Test-password-123!");
+  await invitedPage.getByLabel("Confirm new password").fill("Test-password-123!");
+  await invitedPage.getByRole("button", { name: "Set new password" }).click();
+  await invitedPage.waitForURL("**/login", { timeout: 15000 });
 
-  await page.reload();
-  await openNavIfMobile(page);
-  await page.getByRole("link", { name: "Admin" }).click();
-  await page.getByRole("tab", { name: "Invitations" }).click();
-  await expect(page.getByText(invitedEmail, { exact: true })).toBeVisible();
-  await expect(
-    page.locator("div", { hasText: invitedEmail }).filter({ hasText: "accepted" }).first()
-  ).toBeVisible();
+  await invitedPage.getByLabel("Email").fill(invitedEmail);
+  await invitedPage.getByLabel("Password").fill("Test-password-123!");
+  await invitedPage.getByRole("button", { name: "Log in" }).click();
+  await invitedPage.waitForURL(/\/(dashboard|onboarding)/, { timeout: 15000 });
+  await context.close();
 });

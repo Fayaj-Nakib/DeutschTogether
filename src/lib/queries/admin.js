@@ -10,8 +10,38 @@ export async function listBetaInvitations(supabase) {
   return data ?? [];
 }
 
+/** @deprecated only allow-lists the email -- never sends anything. Kept for
+ * tests/manual allow-list bookkeeping; the admin UI uses
+ * sendBetaInvitation() below, which actually emails the invite too. */
 export async function inviteToBeta(supabase, email, note) {
   const { data, error } = await supabase.rpc("invite_to_beta", { invite_email: email, invite_note: note || null });
+  return { data, error };
+}
+
+/**
+ * Authorizes the email on the beta allow-list AND genuinely attempts to
+ * send a real invitation email, via the send-beta-invitation Edge
+ * Function (see supabase/functions/send-beta-invitation). Unlike
+ * inviteToBeta() above, this is the only path that can actually notify
+ * the learner -- but it can still fail to deliver (no SMTP provider
+ * configured, provider outage, etc.), so always check `data.emailSent`:
+ * `error` is only set for a request-level failure (not an admin, bad
+ * email, rate-limited); a provider-level send failure comes back as a
+ * normal 200 with `emailSent: false` and a human-readable `error` string,
+ * alongside the now-authorized `invitation` row, so the allow-list
+ * authorization still succeeds even when the email doesn't.
+ */
+export async function sendBetaInvitation(supabase, email, note) {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData?.session?.access_token;
+  const { data, error } = await supabase.functions.invoke("send-beta-invitation", {
+    body: {
+      email,
+      note: note || null,
+      redirectTo: typeof window !== "undefined" ? `${window.location.origin}/reset-password` : undefined,
+    },
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
   return { data, error };
 }
 

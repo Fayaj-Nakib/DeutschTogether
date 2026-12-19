@@ -54,3 +54,11 @@ enabled = true
 # same real token -- intentional defense in depth, not redundant dead code.
 [functions.delete-account]
 verify_jwt = true
+
+# Same rationale as delete-account above: src/lib/queries/admin.js's
+# sendBetaInvitation() always sends the admin's own real session access
+# token, so platform JWT verification and this function's own internal
+# callerClient.auth.getUser() + is_admin() checks are both real, redundant
+# defense in depth, not one replacing the other.
+[functions.send-beta-invitation]
+verify_jwt = true
