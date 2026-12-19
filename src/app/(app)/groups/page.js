@@ -87,7 +87,7 @@ function AcceptInvite({ token }) {
     <div className="mx-auto max-w-md">
       <Card>
         <CardHeader>
-          <CardTitle>Join "{preview.group_name}"?</CardTitle>
+          <CardTitle>Join &quot;{preview.group_name}&quot;?</CardTitle>
           <CardDescription>{preview.invited_by_name} invited you to their private study group.</CardDescription>
         </CardHeader>
         <CardContent className="flex gap-2">
@@ -159,8 +159,8 @@ function GroupList() {
 
       {groups.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          You're not in a study group yet. Create one and invite classmates or friends -- groups here
-          are invite-only, there's no public directory or stranger matching.
+          You&apos;re not in a study group yet. Create one and invite classmates or friends -- groups here
+          are invite-only, there&apos;s no public directory or stranger matching.
         </p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
@@ -310,7 +310,7 @@ function GroupDetail({ groupId }) {
                 <div className="space-y-1">
                   <Label htmlFor="session-scheduled-at">Date & time</Label>
                   <Input id="session-scheduled-at" type="datetime-local" value={sessionForm.scheduledAt} onChange={(e) => setSessionForm((f) => ({ ...f, scheduledAt: e.target.value }))} />
-                  <p className="text-xs text-muted-foreground">Interpreted in your browser's local timezone.</p>
+                  <p className="text-xs text-muted-foreground">Interpreted in your browser&apos;s local timezone.</p>
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="session-topic">Topic (optional)</Label>
@@ -368,7 +368,7 @@ function SessionRow({ session, userId, supabase, onChange }) {
         {!isPast ? (
           <div className="flex gap-1">
             <Button size="sm" variant={myRsvp === "going" ? "default" : "outline"} onClick={() => rsvp("going")}>Going</Button>
-            <Button size="sm" variant={myRsvp === "not_going" ? "default" : "outline"} onClick={() => rsvp("not_going")}>Can't make it</Button>
+            <Button size="sm" variant={myRsvp === "not_going" ? "default" : "outline"} onClick={() => rsvp("not_going")}>Can&apos;t make it</Button>
           </div>
         ) : (
           <Dialog open={feedbackOpen} onOpenChange={setFeedbackOpen}>
@@ -436,7 +436,7 @@ function ReportBlockMenu({ userId, groupId }) {
         <DialogHeader><DialogTitle>Report or block</DialogTitle></DialogHeader>
         <p className="text-xs text-muted-foreground -mt-2">
           Blocking prevents this person from inviting you into a new group. It does not remove them
-          from groups you already share -- use "Submit report" below if you need an admin to review
+          from groups you already share -- use &quot;Submit report&quot; below if you need an admin to review
           this group.
         </p>
         <form onSubmit={handleReport} className="space-y-3">

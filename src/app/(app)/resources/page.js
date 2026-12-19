@@ -34,7 +34,7 @@ export default function ResourcesPage() {
         <h1 className="text-2xl font-bold">Resource library</h1>
         <p className="text-muted-foreground">
           Curated links to legitimate, mostly free external German-learning resources. We link to
-          these providers' own sites rather than reproducing their material.
+          these providers&apos; own sites rather than reproducing their material.
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">

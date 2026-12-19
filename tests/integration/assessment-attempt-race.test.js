@@ -13,7 +13,6 @@ import { startOrResumeAttempt } from "../../src/lib/queries/assessments";
 
 const skip = !hasTestCredentials();
 if (skip) {
-  // eslint-disable-next-line no-console
   console.warn("Skipping assessment-attempt race test: no .env.test.local found.");
 }
 

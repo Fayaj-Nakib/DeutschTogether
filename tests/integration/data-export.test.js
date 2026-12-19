@@ -10,7 +10,6 @@ import { exportUserData } from "../../src/lib/queries/account";
 
 const skip = !hasTestCredentials();
 if (skip) {
-  // eslint-disable-next-line no-console
   console.warn("Skipping data export test: no .env.test.local found.");
 }
 

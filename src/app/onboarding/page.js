@@ -42,7 +42,7 @@ export default function OnboardingPage() {
   const { session, loading, refreshProfile } = useAuth();
   const router = useRouter();
   const supabase = getSupabaseBrowserClient();
-  const timezones = useMemo(getTimezoneOptions, []);
+  const timezones = useMemo(() => getTimezoneOptions(), []);
 
   const [form, setForm] = useState({
     displayName: "",
@@ -57,21 +57,23 @@ export default function OnboardingPage() {
   });
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  const [syncedUserId, setSyncedUserId] = useState(null);
 
   useEffect(() => {
     if (!loading && !session) router.replace("/login");
   }, [loading, session, router]);
 
-  useEffect(() => {
-    if (session?.user) {
-      const guess = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      setForm((f) => ({
-        ...f,
-        displayName: session.user.user_metadata?.display_name ?? "",
-        timezone: guess || f.timezone,
-      }));
-    }
-  }, [session]);
+  // Adjust state when a prop changes, computed during render rather than
+  // in an effect, per https://react.dev/learn/you-might-not-need-an-effect
+  if (session?.user && session.user.id !== syncedUserId) {
+    setSyncedUserId(session.user.id);
+    const guess = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    setForm((f) => ({
+      ...f,
+      displayName: session.user.user_metadata?.display_name ?? "",
+      timezone: guess || f.timezone,
+    }));
+  }
 
   function toggleDay(day) {
     setForm((f) => ({
@@ -269,7 +271,7 @@ export default function OnboardingPage() {
               </div>
               {errors.preferredStudyDays && <p className="text-sm text-destructive">{errors.preferredStudyDays}</p>}
               <p className="text-xs text-muted-foreground">
-                Sun, Tue, Thu and Fri are pre-selected for the initial study group's 12:00 AM
+                Sun, Tue, Thu and Fri are pre-selected for the initial study group&apos;s 12:00 AM
                 (Bangladesh time) partner sessions. Edit freely.
               </p>
             </div>

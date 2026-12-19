@@ -59,7 +59,9 @@ export default function ProgressPage() {
   }
 
   useEffect(() => {
-    if (user) loadAll();
+    (async () => {
+      if (user) await loadAll();
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 

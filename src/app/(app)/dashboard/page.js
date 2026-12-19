@@ -40,11 +40,17 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!user) return;
     let active = true;
-    setLoading(true);
-    loadDashboardData(supabase, user.id, profile?.timezone || "UTC")
-      .then((d) => active && setData(d))
-      .catch((e) => active && setError(e.message))
-      .finally(() => active && setLoading(false));
+    (async () => {
+      setLoading(true);
+      try {
+        const d = await loadDashboardData(supabase, user.id, profile?.timezone || "UTC");
+        if (active) setData(d);
+      } catch (e) {
+        if (active) setError(e.message);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
     return () => {
       active = false;
     };
@@ -84,7 +90,7 @@ export default function DashboardPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Today's assignment</CardTitle>
+          <CardTitle>Today&apos;s assignment</CardTitle>
           <CardDescription>Generated from your current progress and schedule.</CardDescription>
         </CardHeader>
         <CardContent>

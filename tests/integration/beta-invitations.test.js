@@ -9,7 +9,6 @@ import { adminClient, anonClient, hasTestCredentials, deleteUser } from "./helpe
 
 const skip = !hasTestCredentials();
 if (skip) {
-  // eslint-disable-next-line no-console
   console.warn("Skipping beta-invitation tests: no .env.test.local found.");
 }
 

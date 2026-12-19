@@ -127,8 +127,8 @@ function AssessmentAttempt({ assessmentId }) {
 
   useEffect(() => {
     let active = true;
-    setLoadError(null);
     (async () => {
+      setLoadError(null);
       const a = await getAssessmentWithQuestions(supabase, assessmentId);
       if (!active) return;
       setAssessment(a);

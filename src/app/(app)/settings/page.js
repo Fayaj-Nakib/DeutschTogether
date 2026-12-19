@@ -22,6 +22,7 @@ export default function SettingsPage() {
   const supabase = getSupabaseBrowserClient();
 
   const [profileForm, setProfileForm] = useState({ displayName: "", bio: "", timezone: "", preferredExplanationLanguage: "en" });
+  const [syncedProfileId, setSyncedProfileId] = useState(null);
   const [prefsForm, setPrefsForm] = useState(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState("");
@@ -33,16 +34,18 @@ export default function SettingsPage() {
     }
   }, []);
 
-  useEffect(() => {
-    if (profile) {
-      setProfileForm({
-        displayName: profile.display_name ?? "",
-        bio: profile.bio ?? "",
-        timezone: profile.timezone ?? "UTC",
-        preferredExplanationLanguage: profile.preferred_explanation_language ?? "en",
-      });
-    }
-  }, [profile]);
+  // Adjust state when a prop changes, computed during render rather than
+  // in an effect, per https://react.dev/learn/you-might-not-need-an-effect
+  // -- avoids an extra render pass each time the profile loads/changes.
+  if (profile && profile.id !== syncedProfileId) {
+    setSyncedProfileId(profile.id);
+    setProfileForm({
+      displayName: profile.display_name ?? "",
+      bio: profile.bio ?? "",
+      timezone: profile.timezone ?? "UTC",
+      preferredExplanationLanguage: profile.preferred_explanation_language ?? "en",
+    });
+  }
 
   useEffect(() => {
     if (!user) return;
@@ -147,6 +150,7 @@ export default function SettingsPage() {
     // really deleted, but the user could land on /login instead of the
     // public landing page. A hard navigation can't lose that race because
     // it discards the whole React tree instead of competing with it.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- intentional, see comment above
     window.location.href = "/";
   }
 
@@ -246,7 +250,7 @@ export default function SettingsPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Your data</CardTitle>
-          <CardDescription>Export everything you've stored, or permanently delete your account.</CardDescription>
+          <CardDescription>Export everything you&apos;ve stored, or permanently delete your account.</CardDescription>
         </CardHeader>
         <CardContent className="flex gap-2">
           <Button variant="outline" onClick={handleExport}>Export my data (JSON)</Button>

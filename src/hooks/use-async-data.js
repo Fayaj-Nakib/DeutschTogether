@@ -28,14 +28,15 @@ export function useAsyncData(loader, deps) {
 
   useEffect(() => {
     let active = true;
-    setError(null);
-    loader()
-      .then((result) => {
+    (async () => {
+      setError(null);
+      try {
+        const result = await loader();
         if (active) setData(result);
-      })
-      .catch((err) => {
+      } catch (err) {
         if (active) setError(err?.message || "Something went wrong. Please try again.");
-      });
+      }
+    })();
     return () => {
       active = false;
     };
