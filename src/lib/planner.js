@@ -112,13 +112,20 @@ async function findNextLesson(supabase, userId) {
 
   if (!lessons?.length) return null;
 
-  const { data: completedRows } = await supabase
+  // Required sequential progression stays locked until mastery, not mere
+  // attempt-completion: status='completed' only means every required
+  // activity was attempted (see docs/CURRICULUM.md's mastery system) --
+  // gating on it alone let the planner hand out the *next* lesson to a
+  // learner who scored, say, 53% on this one, skipping the remediation
+  // the comprehensive-overhaul brief requires. is_mastered is the one
+  // column that actually means "passed."
+  const { data: masteredRows } = await supabase
     .from("lesson_progress")
     .select("lesson_id")
     .eq("user_id", userId)
-    .eq("status", "completed");
+    .eq("is_mastered", true);
 
-  const completedIds = new Set((completedRows ?? []).map((r) => r.lesson_id));
+  const masteredIds = new Set((masteredRows ?? []).map((r) => r.lesson_id));
 
   const moduleOrder = new Map(modules.map((m, idx) => [m.id, idx]));
   const ordered = [...lessons].sort((a, b) => {
@@ -128,7 +135,7 @@ async function findNextLesson(supabase, userId) {
     return a.sort_order - b.sort_order;
   });
 
-  const next = ordered.find((l) => !completedIds.has(l.id));
+  const next = ordered.find((l) => !masteredIds.has(l.id));
   return next ?? ordered[ordered.length - 1] ?? null;
 }
 

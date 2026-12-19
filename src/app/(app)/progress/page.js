@@ -8,6 +8,18 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
+import { getLessonDisplayStatus, LESSON_DISPLAY_STATUS, LESSON_STATUS_LABEL } from "@/lib/lesson-status";
+
+// Badge styling per display status -- deliberately not just "default for
+// completed, secondary otherwise": that was the confirmed production bug
+// (a 53%-scored lesson still read "completed"). needs_practice gets its
+// own distinct, non-success-colored treatment.
+const PROGRESS_BADGE_VARIANT = {
+  [LESSON_DISPLAY_STATUS.MASTERED]: "default",
+  [LESSON_DISPLAY_STATUS.NEEDS_PRACTICE]: "secondary",
+  [LESSON_DISPLAY_STATUS.IN_PROGRESS]: "secondary",
+  [LESSON_DISPLAY_STATUS.NOT_STARTED]: "secondary",
+};
 
 export default function ProgressPage() {
   const { user } = useAuth();
@@ -70,12 +82,22 @@ export default function ProgressPage() {
           {lessons.length === 0 ? (
             <p className="text-sm text-muted-foreground">No lessons started yet.</p>
           ) : (
-            lessons.map((l) => (
-              <div key={l.id} className="flex items-center justify-between text-sm border-b last:border-0 py-2">
-                <span>{l.lessons?.modules?.title} &middot; {l.lessons?.title}</span>
-                <Badge variant={l.status === "completed" ? "default" : "secondary"}>{l.status}</Badge>
-              </div>
-            ))
+            lessons.map((l) => {
+              const displayStatus = getLessonDisplayStatus(l);
+              return (
+                <div key={l.id} className="flex items-center justify-between text-sm border-b last:border-0 py-2">
+                  <span>{l.lessons?.modules?.title} &middot; {l.lessons?.title}</span>
+                  <div className="flex items-center gap-2">
+                    {l.objective_score != null && (
+                      <span className="text-muted-foreground">{Math.round(l.objective_score)}%</span>
+                    )}
+                    <Badge variant={PROGRESS_BADGE_VARIANT[displayStatus]}>
+                      {LESSON_STATUS_LABEL[displayStatus]}
+                    </Badge>
+                  </div>
+                </div>
+              );
+            })
           )}
         </CardContent>
       </Card>

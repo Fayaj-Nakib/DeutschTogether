@@ -11,6 +11,14 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { BookOpen, Repeat2, Users, Clock, AlertTriangle } from "lucide-react";
+import { getLessonDisplayStatus, LESSON_DISPLAY_STATUS } from "@/lib/lesson-status";
+
+const ASSIGNMENT_BUTTON_LABEL = {
+  [LESSON_DISPLAY_STATUS.MASTERED]: "Review lesson",
+  [LESSON_DISPLAY_STATUS.NEEDS_PRACTICE]: "Continue practicing",
+  [LESSON_DISPLAY_STATUS.IN_PROGRESS]: "Resume lesson",
+  [LESSON_DISPLAY_STATUS.NOT_STARTED]: "Start lesson",
+};
 
 const SKILL_LABELS = {
   speaking: "Speaking",
@@ -68,7 +76,7 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard icon={<BookOpen className="size-4" />} label="Lessons completed" value={data.completedLessonsCount} />
+        <StatCard icon={<BookOpen className="size-4" />} label="Lessons mastered" value={data.masteredLessonsCount} />
         <StatCard icon={<Clock className="size-4" />} label="Study minutes (est.)" value={data.studyMinutes} />
         <StatCard icon={<Repeat2 className="size-4" />} label="Flashcards due" value={data.dueFlashcardsCount} />
         <StatCard icon={<Users className="size-4" />} label="Upcoming sessions" value={data.upcomingSessions.length} />
@@ -95,7 +103,7 @@ export default function DashboardPage() {
               </div>
               <Button asChild>
                 <Link href={`/learn?lesson=${data.assignment.lesson.id}`}>
-                  {data.assignment.status === "completed" ? "Review lesson" : "Start lesson"}
+                  {ASSIGNMENT_BUTTON_LABEL[getLessonDisplayStatus(data.assignment.lessonProgress)]}
                 </Link>
               </Button>
             </div>

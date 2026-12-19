@@ -27,31 +27,55 @@ export async function loadDashboardData(supabase, userId, timezone) {
       .limit(5),
   ]);
 
-  const [completedLessonsRes, attemptsRes, dueFlashcardsRes, upcomingSessionsRes] = await Promise.all([
-    supabase
-      .from("lesson_progress")
-      .select("id, lesson_id, completed_at, lessons(estimated_minutes, module_id, modules(week_number, title))")
-      .eq("user_id", userId)
-      .eq("status", "completed"),
-    supabase
-      .from("exercise_attempts")
-      .select("id, is_correct, score, exercise_id, exercises(skill)")
-      .eq("user_id", userId),
-    supabase
-      .from("flashcards")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .lte("due_at", new Date().toISOString()),
-    loadUpcomingSessions(supabase, userId),
-  ]);
+  const [completedLessonsRes, attemptsRes, dueFlashcardsRes, upcomingSessionsRes, assignmentProgressRes] =
+    await Promise.all([
+      // `status` alone only means every required activity was attempted --
+      // it does not mean the learner passed (the confirmed "53% still
+      // counted as completed" bug). "Lessons mastered" below counts
+      // is_mastered specifically, not status.
+      supabase
+        .from("lesson_progress")
+        .select(
+          "id, lesson_id, status, is_mastered, completed_at, lessons(estimated_minutes, module_id, modules(week_number, title))"
+        )
+        .eq("user_id", userId)
+        .eq("status", "completed"),
+      supabase
+        .from("exercise_attempts")
+        .select("id, is_correct, score, exercise_id, exercises(skill)")
+        .eq("user_id", userId),
+      supabase
+        .from("flashcards")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .lte("due_at", new Date().toISOString()),
+      loadUpcomingSessions(supabase, userId),
+      // Today's assigned lesson's own progress, so the dashboard's
+      // "Start/Resume/Review lesson" button text reflects the lesson's
+      // real mastery state -- daily_assignments.status itself is never
+      // updated by any application code (it stays 'pending' forever), so
+      // it was never a trustworthy source for this button's label.
+      assignment?.lesson?.id
+        ? supabase
+            .from("lesson_progress")
+            .select("status, is_mastered")
+            .eq("user_id", userId)
+            .eq("lesson_id", assignment.lesson.id)
+            .maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+    ]);
 
-  for (const res of [preferencesRes, enrollmentRes, mistakesRes, completedLessonsRes, attemptsRes, dueFlashcardsRes]) {
+  for (const res of [preferencesRes, enrollmentRes, mistakesRes, completedLessonsRes, attemptsRes, dueFlashcardsRes, assignmentProgressRes]) {
     if (res.error) throw res.error;
   }
 
   const completedLessons = completedLessonsRes.data ?? [];
+  const masteredLessons = completedLessons.filter((row) => row.is_mastered);
   const attempts = attemptsRes.data ?? [];
 
+  // Study time is real time spent either way, so it's counted for every
+  // attempted lesson, mastered or not -- only the "lessons mastered"
+  // headline stat distinguishes attempted from actually passed.
   const studyMinutes = completedLessons.reduce(
     (sum, row) => sum + (row.lessons?.estimated_minutes ?? 0),
     0
@@ -76,10 +100,11 @@ export async function loadDashboardData(supabase, userId, timezone) {
 
   return {
     preferences: preferencesRes.data ?? null,
-    assignment,
+    assignment: { ...assignment, lessonProgress: assignmentProgressRes.data ?? null },
     enrollment: enrollmentRes.data ?? null,
     currentWeek,
-    completedLessonsCount: completedLessons.length,
+    masteredLessonsCount: masteredLessons.length,
+    attemptedLessonsCount: completedLessons.length,
     completedExercisesCount: attempts.length,
     studyMinutes,
     dueFlashcardsCount: dueFlashcardsRes.count ?? 0,

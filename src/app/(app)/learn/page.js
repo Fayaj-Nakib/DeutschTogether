@@ -24,7 +24,8 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
 import { ExerciseRunner } from "@/components/exercises/exercise-runner";
-import { CheckCircle2, Circle, CircleDot, ArrowLeft, ExternalLink } from "lucide-react";
+import { getLessonDisplayStatus, LESSON_DISPLAY_STATUS, LESSON_STATUS_LABEL } from "@/lib/lesson-status";
+import { CheckCircle2, Circle, CircleDot, CircleAlert, ArrowLeft, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 
 export default function LearnPage() {
@@ -153,10 +154,22 @@ function CourseEnrollment({ onEnrolled }) {
   );
 }
 
+const LESSON_ROW_ICON = {
+  [LESSON_DISPLAY_STATUS.MASTERED]: { Icon: CheckCircle2, className: "text-primary" },
+  [LESSON_DISPLAY_STATUS.NEEDS_PRACTICE]: { Icon: CircleAlert, className: "text-amber-600" },
+  [LESSON_DISPLAY_STATUS.IN_PROGRESS]: { Icon: CircleDot, className: "text-muted-foreground" },
+  [LESSON_DISPLAY_STATUS.NOT_STARTED]: { Icon: Circle, className: "text-muted-foreground" },
+};
+
 function LessonRow({ lesson }) {
   const router = useRouter();
-  const status = lesson.progress?.status ?? "not_started";
-  const Icon = status === "completed" ? CheckCircle2 : status === "in_progress" ? CircleDot : Circle;
+  // status alone ('completed') only means every required activity was
+  // attempted -- it does not mean the learner passed. This confused the
+  // two (the confirmed "53% still shows as completed" bug): the icon here
+  // used to key off status directly, so a below-threshold lesson showed
+  // the same primary-colored checkmark as a genuinely mastered one.
+  const displayStatus = getLessonDisplayStatus(lesson.progress);
+  const { Icon, className } = LESSON_ROW_ICON[displayStatus];
   const disabled = lesson.status !== "published";
 
   return (
@@ -166,11 +179,18 @@ function LessonRow({ lesson }) {
       className="w-full flex items-center justify-between rounded-md px-3 py-2 text-left hover:bg-accent disabled:opacity-50 disabled:hover:bg-transparent"
     >
       <span className="flex items-center gap-2 text-sm">
-        <Icon className={`size-4 ${status === "completed" ? "text-primary" : "text-muted-foreground"}`} />
+        <Icon className={`size-4 ${className}`} />
         {lesson.title}
       </span>
       <span className="flex items-center gap-2 text-xs text-muted-foreground">
-        {lesson.progress?.is_mastered && <Badge variant="outline" className="text-[10px]">Mastered</Badge>}
+        {displayStatus === LESSON_DISPLAY_STATUS.MASTERED && (
+          <Badge variant="outline" className="text-[10px]">Mastered</Badge>
+        )}
+        {displayStatus === LESSON_DISPLAY_STATUS.NEEDS_PRACTICE && (
+          <Badge variant="outline" className="text-[10px] text-amber-600 border-amber-600">
+            {LESSON_STATUS_LABEL[LESSON_DISPLAY_STATUS.NEEDS_PRACTICE]}
+          </Badge>
+        )}
         {disabled ? "Coming soon" : `~${lesson.estimated_minutes} min`}
       </span>
     </button>
@@ -349,6 +369,10 @@ function LessonDetail({ lessonId }) {
 function LessonResults({ lesson, progress, breakdown, nextLessonId, onRetry }) {
   const passed = !!progress?.is_mastered;
   const pct = progress?.score != null ? Math.round(progress.score) : null;
+  // Display the actual configured per-lesson threshold everywhere, never
+  // a hardcoded "80%" -- lessons.mastery_threshold is configurable
+  // per-lesson for future curriculum needs (see docs/CURRICULUM.md).
+  const thresholdPct = Math.round(Number(lesson?.mastery_threshold ?? 0.8) * 100);
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -365,7 +389,7 @@ function LessonResults({ lesson, progress, breakdown, nextLessonId, onRetry }) {
           <CardDescription>
             {pct != null ? `Objective score: ${pct}%` : "No auto-graded exercises in this lesson."}
             {" "}&middot; {progress?.required_completed ?? 0}/{progress?.required_total ?? 0} activities completed
-            {pct != null && <> &middot; passing threshold 80%</>}
+            {pct != null && <> &middot; passing threshold {thresholdPct}%</>}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -410,15 +434,30 @@ function LessonResults({ lesson, progress, breakdown, nextLessonId, onRetry }) {
         </CardContent>
       </Card>
 
+      {!passed && (
+        <p className="text-sm text-muted-foreground">
+          Retry this lesson to reach the {thresholdPct}% mastery threshold before moving on -- retrying is
+          unlimited and your writing/speaking work is kept.
+        </p>
+      )}
+
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={onRetry}>Retry lesson</Button>
+        {/* Required sequential progression stays locked until mastery: a
+            not-yet-passed lesson leads with Retry, not Next lesson, and
+            Next lesson isn't offered as an action at all here -- only once
+            the lesson is actually mastered. */}
+        <Button variant={passed ? "outline" : "default"} onClick={onRetry}>Retry lesson</Button>
         <Button variant="outline" asChild>
           <a href="/progress">Review mistakes</a>
         </Button>
-        {nextLessonId ? (
+        {passed && nextLessonId && (
           <Button asChild><a href={`/learn?lesson=${nextLessonId}`}>Next lesson</a></Button>
-        ) : (
+        )}
+        {passed && !nextLessonId && (
           <Button asChild><a href="/dashboard">Back to dashboard</a></Button>
+        )}
+        {!passed && (
+          <Button variant="outline" asChild><a href="/dashboard">Back to dashboard</a></Button>
         )}
       </div>
     </div>
