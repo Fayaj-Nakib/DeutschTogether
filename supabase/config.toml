@@ -33,3 +33,24 @@ file_size_limit = "10MiB"
 
 [edge_runtime]
 enabled = true
+
+# Declares the delete-account function so Supabase's GitHub integration
+# ("Deploy to production") actually deploys it on push to main. Per
+# Supabase's own docs (guides/deployment/branching/github-integration),
+# that automatic deployment applies new migrations AND "Edge Functions
+# declared in your config file ... under functions.<slug>" -- a function
+# with no [functions.<slug>] section here is simply skipped by it, even
+# though `npx supabase functions deploy delete-account` (the manual path
+# in docs/DEPLOYMENT.md Step 3) has always worked without one, since that
+# command names the function directly rather than reading this file.
+#
+# verify_jwt = true is the platform default and is written out explicitly
+# here, not to change behavior, but to document why it's correct for this
+# function specifically: src/lib/queries/account.js's deleteAccount()
+# always sends the caller's own real Supabase session access token as the
+# Authorization header, so the platform's own JWT check and the function's
+# additional internal callerClient.auth.getUser() check (see
+# supabase/functions/delete-account/index.ts) are both satisfied by the
+# same real token -- intentional defense in depth, not redundant dead code.
+[functions.delete-account]
+verify_jwt = true
