@@ -20,6 +20,41 @@ const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 3;
 const attempts = new Map<string, number[]>();
 
+// Supabase now injects both the modern publishable/secret keys
+// (SUPABASE_PUBLISHABLE_KEYS / SUPABASE_SECRET_KEYS, JSON dictionaries --
+// see supabase.com/docs/guides/functions/secrets) and the legacy
+// SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY into every Edge Function's
+// environment. The legacy names are flagged as legacy on that same page,
+// with no guaranteed removal date confirmed there -- but relying only on
+// them, as this function previously did, means a future project (or a
+// future change to this one) that stops getting the legacy names breaks
+// account deletion outright, with `createClient(url, undefined)` failing
+// deep inside supabase-js instead of with a clear error at the top of
+// this function. Prefer the modern key, fall back to the legacy one, and
+// fail loudly and clearly if neither is present -- this changes nothing
+// about *how* the caller is authenticated (see callerClient below), only
+// how this function obtains the keys it needs to do that.
+function readKey(jsonDictVar: string, legacyVar: string): string {
+  const dict = Deno.env.get(jsonDictVar);
+  if (dict) {
+    try {
+      const parsed = JSON.parse(dict);
+      if (typeof parsed?.default === "string" && parsed.default) {
+        return parsed.default;
+      }
+    } catch {
+      // Malformed JSON in the platform-injected variable -- fall through
+      // to the legacy variable rather than silently continuing with a bad key.
+    }
+  }
+  const legacy = Deno.env.get(legacyVar);
+  if (legacy) return legacy;
+  throw new Error(`Neither ${jsonDictVar} nor ${legacyVar} is set in this function's environment`);
+}
+
+const getPublishableKey = () => readKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_ANON_KEY");
+const getSecretKey = () => readKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
+
 function isRateLimited(key: string): boolean {
   const now = Date.now();
   const recent = (attempts.get(key) ?? []).filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
@@ -58,10 +93,12 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Verify the caller's own identity using THEIR token against the anon key.
+    // Verify the caller's own identity using THEIR token against the
+    // publishable (anon) key -- same strong-authentication model as
+    // before; only the key *lookup* changed, not what's being checked.
     const callerClient = createClient(
       Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
+      getPublishableKey(),
       { global: { headers: { Authorization: authHeader } } }
     );
     const { data: userData, error: userError } = await callerClient.auth.getUser();
@@ -72,10 +109,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const admin = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-    );
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, getSecretKey());
     const { error: deleteError } = await admin.auth.admin.deleteUser(userData.user.id);
     if (deleteError) {
       return new Response(JSON.stringify({ error: deleteError.message }), {
