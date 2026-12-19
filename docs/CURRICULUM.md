@@ -49,13 +49,17 @@ day one -- but have no lesson content yet.
 Each published week's lesson includes 8-13 vocabulary entries (word, meaning, article/plural where
 relevant, an example sentence) -- except Week 3, which has 17 (see the numbers-gap fix below: it
 needed the full 0-9 digit set plus one compound number, on top of its original personal-info
-vocabulary) -- and 8-9 exercises spanning vocabulary (flashcard_set), grammar
-(multiple_choice / fill_blank / sentence_order), reading and listening comprehension, a writing
-prompt, and a speaking prompt -- i.e. every module touches every skill named in the brief, not
-just vocabulary. Each week also links 2 curated external resources (DW Nicos Weg, Goethe-Institut,
-VHS-Lernportal, Easy German, or Netzwerk neu -- official pages/chapter references only; nothing
-from these providers is copied into this app). A general, lesson-independent resource section
-additionally covers all of those providers plus LEO/PONS/DWDS dictionaries.
+vocabulary) -- and 10-11 exercises spanning, in order, a `teach` explanation, a `demonstrate`
+explanation, vocabulary (flashcard_set), guided grammar practice (multiple_choice / fill_blank /
+sentence_order), independent reading and listening comprehension, and a concluding writing and
+speaking prompt (each lesson's own `assessment`-stage exercises) -- i.e. every module touches every
+skill named in the brief, not just vocabulary, and follows the
+teach -> demonstrate -> guided practice -> independent practice -> assessment progression end to
+end (see "Lesson pedagogy stages" below). Each week also links 2 curated external resources (DW
+Nicos Weg, Goethe-Institut, VHS-Lernportal, Easy German, or Netzwerk neu -- official pages/chapter
+references only; nothing from these providers is copied into this app). A general,
+lesson-independent resource section additionally covers all of those providers plus LEO/PONS/DWDS
+dictionaries.
 
 Extending weeks 7-16 (or adding A2+) means writing new `modules`/`lessons`/`exercises`/
 `vocabulary`/`curriculum_resources` rows following the schema below -- either by hand in
@@ -143,12 +147,32 @@ opening the beta beyond the people already involved in building it, specifically
 a non-native, AI-assisted review would miss (register/formality nuances, regional variation,
 naturalness of the model dialogues).
 
+## Lesson pedagogy stages
+
+Hosted-beta finding: a lesson used to be a flat list of graded exercises, with nothing that taught
+a rule or showed it working before a learner had to apply it. Every `exercises` row now also has a
+`stage`, so a lesson's own exercise list reads as one progression:
+
+| `stage` | Purpose | Typical `type`(s) |
+|---|---|---|
+| `teach` | Introduces a grammar point or vocabulary set in plain English, before any German is tested. | `explanation`, `flashcard_set` |
+| `demonstrate` | A worked example showing the teach content used correctly in context. | `explanation` |
+| `guided_practice` | Single-answer practice with a hint or limited options. | `multiple_choice`, `fill_blank`, `sentence_order` |
+| `independent_practice` | Practice without a hint, closer to real comprehension. | `reading_comprehension`, `listening_comprehension` |
+| `assessment` | This lesson's own concluding check -- distinct from the separate, cross-lesson `assessments` table below. | `writing_prompt`, `speaking_prompt` |
+
+Every published week's lesson follows exactly this order (see the 10-11-exercise count above).
+This `stage` is purely about one lesson's internal structure; it has no bearing on the separate
+practice/checkpoint/exam taxonomy that the `assessments` table uses (see below) for cross-lesson
+assessments.
+
 ## Exercise content schema
 
 `exercises` has two JSONB columns, `content` and `correct_answer`. Shape depends on `type`:
 
 | `type` | `content` | `correct_answer` |
 |---|---|---|
+| `explanation` | `{ body, examples: [{ de, en }] }` (teach) or `{ worked_example, notes: [...] }` (demonstrate) | `null` (not gradable) |
 | `multiple_choice` | `{ question, options: [...] }` | `{ index }` |
 | `fill_blank` | `{ sentence, hint }` | `{ accepted: [...] }` (case-insensitive match against any) |
 | `sentence_order` | `{ words: [...] }` (shuffled for display) | `{ sentence }` (correct order, space-joined) |
@@ -159,10 +183,28 @@ naturalness of the model dialogues).
 | `flashcard_set` | `{ vocabulary_ids: [...] }` | `null` |
 
 `correct_answer` is `null` wherever a prompt has no single objectively-correct response (writing,
-speaking, and the comprehension types, which are graded by the learner checking their own answers
-against the rubric/transcript rather than auto-graded). See `src/lib/grading.js` for exactly how
-each type is graded, and docs/SECURITY.md for the accepted limitation that this grading runs
-client-side.
+speaking, `explanation`, and the comprehension types, which are graded by the learner checking
+their own answers against the rubric/transcript rather than auto-graded). See `src/lib/grading.js`
+for exactly how each type is graded, and docs/SECURITY.md for the accepted limitation that this
+grading runs client-side.
+
+## Assessment taxonomy and explanation language
+
+The separate `assessments` table (cross-lesson quizzes, distinct from a lesson's own exercises
+above) has an `assessment_type`: `practice` (low-stakes, recommended right after the material it
+covers), `checkpoint` (the default; covers several weeks together), or `exam` (formal, covers a
+full level -- none seeded yet). `recommended_after_week` is a display-only hint shown as a
+"Recommended after Week N" badge in `src/app/(app)/assessments/page.js` -- per the brief's
+"recommend ... and show prerequisites" wording, it is **not** an access gate; every published
+assessment stays reachable regardless of a learner's progress.
+
+`assessment_questions.prompt_en` carries an English-phrased version of the question's *framing*
+(e.g. "What does 'kommen aus' mean?") alongside the German-phrased `prompt`
+("Was bedeutet 'kommen aus'?"). The German vocabulary, options and tasks being tested are never
+translated -- only the instruction wrapped around them. The UI shows `prompt_en` (with `prompt`
+underneath, smaller) whenever `profiles.preferred_explanation_language !== 'de'`; a learner who set
+that preference to German sees only the original `prompt`. Bangla was considered and dropped
+(`profiles.preferred_explanation_language` only accepts `'en'`/`'de'`) -- see docs/LEARNING_GUIDE.md.
 
 ## Spaced repetition (vocabulary review)
 

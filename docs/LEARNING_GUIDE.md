@@ -606,3 +606,89 @@ the authentication logic that uses it (the caller's own JWT is still verified vi
 end-to-end against the local stack, not just read: `supabase stop && supabase start` (Edge Runtime
 does not hot-reload a function it has already served -- see this module's main account above) then
 `tests/e2e/settings-account.spec.js` passing both its cases.
+
+## 10. Hosted-beta usability findings: route guards, lesson pedagogy, and a seed/migration timing trap
+
+**The problem.** Real beta usage surfaced two usability gaps that no earlier audit caught, because
+both only show up once a real confirmed user exists and clicks around rather than when reading the
+schema: (1) a confirmed, logged-in user could land straight on the dashboard without ever completing
+onboarding, with no course and no way to discover one from the Learn page; (2) assessment questions
+were shown only in German, with no accommodation for a true beginner who cannot yet parse the
+question's own instructions, let alone answer them.
+
+**Files.** `supabase/migrations/00020_onboarding_completion_and_explanation_language.sql`,
+`00021_lesson_pedagogy_stages.sql`, `00022_assessment_types_and_practice_content.sql`,
+`00023_lesson_teach_demonstrate_content.sql`; `src/hooks/use-require-auth.js`;
+`src/components/providers/auth-provider.jsx`; `src/app/(app)/learn/page.js`;
+`src/lib/queries/curriculum.js`; `src/components/exercises/exercise-runner.jsx`; `src/lib/grading.js`;
+`src/app/(app)/assessments/page.js`.
+
+**Finding 1: "signed in" and "finished onboarding" were indistinguishable states.** Nothing in the
+schema ever recorded "this user completed onboarding" as its own fact -- `learner_preferences` is
+auto-created with defaults by `handle_new_user()` at signup, so a user who never touched onboarding
+and one who deliberately kept every default look identical from the columns alone. The fix added an
+explicit `learner_preferences.onboarding_completed_at timestamptz`, set once by the onboarding form
+on submit, and read by a new `requireOnboarding` option on `useRequireAuth` that redirects to
+`/onboarding` only on a confirmed `false` (never on `null`, which is the brief in-flight state while
+the session's `learner_preferences` row is still being fetched -- see `auth-provider.jsx`'s
+`loadProfile`). **The transferable lesson:** when a route guard needs to distinguish "never did X"
+from "did X with the default settings," check whether the schema can actually tell the two apart
+before writing the guard -- usually it can't, and the fix is a new explicit flag, not cleverer logic
+over the columns that already exist.
+
+**Finding 2: a flat list of graded exercises is not the same as teaching.** Every lesson already had
+post-answer `explanation` text, but that only ever appeared *after* a graded attempt -- nothing
+introduced the grammar point beforehand. The fix added a `stage` taxonomy to `exercises`
+(`teach` -> `demonstrate` -> `guided_practice` -> `independent_practice` -> `assessment`, the last
+being a lesson's own concluding check, not the separate cross-lesson `assessments` table) and a new
+non-gradable `explanation` exercise `type` to hold real teach/demonstrate content, placed first in
+every published week's exercise list. **Deliberately scoped:** `recommended_after_week` on the
+separate `assessments` table is documentary only, never an access gate -- the brief asked to
+"recommend... and show prerequisites," not to block access, and a hard gate would have been a
+bigger behavioral change than asked for.
+
+**Finding 3 (the one with the real "gotcha"): `npx supabase db reset` runs every migration *before*
+`seed.sql`, not after.** Migrations 00021 and 00023 backfill/insert into curriculum rows that, on
+the real hosted project, were created long ago by a seed run that already happened -- so they
+correctly find and fix that data when eventually pushed to production. But a fresh local
+`db reset` runs the same migrations against empty tables first, then runs `seed.sql` -- so the
+migrations' `UPDATE ... where ...` and `if v_lesson_id is null then continue` guards find nothing,
+silently no-op, and `seed.sql`'s own un-updated `INSERT`s then populate the new `stage` column with
+nothing but its bare schema default. Confirmed directly: a `psql` query against `exercises` after a
+full local reset showed every Week 1 exercise at `stage = 'independent_practice'` (the column
+default) and neither new `explanation` row present at all, even though the migrations looked
+correct on paper. **The fix was architectural, not a bug fix to the migrations:** `seed.sql` itself
+was rewritten to include the new `stage` values and the teach/demonstrate `explanation` rows
+directly, inline, for all six published weeks, so a fresh/local/future-disposable environment gets
+correct content from seeding alone; migrations 00020-00023 remain exactly correct as one-time,
+idempotent retroactive fixes for the one database where seed.sql already ran, long before they
+exist. **The transferable lesson:** a migration that assumes "the data this needs already exists"
+is a claim about *that specific database's history*, not about migrations in general -- it is
+correct for the one production database whose timeline it was written against, and silently wrong
+for any environment (local reset, a disposable staging copy, a future reseed) that replays migrations
+and seed data in the order the tooling actually uses, which is migrations first. Always check that
+order for the specific tool in use (`supabase db reset`'s own CLI output lists it) rather than
+assuming "seed, then migrations" because that is the more intuitive mental model.
+
+**Finding 4: a resolved product-requirement contradiction should be checked, not guessed.** The
+original brief said "Support English and Bangla explanations for beginners," but a clarifying
+answer said "we only keep english not bangla." Rather than silently picking one reading, asking a
+direct follow-up ("should explanations support English only, or English and Bangla?") got an
+authoritative "English only" -- which is now reflected everywhere the choice touches: the
+`profiles.preferred_explanation_language` CHECK constraint was narrowed from `('en','bn','de')` to
+`('en','de')` (with existing `'bn'` rows normalized to `'en'` first), the `EXPLANATION_LANGUAGES`
+UI constant dropped `'bn'`, and `assessment_questions.prompt_en` carries only an English-phrased
+version of each question's framing (never the German vocabulary/tasks themselves) alongside the
+original `prompt`. **The transferable lesson:** when a scoping answer appears to contradict the
+original brief, ask about the contradiction directly rather than inferring which one is "probably"
+right -- guessing wrong here would have meant building and testing a whole extra language's content
+for nothing.
+
+**Exercise.** Deliberately break the ordering assumption: comment out `seed.sql`'s new
+`explanation` rows for one week only, run `npx supabase db reset`, and confirm (a) migration 00023
+still finds `v_lesson_id is not null` for every other week but silently no-ops for the one you broke
+(since its own `seed.sql` insert never ran, so the lesson row and its exercises are otherwise
+normal, just missing those two rows) and (b) nothing in the test suite catches the gap unless a test
+specifically asserts an `explanation`-type exercise exists first in that lesson's list -- a good
+illustration of why "the migration is correct" and "the local environment under test is correct"
+are genuinely different claims that both need their own verification.
