@@ -70,7 +70,11 @@ function AcceptInvite({ token }) {
   }
 
   async function decline() {
-    await supabase.rpc("decline_group_invitation", { invite_token: token });
+    const { error } = await supabase.rpc("decline_group_invitation", { invite_token: token });
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     router.replace("/groups");
   }
 

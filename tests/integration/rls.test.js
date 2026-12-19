@@ -188,6 +188,72 @@ describe.skipIf(skip)("Row Level Security and authorization", () => {
     await admin.from("study_groups").delete().eq("id", group.id);
   });
 
+  it("lets the invitee decline without joining the group", async () => {
+    const { data: group } = await userA.client
+      .from("study_groups")
+      .insert({ name: "Decline Test Group", created_by: userA.userId })
+      .select()
+      .single();
+    await userA.client.from("group_members").insert({ group_id: group.id, user_id: userA.userId, role: "owner" });
+
+    const { data: invite } = await userA.client
+      .from("group_invitations")
+      .insert({ group_id: group.id, invited_by: userA.userId })
+      .select()
+      .single();
+
+    const { error: declineError } = await userB.client.rpc("decline_group_invitation", { invite_token: invite.token });
+    expect(declineError).toBeNull();
+
+    const { data: refreshed } = await admin.from("group_invitations").select("status, responded_at").eq("id", invite.id).single();
+    expect(refreshed.status).toBe("declined");
+    expect(refreshed.responded_at).not.toBeNull();
+
+    const { data: bGroup } = await userB.client.from("study_groups").select("*").eq("id", group.id);
+    expect(bGroup).toEqual([]); // declining must never add membership
+
+    await admin.from("study_groups").delete().eq("id", group.id);
+  });
+
+  it("rejects declining an already-expired invitation without recording a decline", async () => {
+    const { data: group } = await userA.client
+      .from("study_groups")
+      .insert({ name: "Decline Expiry Group", created_by: userA.userId })
+      .select()
+      .single();
+    await userA.client.from("group_members").insert({ group_id: group.id, user_id: userA.userId, role: "owner" });
+
+    const { data: invite } = await userA.client
+      .from("group_invitations")
+      .insert({ group_id: group.id, invited_by: userA.userId })
+      .select()
+      .single();
+    // Force it into the past directly -- the default is 7 days out, and
+    // this function's own check is what we're testing, not the default.
+    await admin.from("group_invitations").update({ expires_at: new Date(Date.now() - 1000).toISOString() }).eq("id", invite.id);
+
+    const { error: declineError } = await userB.client.rpc("decline_group_invitation", { invite_token: invite.token });
+    expect(declineError).toBeTruthy();
+
+    const { data: notDeclined } = await admin.from("group_invitations").select("status").eq("id", invite.id).single();
+    expect(notDeclined.status).not.toBe("declined");
+
+    // decline_group_invitation()'s own rejection never persists the status
+    // flip to 'expired' -- a raised exception rolls back every write made
+    // earlier in the same call, including that one (see
+    // 00019_invitation_expiry_persistence.sql). The flip only actually
+    // commits through get_invitation_preview(), which never raises and is
+    // always called first in the real UI flow before either button is
+    // clickable (src/app/(app)/groups/page.js's AcceptInvite component).
+    const { data: preview } = await userB.client.rpc("get_invitation_preview", { invite_token: invite.token });
+    expect(preview[0].status).toBe("expired");
+
+    const { data: refreshed } = await admin.from("group_invitations").select("status").eq("id", invite.id).single();
+    expect(refreshed.status).toBe("expired");
+
+    await admin.from("study_groups").delete().eq("id", group.id);
+  });
+
   it("keeps session_feedback private to its author even within a shared group", async () => {
     const { data: group } = await userA.client
       .from("study_groups")
