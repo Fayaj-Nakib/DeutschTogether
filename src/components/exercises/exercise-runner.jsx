@@ -1,15 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { gradeExercise } from "@/lib/grading";
+import { useMemo, useRef, useState } from "react";
+import { gradeExercise, correctAnswerText } from "@/lib/grading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { SpeakButton } from "@/components/exercises/speak-button";
+import { GermanCharKeys } from "@/components/exercises/german-char-keys";
 import { CheckCircle2, XCircle } from "lucide-react";
 
 function shuffled(array) {
@@ -23,10 +23,16 @@ function shuffled(array) {
 
 /**
  * Renders one exercise and calls onComplete({ response, isCorrect, score,
- * maxScore }) once the learner submits. Parent page is responsible for
- * persisting the attempt (exercise_attempts) and any mistake_logs row.
+ * maxScore, assessmentMethod, ... }) once the learner submits. Parent page
+ * is responsible for persisting the attempt (exercise_attempts) and any
+ * mistake_logs row.
+ *
+ * `showEnglish` (from profile.preferred_explanation_language !== "de")
+ * switches on the exercise's English instructional framing
+ * (`exercise.prompt_en`) above the German prompt -- never a translation of
+ * the target-language answer content itself. See docs/CURRICULUM.md.
  */
-export function ExerciseRunner({ exercise, onComplete }) {
+export function ExerciseRunner({ exercise, onComplete, showEnglish = false }) {
   const [submitted, setSubmitted] = useState(false);
   const [result, setResult] = useState(null);
 
@@ -41,25 +47,27 @@ export function ExerciseRunner({ exercise, onComplete }) {
     return <ExerciseFeedback exercise={exercise} result={result} />;
   }
 
+  const props = { exercise, onSubmit: handleSubmit, showEnglish };
+
   switch (exercise.type) {
     case "multiple_choice":
-      return <MultipleChoice exercise={exercise} onSubmit={handleSubmit} />;
+      return <MultipleChoice {...props} />;
     case "fill_blank":
-      return <FillBlank exercise={exercise} onSubmit={handleSubmit} />;
+      return <FillBlank {...props} />;
     case "sentence_order":
-      return <SentenceOrder exercise={exercise} onSubmit={handleSubmit} />;
+      return <SentenceOrder {...props} />;
     case "reading_comprehension":
-      return <Comprehension exercise={exercise} onSubmit={handleSubmit} mode="reading" />;
+      return <Comprehension {...props} mode="reading" />;
     case "listening_comprehension":
-      return <Comprehension exercise={exercise} onSubmit={handleSubmit} mode="listening" />;
+      return <Comprehension {...props} mode="listening" />;
     case "writing_prompt":
-      return <WritingPrompt exercise={exercise} onSubmit={handleSubmit} />;
+      return <WritingPrompt {...props} />;
     case "speaking_prompt":
-      return <SpeakingPrompt exercise={exercise} onSubmit={handleSubmit} />;
+      return <SpeakingPrompt {...props} />;
     case "flashcard_set":
-      return <FlashcardPreview exercise={exercise} onSubmit={handleSubmit} />;
+      return <FlashcardPreview {...props} />;
     case "explanation":
-      return <ExplanationCard exercise={exercise} onSubmit={handleSubmit} />;
+      return <ExplanationCard {...props} />;
     default:
       return <p className="text-muted-foreground">Unsupported exercise type.</p>;
   }
@@ -74,65 +82,114 @@ function ExerciseFeedback({ exercise, result }) {
       </Alert>
     );
   }
-  if (result.gradable) {
+
+  if (exercise.type === "reading_comprehension" || exercise.type === "listening_comprehension") {
+    const questions = exercise.content?.questions ?? [];
     return (
       <Alert variant={result.isCorrect ? "default" : "destructive"}>
         {result.isCorrect ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />}
         <AlertDescription>
-          {result.isCorrect ? "Correct!" : "Not quite."}
-          {typeof result.correctCount === "number" && (
-            <> You got {result.correctCount}/{result.totalQuestions} right.</>
-          )}
-          {exercise.explanation && <p className="mt-1 text-sm">{exercise.explanation}</p>}
-          {!result.isCorrect && exercise.correct_answer && (
-            <p className="mt-1 text-sm font-medium">
-              Correct answer: {exercise.correct_answer.sentence || exercise.correct_answer.accepted?.[0] || ""}
-            </p>
-          )}
+          <p>
+            You got {result.correctCount}/{result.totalQuestions} right.
+          </p>
+          <ul className="mt-2 space-y-1.5">
+            {questions.map((q, i) => {
+              const per = result.perQuestion?.[i];
+              return (
+                <li key={i} className="flex items-start gap-2 text-sm">
+                  {per?.isCorrect ? (
+                    <CheckCircle2 className="size-3.5 mt-0.5 shrink-0 text-primary" />
+                  ) : (
+                    <XCircle className="size-3.5 mt-0.5 shrink-0 text-destructive" />
+                  )}
+                  <span>
+                    {q.q}
+                    {!per?.isCorrect && (
+                      <> &mdash; correct answer: <strong>{q.options?.[per?.correctIndex]}</strong></>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {exercise.explanation && <p className="mt-2 text-sm">{exercise.explanation}</p>}
         </AlertDescription>
       </Alert>
     );
   }
+
+  if (!result.gradable) {
+    return (
+      <Alert>
+        <CheckCircle2 className="size-4" />
+        <AlertDescription>
+          {result.score === null
+            ? "Saved. Compare your answer with the reference below."
+            : `Self-assessed: ${result.score}/${result.maxScore} (not an automated grade).`}
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
   return (
-    <Alert>
-      <CheckCircle2 className="size-4" />
-      <AlertDescription>Saved. Compare your answer with the reference below.</AlertDescription>
+    <Alert variant={result.isCorrect ? "default" : "destructive"}>
+      {result.isCorrect ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />}
+      <AlertDescription>
+        {result.isCorrect ? "Correct!" : "Not quite."}
+        {exercise.explanation && <p className="mt-1 text-sm">{exercise.explanation}</p>}
+        {!result.isCorrect && (
+          <p className="mt-1 text-sm font-medium">Correct answer: {correctAnswerText(exercise)}</p>
+        )}
+      </AlertDescription>
     </Alert>
   );
 }
 
-function Prompt({ exercise }) {
-  return <p className="font-medium mb-3">{exercise.prompt}</p>;
+function Prompt({ exercise, showEnglish }) {
+  const showTranslation = showEnglish && exercise.prompt_en;
+  return (
+    <div className="mb-3">
+      <p className="font-medium">{showTranslation ? exercise.prompt_en : exercise.prompt}</p>
+      {showTranslation && <p className="text-xs text-muted-foreground mt-0.5">{exercise.prompt}</p>}
+    </div>
+  );
 }
 
-function MultipleChoice({ exercise, onSubmit }) {
+function MultipleChoice({ exercise, onSubmit, showEnglish }) {
+  // Radix's RadioGroup compares its `value` against each item's `value`
+  // as plain strings -- keeping `choice` as a string (not Number(v)) all
+  // the way through state is what makes the selected option actually show
+  // as selected. Only convert to a number at submit time, to match
+  // exercise.correct_answer.index.
   const [choice, setChoice] = useState(null);
   const options = exercise.content?.options ?? [];
   return (
     <div>
-      <Prompt exercise={exercise} />
-      <RadioGroup value={choice ?? ""} onValueChange={(v) => setChoice(Number(v))} className="space-y-2">
+      <Prompt exercise={exercise} showEnglish={showEnglish} />
+      <RadioGroup value={choice ?? ""} onValueChange={setChoice} className="space-y-2">
         {options.map((opt, i) => (
-          <label key={i} className="flex items-center gap-2 rounded-md border px-3 py-2 cursor-pointer hover:bg-accent">
+          <label key={i} className="flex items-center gap-2 rounded-md border px-3 py-2 cursor-pointer hover:bg-accent has-[[data-checked]]:border-primary has-[[data-checked]]:bg-accent">
             <RadioGroupItem value={String(i)} />
             {opt}
           </label>
         ))}
       </RadioGroup>
-      <Button className="mt-4" disabled={choice === null} onClick={() => onSubmit({ index: choice })}>
+      <Button className="mt-4" disabled={choice === null} onClick={() => onSubmit({ index: Number(choice) })}>
         Submit
       </Button>
     </div>
   );
 }
 
-function FillBlank({ exercise, onSubmit }) {
+function FillBlank({ exercise, onSubmit, showEnglish }) {
   const [text, setText] = useState("");
+  const inputRef = useRef(null);
   return (
     <div>
-      <Prompt exercise={exercise} />
+      <Prompt exercise={exercise} showEnglish={showEnglish} />
       <p className="mb-2 font-mono text-sm">{exercise.content?.sentence}</p>
-      <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type the missing word" />
+      <GermanCharKeys targetRef={inputRef} value={text} onInsert={setText} />
+      <Input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type the missing word" />
       <Button className="mt-4" disabled={!text.trim()} onClick={() => onSubmit({ text })}>
         Submit
       </Button>
@@ -140,7 +197,7 @@ function FillBlank({ exercise, onSubmit }) {
   );
 }
 
-function SentenceOrder({ exercise, onSubmit }) {
+function SentenceOrder({ exercise, onSubmit, showEnglish }) {
   const words = exercise.content?.words ?? [];
   const [pool, setPool] = useState(() => shuffled(words));
   const [chosen, setChosen] = useState([]);
@@ -156,7 +213,7 @@ function SentenceOrder({ exercise, onSubmit }) {
 
   return (
     <div>
-      <Prompt exercise={exercise} />
+      <Prompt exercise={exercise} showEnglish={showEnglish} />
       <div className="min-h-10 flex flex-wrap gap-2 rounded-md border bg-muted/30 p-2 mb-3">
         {chosen.map((w, i) => (
           <Badge key={i} variant="secondary">{w}</Badge>
@@ -179,8 +236,10 @@ function SentenceOrder({ exercise, onSubmit }) {
   );
 }
 
-function Comprehension({ exercise, onSubmit, mode }) {
+function Comprehension({ exercise, onSubmit, mode, showEnglish }) {
   const questions = exercise.content?.questions ?? [];
+  // Same string-vs-number pitfall as MultipleChoice: keep each answer as a
+  // string while it's RadioGroup-controlled state, convert on submit.
   const [answers, setAnswers] = useState(Array(questions.length).fill(null));
 
   function setAnswer(i, value) {
@@ -193,7 +252,7 @@ function Comprehension({ exercise, onSubmit, mode }) {
 
   return (
     <div>
-      <Prompt exercise={exercise} />
+      <Prompt exercise={exercise} showEnglish={showEnglish} />
       <div className="rounded-md border bg-muted/30 p-3 mb-4 whitespace-pre-line text-sm">
         {mode === "listening" ? (
           <div className="flex items-start gap-3">
@@ -211,9 +270,9 @@ function Comprehension({ exercise, onSubmit, mode }) {
         {questions.map((q, i) => (
           <div key={i}>
             <p className="text-sm font-medium mb-2">{q.q}</p>
-            <RadioGroup value={answers[i] ?? ""} onValueChange={(v) => setAnswer(i, Number(v))} className="space-y-1">
+            <RadioGroup value={answers[i] ?? ""} onValueChange={(v) => setAnswer(i, v)} className="space-y-1">
               {q.options.map((opt, j) => (
-                <label key={j} className="flex items-center gap-2 text-sm">
+                <label key={j} className="flex items-center gap-2 text-sm cursor-pointer rounded-md px-1 py-0.5 has-[[data-checked]]:bg-accent">
                   <RadioGroupItem value={String(j)} />
                   {opt}
                 </label>
@@ -222,51 +281,89 @@ function Comprehension({ exercise, onSubmit, mode }) {
           </div>
         ))}
       </div>
-      <Button className="mt-4" disabled={answers.some((a) => a === null)} onClick={() => onSubmit({ answers })}>
+      <Button
+        className="mt-4"
+        disabled={answers.some((a) => a === null)}
+        onClick={() => onSubmit({ answers: answers.map((a) => (a === null ? null : Number(a))) })}
+      >
         Submit
       </Button>
     </div>
   );
 }
 
-function WritingPrompt({ exercise, onSubmit }) {
+/** Rubric checklist used by both WritingPrompt and SpeakingPrompt in place
+ * of an arbitrary 1-5 number: the learner (or, in partner mode, their
+ * roleplay partner) checks off which concrete criteria from the exercise
+ * were met, and the score is derived from how many were. */
+function RubricChecklist({ rubric, criteria, onToggle, label }) {
+  return (
+    <div className="mb-3">
+      <p className="text-sm mb-2">{label}</p>
+      <ul className="space-y-2">
+        {rubric.map((text, i) => (
+          <li key={i}>
+            <label className="flex items-start gap-2 text-sm cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={!!criteria[i]?.met}
+                onChange={(e) => onToggle(i, e.target.checked)}
+              />
+              {text}
+            </label>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function useRubricCriteria(rubric) {
+  const [criteria, setCriteria] = useState(() => rubric.map((label) => ({ label, met: false })));
+  function toggle(i, met) {
+    setCriteria((c) => c.map((item, idx) => (idx === i ? { ...item, met } : item)));
+  }
+  return [criteria, toggle];
+}
+
+function WritingPrompt({ exercise, onSubmit, showEnglish }) {
   const [text, setText] = useState("");
   const [revealed, setRevealed] = useState(false);
-  const [selfScore, setSelfScore] = useState(null);
   const rubric = exercise.content?.rubric ?? [];
+  const [criteria, toggle] = useRubricCriteria(rubric);
+  const textareaRef = useRef(null);
 
   if (revealed) {
     return (
       <div>
-        <Prompt exercise={exercise} />
+        <Prompt exercise={exercise} showEnglish={showEnglish} />
         <p className="text-sm whitespace-pre-line rounded-md border bg-muted/30 p-3 mb-3">{text}</p>
         <p className="text-sm font-medium mb-1">Reference answer</p>
         <p className="text-sm whitespace-pre-line rounded-md border p-3 mb-3">{exercise.content?.referenceAnswer}</p>
-        {rubric.length > 0 && (
-          <ul className="text-sm list-disc pl-5 mb-3 text-muted-foreground">
-            {rubric.map((r, i) => <li key={i}>{r}</li>)}
-          </ul>
+        {rubric.length > 0 ? (
+          <>
+            <RubricChecklist
+              rubric={rubric}
+              criteria={criteria}
+              onToggle={toggle}
+              label="Self-assessment (your own honest check, not an automated writing grade):"
+            />
+            <Button onClick={() => onSubmit({ text, assessment: { criteria }, method: "self" })}>Save</Button>
+          </>
+        ) : (
+          <Button onClick={() => onSubmit({ text, method: "self" })}>Save</Button>
         )}
-        <p className="text-sm mb-2">How did you do, honestly?</p>
-        <div className="flex gap-2 mb-3">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <Button key={n} size="sm" variant={selfScore === n ? "default" : "outline"} onClick={() => setSelfScore(n)}>
-              {n}
-            </Button>
-          ))}
-        </div>
-        <Button disabled={!selfScore} onClick={() => onSubmit({ text, selfScore: (selfScore / 5) * (exercise.points ?? 10) })}>
-          Save
-        </Button>
       </div>
     );
   }
 
   return (
     <div>
-      <Prompt exercise={exercise} />
+      <Prompt exercise={exercise} showEnglish={showEnglish} />
       <p className="text-sm text-muted-foreground mb-2">{exercise.content?.instructions}</p>
-      <Textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write your answer in German" />
+      <GermanCharKeys targetRef={textareaRef} value={text} onInsert={setText} />
+      <Textarea ref={textareaRef} rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write your answer in German" />
       <Button className="mt-4" disabled={!text.trim()} onClick={() => setRevealed(true)}>
         Compare with reference answer
       </Button>
@@ -274,52 +371,96 @@ function WritingPrompt({ exercise, onSubmit }) {
   );
 }
 
-function SpeakingPrompt({ exercise, onSubmit }) {
+/** Splits a modelDialogue string like "Kellner: ...\nGast: ..." into its
+ * distinct speaker labels, so the UI can show "Role A / Role B" without
+ * needing separately authored role-name content. */
+function dialogueRoles(dialogue) {
+  if (!dialogue) return [];
+  const labels = [];
+  for (const line of dialogue.split("\n")) {
+    const match = line.match(/^([^:]{1,20}):/);
+    if (match && !labels.includes(match[1])) labels.push(match[1]);
+  }
+  return labels;
+}
+
+function SpeakingPrompt({ exercise, onSubmit, showEnglish }) {
   const [revealed, setRevealed] = useState(false);
-  const [selfScore, setSelfScore] = useState(null);
+  const [mode, setMode] = useState(null); // 'alone' | 'partner'
   const rubric = exercise.content?.rubric ?? [];
+  const [criteria, toggle] = useRubricCriteria(rubric);
+  const dialogue = exercise.content?.modelDialogue;
+  const dialogueEn = exercise.content?.modelDialogueEn;
+  const [showTranslation, setShowTranslation] = useState(false);
+  const roles = useMemo(() => dialogueRoles(dialogue), [dialogue]);
 
   return (
     <div>
-      <Prompt exercise={exercise} />
+      <Prompt exercise={exercise} showEnglish={showEnglish} />
       <p className="text-sm text-muted-foreground mb-2">{exercise.content?.instructions}</p>
-      {exercise.content?.modelDialogue && (
-        <pre className="text-sm whitespace-pre-line rounded-md border bg-muted/30 p-3 mb-3 font-sans">
-          {exercise.content.modelDialogue}
-        </pre>
-      )}
-      {rubric.length > 0 && (
-        <ul className="text-sm list-disc pl-5 mb-3 text-muted-foreground">
-          {rubric.map((r, i) => <li key={i}>{r}</li>)}
-        </ul>
+      {dialogue && (
+        <div className="mb-3">
+          {roles.length > 1 && (
+            <p className="text-xs text-muted-foreground mb-1">
+              Roles: {roles.map((r, i) => (
+                <Badge key={r} variant="outline" className="ml-1">{String.fromCharCode(65 + i)}: {r}</Badge>
+              ))}
+            </p>
+          )}
+          <pre className="text-sm whitespace-pre-line rounded-md border bg-muted/30 p-3 font-sans">{dialogue}</pre>
+          {dialogueEn && (
+            <button
+              type="button"
+              className="text-xs text-primary hover:underline mt-1"
+              onClick={() => setShowTranslation((v) => !v)}
+            >
+              {showTranslation ? "Hide English translation" : "Show English translation"}
+            </button>
+          )}
+          {showTranslation && dialogueEn && (
+            <pre className="text-sm whitespace-pre-line rounded-md border p-3 mt-1 font-sans text-muted-foreground">{dialogueEn}</pre>
+          )}
+        </div>
       )}
       {exercise.explanation && <p className="text-xs text-muted-foreground mb-3">{exercise.explanation}</p>}
-      {!revealed ? (
-        <Button onClick={() => setRevealed(true)}>I practiced this aloud</Button>
-      ) : (
-        <div>
-          <p className="text-sm mb-2">Self-assessment (not an automated pronunciation grade):</p>
-          <div className="flex gap-2 mb-3">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <Button key={n} size="sm" variant={selfScore === n ? "default" : "outline"} onClick={() => setSelfScore(n)}>
-                {n}
-              </Button>
-            ))}
-          </div>
-          <Button disabled={!selfScore} onClick={() => onSubmit({ selfScore: (selfScore / 5) * (exercise.points ?? 10) })}>
+
+      {!mode ? (
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => setMode("alone")}>I rehearsed this alone</Button>
+          {roles.length > 1 && (
+            <Button variant="outline" onClick={() => setMode("partner")}>I practiced this with a partner</Button>
+          )}
+        </div>
+      ) : !revealed ? (
+        <Button onClick={() => setRevealed(true)}>I practiced it aloud</Button>
+      ) : rubric.length > 0 ? (
+        <>
+          <RubricChecklist
+            rubric={rubric}
+            criteria={criteria}
+            onToggle={toggle}
+            label={
+              mode === "partner"
+                ? "Partner feedback (private to you; not a validated pronunciation grade):"
+                : "Self-assessment (not an automated pronunciation grade):"
+            }
+          />
+          <Button onClick={() => onSubmit({ assessment: { criteria }, method: mode === "partner" ? "partner" : "self" })}>
             Save
           </Button>
-        </div>
+        </>
+      ) : (
+        <Button onClick={() => onSubmit({ method: mode === "partner" ? "partner" : "self" })}>Save</Button>
       )}
     </div>
   );
 }
 
-function ExplanationCard({ exercise, onSubmit }) {
+function ExplanationCard({ exercise, onSubmit, showEnglish }) {
   const { body, examples, worked_example: workedExample, notes } = exercise.content ?? {};
   return (
     <div>
-      <Prompt exercise={exercise} />
+      <Prompt exercise={exercise} showEnglish={showEnglish} />
       {body && <p className="text-sm whitespace-pre-line mb-4">{body}</p>}
       {workedExample && (
         <pre className="text-sm whitespace-pre-line rounded-md border bg-muted/30 p-3 mb-4 font-sans">
@@ -346,11 +487,11 @@ function ExplanationCard({ exercise, onSubmit }) {
   );
 }
 
-function FlashcardPreview({ exercise, onSubmit }) {
+function FlashcardPreview({ exercise, onSubmit, showEnglish }) {
   const count = exercise.content?.vocabulary_ids?.length ?? 0;
   return (
     <div>
-      <Prompt exercise={exercise} />
+      <Prompt exercise={exercise} showEnglish={showEnglish} />
       <p className="text-sm text-muted-foreground mb-4">
         {count} word{count === 1 ? "" : "s"} from this lesson were added to your flashcard deck. Review them any time
         on the Practice page.

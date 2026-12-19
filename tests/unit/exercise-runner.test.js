@@ -1,0 +1,216 @@
+import { describe, it, expect, vi } from "vitest";
+import { createElement } from "react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { ExerciseRunner } from "@/components/exercises/exercise-runner";
+
+// Regression tests for the hosted-beta usability audit: a multiple_choice
+// RadioGroup was controlled with a Number() value while each item's own
+// value is a string, so Radix's internal `===` check never matched and a
+// clicked option never visibly showed as selected (though the click
+// handler itself still fired). These pin down that (a) the selected
+// option is now visibly marked via data-checked/aria-checked, (b) mouse
+// and keyboard both reach the same state, and (c) the exercise still
+// submits the right (numeric) index.
+//
+// No JSX here: this file must stay a plain .test.js to match
+// vitest.config.js's `include` glob, so components are built with
+// React.createElement instead.
+
+const multipleChoiceExercise = {
+  id: "ex-1",
+  type: "multiple_choice",
+  skill: "grammar",
+  points: 10,
+  prompt: "Wie sagt man Hello?",
+  content: { options: ["Hallo", "Tschüss", "Danke"] },
+  correct_answer: { index: 0 },
+};
+
+function renderRunner(exercise, props) {
+  return render(createElement(ExerciseRunner, { exercise, ...props }));
+}
+
+describe("ExerciseRunner multiple_choice", () => {
+  it("visibly marks the clicked option as selected (data-checked/aria-checked), not just handling the click", async () => {
+    const user = userEvent.setup();
+    renderRunner(multipleChoiceExercise, { onComplete: () => {} });
+
+    const options = screen.getAllByRole("radio");
+    expect(options[0]).toHaveAttribute("aria-checked", "false");
+
+    await user.click(options[0]);
+
+    expect(options[0]).toHaveAttribute("aria-checked", "true");
+    expect(options[1]).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("supports keyboard selection (focus + Space), the same as a click", async () => {
+    const user = userEvent.setup();
+    renderRunner(multipleChoiceExercise, { onComplete: () => {} });
+
+    const options = screen.getAllByRole("radio");
+    options[1].focus();
+    expect(options[1]).toHaveAttribute("aria-checked", "false");
+
+    await user.keyboard("[Space]");
+    expect(options[1]).toHaveAttribute("aria-checked", "true");
+    expect(options[0]).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("submits the selected option as a numeric index matching correct_answer.index", async () => {
+    const user = userEvent.setup();
+    const onComplete = vi.fn();
+    renderRunner(multipleChoiceExercise, { onComplete });
+
+    const options = screen.getAllByRole("radio");
+    await user.click(options[0]);
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    const result = onComplete.mock.calls[0][0];
+    expect(result.response).toEqual({ index: 0 });
+    expect(result.isCorrect).toBe(true);
+    expect(result.assessmentMethod).toBe("auto");
+  });
+
+  it("shows the correct answer text (never blank) when the learner picks the wrong option", async () => {
+    const user = userEvent.setup();
+    renderRunner(multipleChoiceExercise, { onComplete: () => {} });
+
+    const options = screen.getAllByRole("radio");
+    await user.click(options[1]); // "Tschüss" -- wrong
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    expect(screen.getByText(/Correct answer:/)).toHaveTextContent("Correct answer: Hallo");
+  });
+});
+
+describe("ExerciseRunner reading_comprehension", () => {
+  const exercise = {
+    id: "ex-2",
+    type: "reading_comprehension",
+    skill: "reading",
+    points: 10,
+    prompt: "Lies und beantworte.",
+    content: {
+      passage: "Anna heißt Anna.",
+      questions: [
+        { q: "Wie heißt sie?", options: ["Anna", "Ben"], answerIndex: 0 },
+        { q: "Ist sie müde?", options: ["Ja", "Nein"], answerIndex: 1 },
+      ],
+    },
+  };
+
+  it("tracks each question's radio group independently and shows a per-question breakdown on submit", async () => {
+    const user = userEvent.setup();
+    const onComplete = vi.fn();
+    renderRunner(exercise, { onComplete });
+
+    const groups = screen.getAllByRole("radiogroup");
+    expect(groups).toHaveLength(2);
+
+    // Answer question 1 correctly, question 2 incorrectly.
+    await user.click(screen.getAllByRole("radio")[0]); // q1: "Anna" (correct)
+    await user.click(screen.getAllByRole("radio")[2]); // q2: "Ja" (wrong, answerIndex is 1)
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    const result = onComplete.mock.calls[0][0];
+    expect(result.response).toEqual({ answers: [0, 0] });
+    expect(result.correctCount).toBe(1);
+
+    expect(screen.getByText(/You got 1\/2 right/)).toBeInTheDocument();
+    expect(screen.getByText(/Nein/)).toBeInTheDocument(); // correct answer shown for the missed question
+  });
+});
+
+describe("ExerciseRunner speaking_prompt (partner roleplay)", () => {
+  const roleplayExercise = {
+    id: "ex-3",
+    type: "speaking_prompt",
+    skill: "speaking",
+    points: 10,
+    prompt: "Üben Sie den Dialog.",
+    content: {
+      instructions: "Practice the dialogue below.",
+      modelDialogue: "Kellner: Was möchten Sie?\nGast: Ich möchte einen Kaffee, bitte.",
+      modelDialogueEn: "Waiter: What would you like?\nGuest: I would like a coffee, please.",
+      rubric: ["Used both role names", "Pronounced ö correctly"],
+    },
+  };
+
+  const soloExercise = {
+    id: "ex-4",
+    type: "speaking_prompt",
+    skill: "speaking",
+    points: 10,
+    prompt: "Stellen Sie sich vor.",
+    content: {
+      instructions: "Introduce yourself.",
+      modelDialogue: "Ich heiße Anna. Ich komme aus Berlin.",
+    },
+  };
+
+  it("parses distinct speaker labels from modelDialogue and shows a partner option only when there is more than one role", async () => {
+    renderRunner(roleplayExercise, { onComplete: () => {} });
+
+    const rolesLine = screen.getByText(/Roles:/);
+    expect(rolesLine).toHaveTextContent("Kellner");
+    expect(rolesLine).toHaveTextContent("Gast");
+    expect(screen.getByRole("button", { name: "I practiced this with a partner" })).toBeInTheDocument();
+  });
+
+  it("does not offer a partner mode for a single-speaker (solo) dialogue", async () => {
+    renderRunner(soloExercise, { onComplete: () => {} });
+
+    expect(screen.queryByText(/Roles:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "I practiced this with a partner" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "I rehearsed this alone" })).toBeInTheDocument();
+  });
+
+  it("shows the English translation only after the toggle is clicked, and can hide it again", async () => {
+    const user = userEvent.setup();
+    renderRunner(roleplayExercise, { onComplete: () => {} });
+
+    expect(screen.queryByText(/What would you like/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Show English translation" }));
+    expect(screen.getByText(/What would you like/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Hide English translation" }));
+    expect(screen.queryByText(/What would you like/)).not.toBeInTheDocument();
+  });
+
+  it("tags a partner-practiced submission as assessmentMethod 'partner' and a solo one as 'self'", async () => {
+    const user = userEvent.setup();
+    const onComplete = vi.fn();
+    renderRunner(roleplayExercise, { onComplete });
+
+    await user.click(screen.getByRole("button", { name: "I practiced this with a partner" }));
+    await user.click(screen.getByRole("button", { name: "I practiced it aloud" }));
+    await user.click(screen.getByRole("checkbox", { name: /Used both role names/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    const result = onComplete.mock.calls[0][0];
+    expect(result.assessmentMethod).toBe("partner");
+    expect(result.response.method).toBe("partner");
+    expect(result.score).toBe(5); // 1 of 2 criteria met, out of 10 points
+  });
+
+  it("tags a solo rehearsal as assessmentMethod 'self', never as a validated automated grade", async () => {
+    const user = userEvent.setup();
+    const onComplete = vi.fn();
+    renderRunner(soloExercise, { onComplete });
+
+    await user.click(screen.getByRole("button", { name: "I rehearsed this alone" }));
+    await user.click(screen.getByRole("button", { name: "I practiced it aloud" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    const result = onComplete.mock.calls[0][0];
+    expect(result.assessmentMethod).toBe("self");
+    expect(result.isCorrect).toBeNull();
+  });
+});
