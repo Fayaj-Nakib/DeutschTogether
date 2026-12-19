@@ -407,6 +407,111 @@ tests across 11 spec files, all passing (up from 34 across 8 files on `chromium-
 `mobile-viewport` combined in the prior pass; this count is `chromium-desktop` only -- see
 docs/TESTING.md for running both projects).
 
+## Comprehensive-overhaul brief: mastery correctness, display consistency, invitation email (2026-12-20)
+
+A new brief, responding to real behavior on the now-live hosted deployment, reported two confirmed
+production bugs. Both are fixed in this pass; this section records what was actually found and
+changed, not just what was intended.
+
+**Bug 1 -- "the owner scored 53% on a lesson, but Progress displayed the lesson as completed."**
+`lesson_progress.status` becomes `'completed'` once every required (non-`explanation`) activity has
+been *attempted* -- it was never meant to mean "passed"; only `is_mastered` (gated on
+`objective_score >= lessons.mastery_threshold * 100`, see the mastery milestone above) means that.
+Four independent places conflated the two:
+
+- `src/app/(app)/progress/page.js`: the lesson-history badge rendered raw `status` with the
+  success-colored `"default"` variant whenever it equalled `"completed"`, regardless of
+  `is_mastered`.
+- `src/app/(app)/learn/page.js`'s `LessonRow`: the row icon was conditioned on raw `status`
+  separately from the "Mastered" badge's own (correct) `is_mastered` check, so an unmastered-but-
+  attempted lesson showed a success icon with no "needs practice" indication at all.
+- `src/lib/queries/dashboard.js`: the "Lessons completed" stat counted `status === 'completed'`
+  rows, so a 53%-scored lesson counted toward it exactly like a mastered one.
+- **The most serious of the four:** `src/lib/planner.js`'s `findNextLesson()` built its
+  "already done" set from `status === 'completed'`, not `is_mastered` -- meaning the daily planner
+  would hand out the *next* lesson to a learner who scored 53% on this one, silently skipping the
+  remediation the mastery system exists to enforce. This was a progression-integrity bug, not only
+  a display one.
+
+**Fix:** a single new pure module, `src/lib/lesson-status.js`, exports `getLessonDisplayStatus()`
+(one of `not_started | in_progress | needs_practice | mastered`, deriving `needs_practice` from
+`status === 'completed' && !is_mastered`) as the one source of truth; every surface above now calls
+it instead of re-deriving its own notion of "done." `findNextLesson()` now filters on
+`is_mastered = true`. `loadDashboardData()` now returns both `masteredLessonsCount` (renamed from
+the old `completedLessonsCount`) and a separate `attemptedLessonsCount`. Covered by
+`tests/unit/lesson-status.test.js` (6 cases, including the 53% scenario by name) and the new
+`tests/integration/progress-consistency.test.js`, which calls the real `loadDashboardData()` and
+`ensureDailyAssignment()` functions the UI uses -- not a re-derivation of their logic -- and proves
+a 53%-scored lesson is excluded from "mastered," still returned by the planner (not advanced past),
+and that mastering it on retry both unlocks the next lesson and increments the mastered count.
+
+**Bug 2 -- client-supplied exercise scores were trusted at the persistence layer.** The mastery
+milestone's `complete_lesson()` (00030) already recomputes the *lesson's* objective score and
+`is_mastered` itself from the caller's own `exercise_attempts` rows, rather than trusting a
+client-supplied lesson score -- but it still trusted each individual *attempt's* own
+`is_correct`/`score` columns, which `exercise_attempts: owner rw ... for all using (...) with check
+(user_id = auth.uid())` (00004) lets the owning client INSERT **and UPDATE** freely. A learner could
+submit (or later patch) an attempt with a forged `is_correct: true, score: 100` regardless of what
+they actually answered, and `complete_lesson()` would aggregate that forged value into a real
+mastery result.
+
+**Fix:** `supabase/migrations/00031_server_side_exercise_grading.sql` adds
+`grade_exercise_attempt()`, a `BEFORE INSERT OR UPDATE` trigger on `exercise_attempts` that
+recomputes `is_correct`/`score` itself from the exercise's own stored `correct_answer`/`content`
+for every auto-gradable type (`multiple_choice`, `fill_blank`, `sentence_order`,
+`reading_comprehension`, `listening_comprehension`), using the same normalization/comparison logic
+as `src/lib/grading.js`'s `gradeExercise()` (ported to PL/pgSQL, not reimplemented differently) --
+overwriting whatever the client sent, on both INSERT and a later UPDATE of the same row. Subjective
+types (`writing_prompt`/`speaking_prompt`) keep the client-reported score (self/partner assessment
+is not auto-gradable) but normalize `graded_by` and clamp the score into `[0, points]`; every other
+type forces `is_correct = null, graded_by = 'completion'`. No new EXECUTE grant is needed (trigger-
+only function, same convention as `block_direct_lesson_completion()`). The migration also re-grades
+every pre-existing auto-gradable attempt (a no-op `UPDATE ... SET is_correct = is_correct`, since
+`exercise_attempts` has no `updated_at` to touch) and recomputes every existing `lesson_progress`
+row from that corrected data, using `complete_lesson()`'s own aggregation logic inside a
+`set_config('app.trusted_lesson_completion', 'true', true)` block -- an additive, data-preserving
+correction of historical records, not a destructive rewrite, and `completed_at` is deliberately left
+untouched (this is a correction, not a new completion event). Covered by the rewritten
+`tests/integration/lesson-mastery.test.js`, which now drives its fixture through a 100-question
+`reading_comprehension` exercise so 79%/80%/100% mastery outcomes come from genuinely
+correct/incorrect answer mixes, and adds two new cases proving a forged `is_correct`/`score` is
+overwritten on both INSERT and a later UPDATE.
+
+**Bug 3 (brief section 20) -- the admin "Send invitation" button never sent anything.**
+`inviteToBeta()` / `invite_to_beta()` (00015) only ever inserted a `beta_invitations` allow-list
+row; the button's own label claimed an email was sent, when the admin had to share the signup link
+out of band themselves.
+
+**Fix:** a new Edge Function, `supabase/functions/send-beta-invitation`, is now the admin UI's
+invite action. It authorizes the allow-list row (same table, same admin-only RLS posture) and then
+genuinely attempts delivery through Supabase Auth's own `inviteUserByEmail` -- reusing whatever SMTP
+provider is configured for this project's auth emails already (docs/DEPLOYMENT.md Step 1b), so no
+new third-party account or credential was created or is needed. Verified locally end-to-end against
+the real local Supabase stack (migrations applied, Edge Functions served, Mailpit as the local mail
+catcher): `tests/integration/send-beta-invitation.test.js` confirms a sent invitation is actually
+captured as a real email by Mailpit (not just a allow-list row), that a non-admin and an
+unauthenticated caller are both rejected, that an already-registered email is refused with no email
+attempted, and that an invalid email is rejected before the allow-list is touched. New columns on
+`beta_invitations` (`00032_invitation_email_tracking.sql`: `email_status`, `email_sent_at`,
+`email_error`, `email_attempts`, `last_email_attempt_at`) record the real delivery outcome,
+independent of the existing `status` column -- which still only means "an `auth.users` account
+exists," and now can flip to `'accepted'` at *send* time rather than only when a learner completes
+self-service signup, since `inviteUserByEmail` creates the account immediately (unconfirmed) and
+`handle_new_user()` (00015) enforces the same beta gate on it either way. The admin UI
+(`src/app/(app)/admin/page.js`) now shows the real email status and error per invitation, and a
+"Copy signup link" fallback that works regardless of delivery outcome -- a provider-level send
+failure still authorizes the learner (so the fallback is always usable) but is never reported as a
+success. No credentials were created, stored, or requested for this fix; delivery in production
+still depends on the SMTP provider setup docs/DEPLOYMENT.md Step 1b already called a prerequisite.
+
+**Updated test totals after this pass** (local `npx supabase db reset` with all 32 migrations
+applied, then full suites run): unit + integration, `npx vitest run` -- 15 test files, 99 tests, all
+passing (up from 12 files/82 tests recorded above; the increase is `lesson-mastery.test.js`'s
+rewritten/expanded cases plus three new files: `lesson-status.test.js`,
+`progress-consistency.test.js`, `send-beta-invitation.test.js`). `npm run build` (static export)
+succeeds. End-to-end Playwright and the full acceptance checklist were not re-run this pass (see
+"What was not done" below).
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

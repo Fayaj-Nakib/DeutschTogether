@@ -33,7 +33,11 @@ check as `00016` below, now for 19 total migrations.
 - [ ] That first user has signed up, then been promoted to admin via the SQL editor (Step 4) --
       there is no self-service admin path (AGENTS.md rule 3), by design.
 - [ ] After that, every further invitation goes through the app's own Admin > Invitations tab, not
-      the SQL editor again.
+      the SQL editor again. As of `send-beta-invitation` (2026-12-20), that tab genuinely attempts
+      to email the invitation (reusing the SMTP provider from this same section) -- confirm the
+      admin UI shows "email sent", not "email failed", for a real test address; if it shows
+      "failed", the invitation is still authorized and "Copy signup link" still works as a
+      fallback, but delivery itself needs the SMTP provider checked.
 - [ ] Signup email confirmation and the forgot-password/reset-password flow
       (`src/app/forgot-password/page.js`, `src/app/reset-password/page.js`) have each been
       exercised end to end against the **hosted** project (staging counts; local does not) at
@@ -55,9 +59,10 @@ section)
       `00018` in particular revokes `PUBLIC`/`anon` EXECUTE on every application function, so
       confirming it applied *and* that login/signup/invitations still work afterward (the
       ACCEPTANCE_TESTING.md checklist's Modules 1 and 7) matters more than usual for this one.
-- [ ] Verify `delete-account` shows up under Edge Functions on the production project (confirms
-      `[functions.delete-account]` in `supabase/config.toml` was picked up by the automatic
-      deploy) -- do this with a dashboard check, not by invoking the function against production.
+- [ ] Verify `delete-account` **and `send-beta-invitation`** show up under Edge Functions on the
+      production project (confirms both `[functions.*]` entries in `supabase/config.toml` were
+      picked up by the automatic deploy) -- do this with a dashboard check, not by invoking either
+      function against production.
 - [ ] Step 1b: SMTP provider configured (also listed in section A above).
 - [ ] Step 2: curriculum seed -- `npx supabase db push --include-seed --remote` against the
       production project, once, on a database with no real user data yet. (Migrations themselves

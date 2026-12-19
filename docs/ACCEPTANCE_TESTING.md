@@ -35,10 +35,22 @@ re-running after any change that touches auth, RLS, or a user-facing flow.
 ## 1. Signup, confirmation, and first login
 
 - [ ] As the admin, send a beta invitation to Learner A's email via Admin > Invitations (not the
-      SQL editor).
-- [ ] Sign up as Learner A through `/signup` with that email.
-- [ ] Confirmation email arrives, and its link points at the production domain, not `localhost`.
-- [ ] Clicking the confirmation link logs Learner A in (or lands on a page that lets them log in)
+      SQL editor). As of `send-beta-invitation` (2026-12-20), this genuinely attempts to email the
+      invitation, not just authorize it -- confirm the admin UI shows "email sent" (not "email
+      failed") for this address, which requires Step 1b's SMTP provider to already be configured.
+- [ ] **Real invite email path:** confirm the invitation email actually arrives at Learner A's
+      inbox (subject "You've been invited" or similar), and its link points at the production
+      domain, not `localhost`. Click it -- it should land on `/reset-password` already signed in
+      and prompt Learner A to set a password; doing so should let them log in afterward via
+      `/login` with that password. This creates their `auth.users` account at send time, before
+      they've clicked anything, so skip the separate `/signup` step below for this address.
+- [ ] **Fallback path (separate throwaway email, call it Learner A2):** on the admin UI, use "Copy
+      signup link" instead of relying on email, and sign up as Learner A2 through `/signup`
+      manually with that link/email -- confirm this still works end to end (SMTP provider down or
+      misconfigured must never block registration entirely).
+- [ ] Confirmation email arrives for the `/signup` path specifically, and its link points at the
+      production domain, not `localhost`.
+- [ ] Clicking the confirmation link logs Learner A2 in (or lands on a page that lets them log in)
       and reaches `/onboarding`.
 - [ ] Log out, then log back in as Learner A via `/login` -- session persists across a page
       reload.

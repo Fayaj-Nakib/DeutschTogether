@@ -187,7 +187,15 @@ below remains correct for the disposable staging project, and as a manual fallba
 
 ```bash
 npx supabase functions deploy delete-account
+npx supabase functions deploy send-beta-invitation
 ```
+
+**`send-beta-invitation`** (added 2026-12-20, see docs/SECURITY.md's "Comprehensive-overhaul
+brief" section) is what makes the Admin > Invitations tab's "Send invitation" button actually send
+an email, via Supabase Auth's own `inviteUserByEmail` -- it reuses the same SMTP provider configured
+in Step 1b for every other auth email, so there is nothing additional to provision for it. It has
+its own `[functions.send-beta-invitation]` entry in `supabase/config.toml`, so the automatic
+GitHub-integration deploy covers it the same way it covers `delete-account`.
 
 **Correction (verified against the current docs):** no manual secret-setting step is needed here.
 Every hosted Edge Function already has `SUPABASE_URL`, `SUPABASE_DB_URL`, and the service-role key
@@ -225,6 +233,10 @@ on conflict (user_id) do update set role = 'admin';
 
 From that point on, every further invitation can go through the app's own Admin > Invitations tab
 instead of the SQL editor -- the bootstrap step above is only needed once, for the first account.
+That tab now genuinely emails an invitation (via `send-beta-invitation`, see above) as long as
+Step 1b's SMTP provider is configured; if it isn't, or delivery fails for any reason, the
+invitation is still authorized and the tab's "Copy signup link" action lets the admin share the
+signup link directly instead, the same manual workflow this step just performed by hand.
 
 ## Step 5: build and host the static frontend
 
@@ -249,11 +261,13 @@ is chosen:
   file with real values filled in (both stay in the host's own environment-variable UI, or in a
   local `.env.staging.local`/`.env.production.local`, which `.gitignore` already excludes).
 - In Supabase Auth settings, set the **Site URL** to the deployed site's URL and add it (plus
-  `<site>/reset-password`, which `forgot-password/page.js` builds its redirect link to) to the
-  allowed **Redirect URLs** -- otherwise both signup confirmation links and password-reset links
-  will point back at `localhost`. If a custom SMTP provider's link-tracking rewrites these URLs
-  (see Step 1b), the one-time token in them can break before the learner ever clicks it, which is
-  exactly why Supabase's docs recommend disabling tracking for the auth-email template specifically.
+  `<site>/reset-password`, which `forgot-password/page.js` builds its redirect link to, and which
+  `send-beta-invitation` also redirects invited learners to, to set their initial password) to the
+  allowed **Redirect URLs** -- otherwise signup confirmation links, password-reset links, and
+  invitation links will all point back at `localhost`. If a custom SMTP provider's link-tracking
+  rewrites these URLs (see Step 1b), the one-time token in them can break before the learner ever
+  clicks it, which is exactly why Supabase's docs recommend disabling tracking for the auth-email
+  template specifically.
 
 ## Step 6: re-verify before calling it live
 
