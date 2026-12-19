@@ -66,23 +66,44 @@ export function freshEmail(prefix = "e2e") {
 }
 
 /**
- * Opens the mobile hamburger menu if it's visible (no-op on desktop
- * viewports). Waits for the app shell to finish its auth-loading skeleton
- * first -- found during the beta-readiness audit: calling this right
- * after a page.reload() could check visibility at the exact instant
- * neither shell variant had rendered yet, mistaking "still loading" for
- * "desktop viewport, no hamburger needed" and failing the subsequent nav
- * click outright.
+ * Waits for the authenticated app shell (the layout wrapping every page
+ * under (app)/) to have actually painted -- either its desktop sidebar nav
+ * or its mobile hamburger button, whichever this viewport renders -- and
+ * returns which one appeared.
+ *
+ * Reaching a protected route's URL is not the same as the shell being
+ * ready to interact with: useRequireAuth keeps the layout on a skeleton
+ * until AuthProvider's session+profile+role fetch resolves (always at
+ * least one network round trip; a full one on a hard page.goto/reload,
+ * since that remounts AuthProvider from scratch rather than reusing an
+ * already-warm in-memory session from client-side navigation). Asserting
+ * on a nav element with only the default assertion timeout, right after a
+ * URL match, intermittently failed under system load for exactly this
+ * reason (see docs/BETA_READINESS_REPORT.md's test-reliability section) --
+ * not a bug in the redirect/guard logic itself, which is correct, just
+ * genuinely slower than 5s in that situation. This makes the real
+ * precondition explicit and waits for it directly, with a timeout sized
+ * for a full reauth round trip rather than a cheap client-side check.
  */
-export async function openNavIfMobile(page) {
+export async function waitForAppShell(page, { timeout = 20000 } = {}) {
   const hamburger = page.getByRole("button", { name: "Open navigation" });
   const desktopNav = page.getByRole("link", { name: "Dashboard" });
-  await Promise.race([
-    hamburger.waitFor({ state: "visible" }).catch(() => {}),
-    desktopNav.waitFor({ state: "visible" }).catch(() => {}),
+  const winner = await Promise.race([
+    hamburger.waitFor({ state: "visible", timeout }).then(() => "mobile"),
+    desktopNav.waitFor({ state: "visible", timeout }).then(() => "desktop"),
   ]);
-  if (await hamburger.isVisible().catch(() => false)) {
-    await hamburger.click();
+  return winner;
+}
+
+/**
+ * Opens the mobile hamburger menu if it's visible (no-op on desktop
+ * viewports). Waits for the app shell to actually be ready first -- see
+ * waitForAppShell.
+ */
+export async function openNavIfMobile(page) {
+  const variant = await waitForAppShell(page);
+  if (variant === "mobile") {
+    await page.getByRole("button", { name: "Open navigation" }).click();
   }
 }
 
@@ -111,4 +132,7 @@ export async function signUpAndOnboard(page, { displayName, email, password = "T
   await page.waitForURL("**/onboarding", { timeout: 15000 });
   await page.getByRole("button", { name: "Start learning" }).click();
   await page.waitForURL("**/dashboard", { timeout: 15000 });
+  // Every test built on this helper should start from a shell that has
+  // actually painted, not just a URL match -- see waitForAppShell.
+  await waitForAppShell(page);
 }

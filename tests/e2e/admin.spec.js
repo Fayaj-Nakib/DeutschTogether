@@ -5,10 +5,21 @@ test.skip(!adminTestClient(), "Admin E2E tests need .env.test.local -- copy .env
 
 test("a non-admin is redirected away from the admin page", async ({ page }) => {
   const email = freshEmail("nonadmin");
-  await signUpAndOnboard(page, { displayName: "Regular Learner", email });
+  await test.step("sign up as a regular (non-admin) learner", async () => {
+    await signUpAndOnboard(page, { displayName: "Regular Learner", email });
+  });
 
-  await page.goto("/admin");
-  await page.waitForURL("**/dashboard");
+  await test.step("request /admin directly and expect a redirect to /dashboard", async () => {
+    // page.goto (unlike a client-side <Link> navigation) remounts the whole
+    // React tree, so AuthProvider has to redo its session+profile+role fetch
+    // from scratch before useRequireAuth can even decide to redirect. That's
+    // a genuine extra network round trip on top of the one signUpAndOnboard
+    // already waited out, so this needs more than the default action
+    // timeout under load -- see docs/BETA_READINESS_REPORT.md's
+    // test-reliability section for the full root-cause writeup.
+    await page.goto("/admin");
+    await page.waitForURL("**/dashboard", { timeout: 20000 });
+  });
 });
 
 test("an admin can view metrics, publish content, and manage resources", async ({ page }) => {
