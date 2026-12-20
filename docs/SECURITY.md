@@ -861,6 +861,51 @@ rejected, same as the raw RPC already was. Full suite after this pass: `npx vite
 files, **122/122** passing. `npx eslint .` -- clean. `npm run build` -- succeeds. Nothing applied
 to the hosted project.
 
+## Competency flashcards: extending retention past vocabulary (2026-12-20)
+
+Phase 5 of the redesign brief: the SM-2 scheduler (`src/lib/srs.js`, `flashcards`/`flashcard_reviews`)
+was generalised to competency items back in `00036_retention_and_curriculum_versioning.sql`
+(`flashcards.competency_id`, nullable `vocabulary_id`, a CHECK requiring exactly one of the two), but
+nothing in the app actually used that column -- the schema supported it, the UI did not. This closes
+that gap end to end.
+
+**Generation**: a new `scheduleCompetencyReview(supabase, userId, progressRows)` in
+`src/lib/queries/competencies.js` takes the `competency_progress` row(s) a learn-page completion just
+produced and upserts a `flashcards` row (`competency_id` set, `vocabulary_id` null) for any competency
+that has just reached `'demonstrated'` or `'verified'` -- never for `'practiced'`, so a competency only
+enters the review queue once it has genuinely independent evidence (00038's bar: two independent
+successes, or one professionally-assessed one), not after a single pass. It mirrors
+`addVocabularyToFlashcards`' existing upsert exactly (`onConflict: "user_id,competency_id",
+ignoreDuplicates: true`, using the unique constraint 00036 already added), so calling it again later --
+e.g. when the same competency goes on to reach `'verified'` -- is a no-op rather than a duplicate card.
+
+To make this possible, `syncCompetencyEvidenceForAttempt` (`src/lib/queries/curriculum.js`) now
+*returns* the `competency_progress` row(s) the underlying RPCs (`sync_objective_evidence`,
+`record_self_assessment`) already compute and return, instead of discarding them. `src/app/(app)/
+learn/page.js`'s `handleComplete` passes that straight into `scheduleCompetencyReview` right after the
+existing evidence-sync call -- no new RPC, no new authorization logic: the status ladder itself is
+still entirely owned by the SECURITY DEFINER functions in `00035`, as before.
+
+**Review surface**: `loadDueFlashcards` (`src/lib/queries/vocabulary.js`) now also selects the
+`competencies(id, code, mode, title, description)` relation alongside the existing `vocabulary(*)`
+one. `src/app/(app)/practice/page.js` branches on which relation is populated: a competency card shows
+its title and mode badge face-down, then its own CEFR can-do `description` as the "try it again from
+memory" prompt face-up, instead of a German word and its translation. `reviewFlashcard` needed no
+change at all -- it only ever reads/writes the SM-2 columns (`repetitions`, `ease_factor`,
+`interval_days`, `due_at`), which are identical for either kind of card.
+
+**Testing**: `tests/integration/competency-flashcard-wiring.test.js` (new, 2 tests) exercises the real
+query-layer functions against a genuine local learner: confirms no flashcard is created while a
+competency is merely `'practiced'`; confirms one *is* created, with `vocabulary_id` null and an
+already-due `due_at`, the instant a second, distinct exercise makes it `'demonstrated'`; confirms
+calling `scheduleCompetencyReview` again does not create a duplicate row; confirms the real
+`loadDueFlashcards()` the practice page calls surfaces it with `competencies` populated and
+`vocabulary` null; confirms the real `reviewFlashcard()` the practice page calls reschedules it like
+any other card. Full suite after this pass: `npx vitest run` -- 19 files, **124/124** passing. `npx
+eslint .` -- clean (two `react/no-unescaped-entities` errors in the new practice-page copy were fixed
+before this run, not left for a later pass). `npm run build` -- succeeds. Nothing applied to the
+hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

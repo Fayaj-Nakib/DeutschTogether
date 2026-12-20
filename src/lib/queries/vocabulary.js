@@ -3,7 +3,7 @@ import { computeNextReview } from "@/lib/srs";
 export async function loadDueFlashcards(supabase, userId, limit = 20) {
   const { data, error } = await supabase
     .from("flashcards")
-    .select("*, vocabulary(*)")
+    .select("*, vocabulary(*), competencies(id, code, mode, title, description)")
     .eq("user_id", userId)
     .lte("due_at", new Date().toISOString())
     .order("due_at", { ascending: true })

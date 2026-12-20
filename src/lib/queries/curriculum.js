@@ -111,15 +111,21 @@ export async function recordAttempt(supabase, { userId, exerciseId, dailyAssignm
  * Never throws into the caller's completion flow: a tagging gap or a
  * transient RPC failure here must not block recording the attempt or
  * completing the lesson, which already succeeded by the time this runs.
+ *
+ * Returns the resulting competency_progress row(s) (possibly empty), so a
+ * caller can act on a status that just changed -- e.g. scheduling a
+ * competency for spaced review the moment it first reaches 'demonstrated'
+ * (see scheduleCompetencyReview in queries/competencies.js).
  */
 export async function syncCompetencyEvidenceForAttempt(supabase, { exercise, attempt, result }) {
   const tags = exercise?.exercise_competencies ?? [];
-  if (tags.length === 0) return;
+  if (tags.length === 0) return [];
 
   try {
     if (result.gradable) {
-      await supabase.rpc("sync_objective_evidence", { p_exercise_attempt_id: attempt.id });
-      return;
+      const { data, error } = await supabase.rpc("sync_objective_evidence", { p_exercise_attempt_id: attempt.id });
+      if (error) throw error;
+      return data ?? [];
     }
     // Subjective (writing_prompt/speaking_prompt) exercises: only log
     // self-assessed evidence when a rubric was actually checked off
@@ -127,9 +133,9 @@ export async function syncCompetencyEvidenceForAttempt(supabase, { exercise, att
     // criterion was met, per docs/SECURITY.md's self-assessment ceiling:
     // this is still only ever self_assessed evidence, which can move a
     // competency to 'practiced' at most, never past it on its own.
-    if (result.score === null || result.score === undefined) return;
+    if (result.score === null || result.score === undefined) return [];
     const succeeded = result.maxScore ? result.score >= result.maxScore : result.score > 0;
-    await Promise.all(
+    const results = await Promise.all(
       tags.map((tag) =>
         supabase.rpc("record_self_assessment", {
           p_competency_id: tag.competency_id,
@@ -138,9 +144,11 @@ export async function syncCompetencyEvidenceForAttempt(supabase, { exercise, att
         })
       )
     );
+    return results.map((r) => r.data).filter(Boolean);
   } catch {
     // Best-effort: competency evidence is a secondary, additive signal:
     // see this function's own doc comment above.
+    return [];
   }
 }
 

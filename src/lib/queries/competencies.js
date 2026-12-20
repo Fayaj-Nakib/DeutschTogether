@@ -61,3 +61,26 @@ export async function recordPartnerAssessment(supabase, { subjectUserId, compete
   if (error) throw error;
   return data;
 }
+
+// Phase 5 of the redesign brief: "nothing yet generates or surfaces a
+// competency/grammar flashcard in the practice UI" -- this closes that gap
+// by scheduling a competency for the same SM-2 review queue vocabulary
+// already uses, the moment it first reaches 'demonstrated' or 'verified'
+// (00035's genuinely-independent-evidence bar, not a single pass). Mirrors
+// addVocabularyToFlashcards' upsert exactly (curriculum.js): `vocabulary_id`
+// stays null, which is what the flashcards_subject_check CHECK (00036)
+// requires for a competency-backed card, and the (user_id, competency_id)
+// unique constraint it also added makes this upsert idempotent -- calling
+// it again for an already-scheduled competency changes nothing.
+export async function scheduleCompetencyReview(supabase, userId, progressRows) {
+  const competencyIds = (progressRows ?? [])
+    .filter((row) => row && (row.status === "demonstrated" || row.status === "verified"))
+    .map((row) => row.competency_id);
+  if (competencyIds.length === 0) return;
+
+  const rows = competencyIds.map((competency_id) => ({ user_id: userId, competency_id }));
+  const { error } = await supabase
+    .from("flashcards")
+    .upsert(rows, { onConflict: "user_id,competency_id", ignoreDuplicates: true });
+  if (error) throw error;
+}

@@ -116,10 +116,18 @@ a "competency-based learning session," or should be split into smaller, more foc
 
 - [x] `flashcards`/`flashcard_reviews` SM-2 scheduler extended to accept a `competency_id` instead
       of only a `vocabulary_id` (`00036`), with a CHECK constraint requiring exactly one.
-- [ ] **Nothing yet generates or surfaces a competency/grammar flashcard in the actual
-      practice/review UI.** The schema accepts them; no code path creates one. This is a real,
-      not-yet-closed gap, not a documentation nicety.
-- [ ] Grammar-pattern and fixed-expression review items: not designed or implemented.
+- [x] **Competency flashcards now generate and surface in the real practice/review UI.**
+      `scheduleCompetencyReview()` (`src/lib/queries/competencies.js`) upserts a flashcard the
+      instant a competency reaches `'demonstrated'`/`'verified'` (never at `'practiced'`), called
+      from `handleComplete` in `src/app/(app)/learn/page.js` right after
+      `syncCompetencyEvidenceForAttempt` (which now returns the resulting `competency_progress`
+      rows instead of discarding them). `loadDueFlashcards` selects the `competencies(...)`
+      relation too; `src/app/(app)/practice/page.js` branches rendering on which relation is
+      populated. `reviewFlashcard` needed no change -- SM-2 columns are identical either way. See
+      docs/SECURITY.md's "Competency flashcards" section (2026-12-20) and
+      `tests/integration/competency-flashcard-wiring.test.js` (2 new tests).
+- [ ] Grammar-pattern and fixed-expression review items (as their own flashcard subject, distinct
+      from a competency or a vocabulary word): not designed or implemented.
 - [ ] Targeted mistake remediation beyond what predates this session: not reviewed this session.
 
 ## Phase 6 -- listening, speaking, writing, partner learning
@@ -215,3 +223,10 @@ a "competency-based learning session," or should be split into smaller, more foc
   connectors' first introduction to week 6, reinforcing in week 15, with week 16 now genuine
   revision instead of a disguised first introduction. No other grammar/accuracy errors found in
   this pass across weeks 2-16.
+- 2026-12-20: Built the partner-assessment submission UI (`PartnerAssessmentDialog` on the groups
+  page) -- `record_partner_assessment()` (00035) had been fully tested at the database layer since
+  that migration but had no UI front door. See docs/SECURITY.md's "Partner-assessment UI" section.
+- 2026-12-20: Closed the Phase 5 flashcard gap: `scheduleCompetencyReview()` now schedules a real,
+  reviewable SM-2 flashcard the moment a competency reaches `'demonstrated'`/`'verified'`, and
+  `src/app/(app)/practice/page.js` renders it. See docs/SECURITY.md's "Competency flashcards"
+  section.

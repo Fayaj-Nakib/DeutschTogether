@@ -19,6 +19,7 @@ import {
   getNextLessonId,
   addVocabularyToFlashcards,
 } from "@/lib/queries/curriculum";
+import { scheduleCompetencyReview } from "@/lib/queries/competencies";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -247,7 +248,8 @@ function LessonDetail({ lessonId }) {
         gradedBy: result.assessmentMethod,
       });
 
-      await syncCompetencyEvidenceForAttempt(supabase, { exercise, attempt, result });
+      const progressRows = await syncCompetencyEvidenceForAttempt(supabase, { exercise, attempt, result });
+      await scheduleCompetencyReview(supabase, user.id, progressRows);
 
       if (result.gradable && result.isCorrect === false) {
         await logMistake(supabase, {

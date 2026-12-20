@@ -5,8 +5,10 @@ import { useAuth } from "@/components/providers/auth-provider";
 import { useAsyncData } from "@/hooks/use-async-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { loadDueFlashcards, reviewFlashcard } from "@/lib/queries/vocabulary";
+import { COMPETENCY_MODE_LABEL } from "@/lib/queries/competencies";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
 import { SpeakButton } from "@/components/exercises/speak-button";
@@ -54,8 +56,9 @@ export default function PracticePage() {
           {reviewedCount > 0 ? `Reviewed ${reviewedCount} card${reviewedCount === 1 ? "" : "s"}!` : "No reviews due right now"}
         </h1>
         <p className="text-muted-foreground max-w-sm">
-          New words are added automatically as you complete vocabulary exercises in Learn. Come back
-          later, or add your own words on the Vocabulary page.
+          New words are added automatically as you complete vocabulary exercises in Learn, and a
+          skill joins this queue too once you&apos;ve genuinely demonstrated it. Come back later, or
+          add your own words on the Vocabulary page.
         </p>
       </div>
     );
@@ -63,17 +66,33 @@ export default function PracticePage() {
 
   const card = queue[0];
   const vocab = card.vocabulary;
+  const competency = card.competencies;
 
   return (
     <div className="mx-auto max-w-lg space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Vocabulary review</h1>
+        <h1 className="text-xl font-bold">{competency ? "Review" : "Vocabulary review"}</h1>
         <span className="text-sm text-muted-foreground">{queue.length} remaining</span>
       </div>
 
       <Card className="min-h-56 flex items-center justify-center cursor-pointer select-none" onClick={() => setFlipped((f) => !f)}>
         <CardContent className="pt-6 text-center space-y-3">
-          {!flipped ? (
+          {competency ? (
+            !flipped ? (
+              <>
+                <Badge variant="outline">{COMPETENCY_MODE_LABEL[competency.mode] ?? competency.mode}</Badge>
+                <p className="text-xl font-bold">{competency.title}</p>
+                <p className="text-xs text-muted-foreground pt-2">
+                  Tap to see the can-do statement, then try it again from memory.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">You&apos;ve already demonstrated this. Can you still do it?</p>
+                <p className="text-base">{competency.description}</p>
+              </>
+            )
+          ) : !flipped ? (
             <>
               <p className="text-3xl font-bold">
                 {vocab.article ? `${vocab.article} ` : ""}{vocab.german_word}
@@ -108,7 +127,11 @@ export default function PracticePage() {
         </div>
       )}
       {!flipped && (
-        <p className="text-center text-sm text-muted-foreground">Flip the card, then rate how well you recalled it.</p>
+        <p className="text-center text-sm text-muted-foreground">
+          {competency
+            ? "Flip the card, then rate how confidently you could still do this."
+            : "Flip the card, then rate how well you recalled it."}
+        </p>
       )}
     </div>
   );
