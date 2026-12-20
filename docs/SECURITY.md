@@ -1760,6 +1760,71 @@ fixes: **46/46 passing** on both projects (now 48 tests with the new one, all pa
 otherwise: fresh `npx supabase db reset`, `npx vitest run` -- 26 files, 159/159 passing,
 `npx eslint .` -- clean, `npm run build` -- succeeds. Nothing applied to the hosted project.
 
+## Critical production deployment gap: the redesigned curriculum has never reached the hosted database (2026-12-20, later the same day)
+
+**What was found (a source-code review by the user, not self-discovered)**: every piece of this
+session's redesigned curriculum content -- the competency framework, `competency_prerequisites`,
+`grammar_patterns`, the lesson-granularity split, and the new checkpoint/practice assessments --
+was built by editing `supabase/seed.sql`. Per "Automated deployment architecture" in
+docs/DEPLOYMENT.md, the GitHub-triggered automatic deploy runs `supabase db push --remote`
+(migrations/schema only) and **never** runs `seed.sql`; seeding a hosted project is a separate,
+one-time manual step (`db push --include-seed --remote`) that this project's hosted database went
+through exactly once, at bootstrap, with the *pre-redesign* curriculum, before this redesign
+existed. Real learner accounts and progress now sit on top of that pre-redesign curriculum.
+**Every curriculum change this redesign made has therefore stayed local-only; none of it has ever
+reached the hosted database**, regardless of what any earlier pass's own "verified locally" claims
+correctly said (those claims were accurate about *local* verification; they did not claim hosted
+deployment, but did not surface this gap either). Re-running `seed.sql`'s one-time seed step is
+not a fix: its own idempotency guard returns immediately if an A1 course already exists, skipping
+*all* content below that point -- old and new alike -- so it would add nothing to hosted as-is.
+
+**What changed**: `supabase/migrations/00041_curriculum_production_transition.sql` defines
+`public.apply_curriculum_transition()`, an additive, idempotent `SECURITY DEFINER` SQL function
+(not called from `seed.sql`, and not called by this session against any hosted database) that
+upgrades an *existing* A1 course in place: finds it by `cefr_level_id` rather than by title (see
+the next paragraph), adds the competency framework/prerequisites/grammar patterns and their
+exercise tagging, splits each of weeks 2-16's one original lesson into the two redesigned halves
+*in place* (the original row keeps its id; only the new second lesson is a new row, and only the
+later exercises are repointed to it by `exercise_id`, which every attempt/mastery table keys on,
+not `lesson_id`), adds the week-17 unit and the four new assessments if missing, and never deletes,
+truncates, or touches any learner-owned table. See docs/DEPLOYMENT.md's new "Applying the
+curriculum transition to an existing (hosted) database" section for the exact procedure, the
+acceptance-check queries, and the full local verification this paragraph summarizes.
+
+**Also fixed**: `seed.sql`'s idempotency guard matched an exact course title string
+(`'A1 Foundations'`), but that title had already changed once in this project's own history
+(`'A1 Foundations - 16-Week Plan'` -> `'A1 Foundations'`, this session's own calendar-de-emphasis
+work) -- entirely locally, since the only seeding the hosted project has ever had was *before* that
+rename. A title-exact guard run against hosted would not have recognized the existing course under
+its real (old) title and would have inserted a duplicate. The guard now matches on `cefr_level_id`
+existence alone; there is only ever one A1 course, so no information is lost by dropping the title
+check.
+
+**Verification (local only, exactly per this task's own constraint -- nothing run against
+hosted)**: reset a local database to a fresh, never-seeded state and confirmed
+`apply_curriculum_transition()` logs a notice and returns without error (no A1 course exists yet
+to transition). Reset again, let `seed.sql` apply its full current content, then called the
+function once: identical row counts before and after (no duplication against an
+already-fully-redesigned database), and a second call produced identical counts again (confirming
+re-application safety). Built a disposable fixture that reverts a freshly-seeded database to a
+faithful pre-redesign shape -- deletes the entire competency/grammar-pattern framework and the
+week-17 unit, re-merges each week 2-16's two lessons back into their original single row, reverts
+the course title to its real old value -- and adds one representative learner: enrolled, with
+`lesson_progress` on the week-1 and week-2 (merged) lessons, `exercise_attempts` specifically on
+the exercises the split later moves into the new "Part 2" lesson, and a `flashcards`/
+`flashcard_reviews` pair. Calling the function against that fixture once produced row counts
+identical to the fresh-database case (1 course/17 modules/34 lessons/187 exercises/7 assessments/
+27 competencies/21 prerequisites/16 grammar patterns/472 exercise-competency tags/53
+exercise-grammar-pattern tags), corrected the course title, and left the fixture's learner data
+intact and correctly repointed: the week-2 `lesson_progress` row still referenced the same lesson
+id (now "Part 1 of 2"), with its original score and `completed` status preserved; the two
+`exercise_attempts` on exercises the split moved now correctly showed the new "Part 2" lesson's id,
+tracked throughout by their unchanged `exercise_id`; the flashcard's vocabulary row, never moved by
+the split, was untouched. A second call against the now-transitioned fixture again produced
+identical counts. Full suite re-verified after both the migration and the `seed.sql` guard fix:
+fresh `npx supabase db reset`, `npm run test` -- 159/159 passing. Nothing in this section was run
+against the hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

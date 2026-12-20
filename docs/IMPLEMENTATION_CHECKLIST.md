@@ -616,3 +616,34 @@ a "competency-based learning session," or should be split into smaller, more foc
   Item 5 of that governing message (the full interface redesign) remains open; item 7's broader
   scope (invitation/assessment/progression/retention requirements beyond the one authentication
   gap found and fixed here) has not been exhaustively re-audited.
+- 2026-12-20: A source-code review (by the user) identified a critical production deployment gap
+  superseding the above: all commits through `8736d76` had been pushed to `origin/main`, but every
+  piece of this session's redesigned curriculum content lived only in `supabase/seed.sql`, which
+  the automatic GitHub-triggered deploy never runs against the hosted project (only migrations
+  do) -- the hosted database was seeded once, at bootstrap, with the pre-redesign curriculum, and
+  has had real learner data on top of it ever since. None of this session's curriculum work had
+  ever reached it. Implemented `supabase/migrations/00041_curriculum_production_transition.sql`
+  (`public.apply_curriculum_transition()`): an additive, idempotent `SECURITY DEFINER` function
+  that upgrades an existing A1 course in place -- adds the competency framework/prerequisites/
+  grammar patterns, splits each of weeks 2-16's single lesson into its two redesigned halves
+  in-place (original row id preserved; later exercises repointed by `exercise_id`), adds week 17
+  and the four new assessments if missing -- without deleting or truncating anything, and without
+  touching any learner-owned table. Also fixed `seed.sql`'s idempotency guard, which matched an
+  exact course title string that had already drifted once in this project's own local history and
+  would not have recognized the real hosted course under its actual (older) title. Verified
+  locally against both a fresh database (safe no-op) and a disposable fixture deliberately built to
+  simulate the real hosted pre-redesign state, complete with representative learner data
+  (enrollment, lesson_progress, exercise_attempts on exercises the split later repoints, flashcard
+  reviews) -- confirmed the transition produces identical results to a fresh `seed.sql` run, is
+  safe to re-apply (run twice, identical counts both times), and leaves every learner-owned row
+  intact and correctly repointed where the split moved an exercise. Documented the exact
+  production procedure and acceptance-check queries in docs/DEPLOYMENT.md's new "Applying the
+  curriculum transition to an existing (hosted) database" section. Verified: fresh
+  `npx supabase db reset`, `npm run test` -- 159/159 passing. Per this task's explicit constraint,
+  the migration was **not** run against the hosted project -- only defining the function (ordinary
+  schema deploy) is covered by the existing automatic pipeline; invoking it against hosted data
+  remains a deliberate, approval-gated manual step. See docs/SECURITY.md's "Critical production
+  deployment gap: the redesigned curriculum has never reached the hosted database" section.
+  Per the governing message's own sequencing, this was done before resuming the remaining
+  interface redesign, planner improvements, authentication verification and release documentation
+  -- all of which remain open.

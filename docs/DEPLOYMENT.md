@@ -154,16 +154,26 @@ real `on conflict ... do update` -- the course, its 16 modules, and every lesson
 vocabulary/resource/assessment row had no natural unique key to put one on, so re-running
 `seed.sql` against a database that already had them would have inserted a second, fully duplicate
 copy of the entire curriculum every time, silently. `seed.sql` now checks once, right after the
-language/CEFR rows, whether its one course ("A1 Foundations") already exists for A1
--- if so, it logs a notice and returns immediately, before creating anything else. Verified by
-hand: reset the local database once (seed applies normally), then piped `seed.sql` into the same
-database a second time directly -- course/module/lesson/exercise/vocabulary counts were identical
-before and after, and the notice printed. This makes the whole file safe to run more than once
-against the same project, which matters because `db push --include-seed --remote` is always a
-deliberate, manual command (the GitHub integration never runs `seed.sql` automatically -- see
-above), but a realistic one to run again later by hand, on purpose, more than once against the
-same project (adding week 7, fixing a typo in an exercise, re-seeding the disposable staging
-project after tearing it down and recreating it, etc.), not just once at bootstrap.
+language/CEFR rows, whether an A1 course already exists at all -- if so, it logs a notice and
+returns immediately, before creating anything else. Verified by hand: reset the local database
+once (seed applies normally), then piped `seed.sql` into the same database a second time directly
+-- course/module/lesson/exercise/vocabulary counts were identical before and after, and the notice
+printed. This makes the whole file safe to run more than once against the same project, which
+matters because `db push --include-seed --remote` is always a deliberate, manual command (the
+GitHub integration never runs `seed.sql` automatically -- see above), but a realistic one to run
+again later by hand, on purpose, more than once against the same project (adding week 7, fixing a
+typo in an exercise, re-seeding the disposable staging project after tearing it down and
+recreating it, etc.), not just once at bootstrap.
+
+**Correction (2026-12-20, source-code review): this guard is matched on `cefr_level_id` alone, not
+on an exact course title string.** It used to check `title = 'A1 Foundations'`; that string had
+already drifted once in this project's own history (`'A1 Foundations - 16-Week Plan'` ->
+`'A1 Foundations'`, de-emphasizing calendar-week framing), entirely within the local dev database
+-- the hosted project was seeded once, at bootstrap, before that rename, and was never re-seeded
+since (see "Applying the curriculum transition to an existing (hosted) database" below). A
+title-exact guard run against hosted would not have recognized the existing course under its old
+title at all, and would have inserted a second, duplicate one. There is only ever one A1 course,
+so matching on `cefr_level_id` existence alone is both simpler and actually correct.
 
 **Separation from test fixtures:** `seed.sql` only ever inserts into pure reference/curriculum
 tables (`languages`, `cefr_levels`, `courses`, `modules`, `lessons`, `exercises`, `vocabulary`,
@@ -176,6 +186,104 @@ create a test account or test data, and deleting test data never touches real cu
 Still review `seed.sql` once before the very first run on a new hosted project, and never run it
 as a reflex against a project that already has real learner data without reviewing what it would
 touch first -- the guard above stops *duplication*, it is not a substitute for reading a diff.
+
+## Applying the curriculum transition to an existing (hosted) database
+
+**The production deployment gap this closes (2026-12-20):** most of the competency-based redesign
+-- the 27-item competency framework, `competency_prerequisites`, the 16 `grammar_patterns`, the
+"Learn the Basics" / "Put It Into Practice" lesson split for weeks 2-16, the new week-17 unit, and
+four new checkpoint/practice assessments -- was built entirely by editing `supabase/seed.sql`. Per
+"Step 2" above, the automatic GitHub-integration deploy only ever runs `supabase db push --remote`
+(migrations, schema only); it has never run `seed.sql`, automatically or otherwise, against the
+hosted project. The hosted project was seeded exactly once, at initial bootstrap, with the
+*pre-redesign* curriculum, and has had real learner accounts and progress on top of it ever since.
+Every curriculum change made by editing `seed.sql` during this redesign -- in every session that
+did so -- has therefore stayed local-only; none of it has ever reached the hosted database.
+
+Re-running `seed.sql`'s `--include-seed --remote` step is not the fix: `seed.sql`'s own guard
+(just above) is a single all-or-nothing check -- if an A1 course already exists, it returns
+immediately, skipping *all* content below that point, old and new alike, so it would add nothing.
+Even if the guard were removed, `seed.sql` has no way to add the new content without either
+duplicating the course/modules/lessons that already exist, or blindly re-inserting vocabulary and
+exercises that already exist.
+
+**The fix:** `supabase/migrations/00041_curriculum_production_transition.sql` defines
+`public.apply_curriculum_transition()`, a `SECURITY DEFINER` SQL function, additive and idempotent,
+that upgrades an *existing* A1 course in place rather than re-seeding from scratch. It finds the
+course by `cefr_level_id` (not by title -- see the correction above), corrects the title/
+description, adds the 27 competencies/21 prerequisites/16 grammar patterns and re-tags every
+evidence-bearing exercise with them, splits each of weeks 2-16's single original lesson into its
+two redesigned halves *in place* (the original lesson row keeps its id; only a new second lesson
+is inserted, and only the later exercises are repointed to it by `exercise_id`), and adds the
+week-17 unit and the four new assessments if missing. It never deletes or truncates anything, and
+never touches a learner-owned table (`enrollments`, `lesson_progress`, `exercise_attempts`,
+`flashcards`, `flashcard_reviews`, `mistake_logs`, `competency_progress`, `assessment_attempts`,
+group membership, ...) at all. See the migration file's own header comment for the full design
+rationale, including why the function is self-contained rather than calling into `seed.sql` (it
+must also work against a database `seed.sql` never runs against).
+
+Applying the migration itself (`supabase db push --remote`, same as any other migration, already
+covered by the automatic deploy) only *defines* the function -- it changes no data by itself, on
+any database, hosted included. Actually transitioning hosted's data requires one further,
+deliberate step that this repository never runs for you:
+
+```sql
+-- Run once, by hand, against the hosted project (SQL Editor, or psql via
+-- `npx supabase db execute` / a direct connection string) -- after
+-- `supabase db push --remote` has applied 00041 so the function exists,
+-- and after taking a backup (see "Backups" below: `supabase db dump
+-- --remote --data-only`). Review the migration file before running this
+-- against a database with real learner data.
+select public.apply_curriculum_transition();
+```
+
+**Acceptance checks**, run against the hosted project immediately after (all read-only):
+
+```sql
+-- 1. Exactly one A1 course, titled 'A1 Foundations' (not the old
+--    "- 16-Week Plan" suffix), 17 modules.
+select title, (select count(*) from modules where course_id = courses.id) as module_count
+from courses join cefr_levels on cefr_levels.id = courses.cefr_level_id
+where cefr_levels.code = 'A1';
+
+-- 2. 34 lessons (17 modules x 2), 7 assessments, 27 competencies, 21
+--    competency_prerequisites, 16 grammar_patterns.
+select
+  (select count(*) from lessons) as lessons,
+  (select count(*) from assessments) as assessments,
+  (select count(*) from competencies) as competencies,
+  (select count(*) from competency_prerequisites) as prerequisites,
+  (select count(*) from grammar_patterns) as grammar_patterns;
+
+-- 3. No learner's lesson_progress or exercise_attempts row was orphaned
+--    (every one must still resolve to an existing lesson/exercise --
+--    this returns zero rows if nothing broke).
+select * from lesson_progress where lesson_id not in (select id from lessons)
+union all
+select * from exercise_attempts where exercise_id not in (select id from exercises);
+```
+
+A confirmed-safe local rehearsal of exactly this (not merely claimed -- run this session): reset a
+local database, then run a disposable script that reverts it to a faithful pre-redesign shape
+(drops the competency/grammar-pattern framework and the week-17 unit entirely, re-merges each
+week 2-16's two lessons back into the single original row, reverts the course title to
+`'A1 Foundations - 16-Week Plan'`) and inserts a representative learner -- enrolled, with completed
+`lesson_progress`, `exercise_attempts` on exercises that the split later moves to the new "Part 2"
+lesson, and a `flashcards`/`flashcard_reviews` pair. Calling `apply_curriculum_transition()` against
+that database once produced row counts identical to a fresh database seeded directly from the
+current `seed.sql` (1 course/17 modules/34 lessons/187 exercises/7 assessments/27 competencies/21
+prerequisites/16 grammar patterns/472 exercise-competency tags/53 exercise-grammar-pattern tags),
+corrected the course title, and left every one of the fixture's learner-owned rows intact: the
+`lesson_progress` row for the split week still pointed at the same lesson id (now "Part 1") with
+its original score and `completed` status; the `exercise_attempts` for the two exercises the split
+moved to "Part 2" now correctly showed that lesson's new id, keyed throughout by their unchanged
+`exercise_id`; the flashcard's vocabulary row was untouched. Calling the function a second time
+against the already-transitioned database produced byte-identical counts (confirming
+re-application safety), and calling it against a database with no A1 course at all (a genuinely
+fresh database, before `seed.sql` runs) logged a notice and returned without error. The full local
+test suite (`npx supabase db reset && npm run test`, 159/159) and `npm run build` were re-verified
+clean after adding the migration; the migration was deliberately **not** run against the hosted
+project itself anywhere in this process, per this task's own constraint.
 
 ## Step 3: deploy the Edge Function
 

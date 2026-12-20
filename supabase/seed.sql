@@ -219,11 +219,19 @@ begin
   -- resources + assessments every single time, rather than being a
   -- harmless no-op. Checking once here, before any of that is created,
   -- makes the whole file safe to run more than once.
+  --
+  -- Matched on `cefr_level_id` alone, not on an exact title string: there
+  -- is only ever one A1 course, and this course's own title has already
+  -- changed once in this project's history ('A1 Foundations - 16-Week
+  -- Plan' -> 'A1 Foundations', de-emphasizing calendar-week framing). A
+  -- title-based guard would silently fail to find an existing course
+  -- under its old title and re-insert a duplicate -- see docs/DEPLOYMENT.md
+  -- and `00041_curriculum_production_transition.sql`'s own header for the
+  -- production-deployment-gap finding this fixes.
   if exists (
-    select 1 from public.courses
-    where cefr_level_id = v_a1_id and title = 'A1 Foundations'
+    select 1 from public.courses where cefr_level_id = v_a1_id
   ) then
-    raise notice 'Seed already applied: "A1 Foundations" exists for A1 -- skipping curriculum/vocabulary/exercise/assessment seeding to avoid duplicating it. Language and CEFR level rows above were still safely upserted.';
+    raise notice 'Seed already applied: an A1 course already exists -- skipping curriculum/vocabulary/exercise/assessment seeding to avoid duplicating it. Language, CEFR level, competency, prerequisite and grammar-pattern rows above were still safely upserted.';
     return;
   end if;
 
