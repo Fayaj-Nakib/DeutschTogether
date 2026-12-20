@@ -472,10 +472,24 @@ begin
   -- =====================================================================
   select id into v_mod2 from public.modules where course_id = v_course_id and week_number = 2;
 
+  -- Phase: lesson-granularity reevaluation (redesign brief's governing
+  -- continuation message, item 1). A single ~35-40 minute lesson bundling
+  -- grammar teaching, guided practice, and independent reading/listening/
+  -- writing/speaking production in one sitting does not match
+  -- docs/EDUCATIONAL_ARCHITECTURE.md Section 3's own explicit sizing
+  -- guidance ("more, shorter units", 12-20 minute micro-lessons), which
+  -- this content predates. Split into two micro-lessons at the natural
+  -- seam already used for week 1's own two-lesson split: Part 1 teaches
+  -- the grammar/vocabulary and drills it with guided practice; Part 2
+  -- applies it productively (reading, listening, writing, speaking).
+  -- Both lessons are independently mastery-gated (00030), which is a
+  -- genuine pedagogical improvement, not just a cosmetic split: a
+  -- learner who struggles with the grammar itself is now assessed on
+  -- that before being asked to also produce it in a fuller task.
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod2, 'Where are you from?',
-      'Talk about countries, nationalities and languages using "kommen aus" and "sprechen".',
-      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    values (v_mod2, 'Where You''re From: Learn the Basics (Part 1 of 2)',
+      'Learn the key vocabulary and grammar for talking about countries and languages: "kommen aus" and the irregular verb "sprechen".',
+      array['vocabulary','grammar'], 1, 'published', 15)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -529,8 +543,20 @@ begin
   (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Woher', 'kommst', 'du?')),
     jsonb_build_object('sentence', 'Woher kommst du?'),
-    '"Woher" (from where) starts the W-question, followed by the verb in position two.', 10, 6, 'published'),
+    '"Woher" (from where) starts the W-question, followed by the verb in position two.', 10, 6, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Countries & origins', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Related free episodes on introducing yourself and your origin.', 'video'),
+  (v_lesson, 'VHS-Lernportal A1 modules', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free structured A1-B1 practice modules.', 'external_link');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod2, 'Where You''re From: Put It Into Practice (Part 2 of 2)',
+      'Talk about countries, nationalities and languages using "kommen aus" and "sprechen".',
+      array['reading','listening','writing','speaking'], 2, 'published', 18)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Text und beantworte die Fragen.', 'Read the text and answer the questions.',
     jsonb_build_object(
       'passage', E'Ich heiße Fayaj. Ich komme aus Bangladesch und ich wohne in Dhaka. Meine Muttersprache ist Bengalisch, aber ich spreche auch Englisch. Jetzt lerne ich Deutsch, weil ich nach Deutschland reisen möchte.',
@@ -566,19 +592,15 @@ begin
       'rubric', jsonb_build_array('Correct use of "kommen aus"', 'Correct use of "sprechen"', 'Clear pronunciation of country/language names')
     ), null, null, 15, 10, 'published');
 
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Nicos Weg A1 - Countries & origins', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Related free episodes on introducing yourself and your origin.', 'video'),
-  (v_lesson, 'VHS-Lernportal A1 modules', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free structured A1-B1 practice modules.', 'external_link');
-
   -- =====================================================================
   -- WEEK 3: Numbers and personal information
   -- =====================================================================
   select id into v_mod3 from public.modules where course_id = v_course_id and week_number = 3;
 
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod3, 'Numbers, age and contact details',
-      'Learn core numbers for everyday use, and ask and give your age, phone number and address.',
-      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    values (v_mod3, 'Numbers and Age: Learn the Basics (Part 1 of 2)',
+      'Learn core numbers 0-21 for everyday use, and the grammar for stating age with "sein".',
+      array['vocabulary','grammar'], 1, 'published', 15)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -637,8 +659,20 @@ begin
 
   (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Wie', 'ist', 'deine', 'Telefonnummer?')),
-    jsonb_build_object('sentence', 'Wie ist deine Telefonnummer?'), null, 10, 6, 'published'),
+    jsonb_build_object('sentence', 'Wie ist deine Telefonnummer?'), null, 10, 6, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Goethe-Institut: numbers & everyday phrases', 'https://www.goethe.de/en/spr/kur/stu.html', 'Goethe-Institut', 'Official supplementary A1 materials overview.', 'external_link'),
+  (v_lesson, 'Easy German - street interviews', 'https://www.youtube.com/@EasyGerman', 'Easy German', 'Real-life native speaker interviews with subtitles.', 'video');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod3, 'Numbers and Age: Put It Into Practice (Part 2 of 2)',
+      'Ask and give your age, phone number and address.',
+      array['reading','listening','writing','speaking'], 2, 'published', 18)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies das Formular und beantworte die Fragen.', 'Read the form and answer the questions.',
     jsonb_build_object(
       'passage', E'Anmeldeformular\nName: Fayaj Khan\nAlter: 22 Jahre\nAdresse: Grünstraße 12, Berlin\nTelefonnummer: 0176 1234567',
@@ -672,19 +706,15 @@ begin
       'rubric', jsonb_build_array('Correctly says numbers aloud', 'Correct "Jahre alt" construction', 'Clear, confident delivery')
     ), null, null, 15, 10, 'published');
 
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Goethe-Institut: numbers & everyday phrases', 'https://www.goethe.de/en/spr/kur/stu.html', 'Goethe-Institut', 'Official supplementary A1 materials overview.', 'external_link'),
-  (v_lesson, 'Easy German - street interviews', 'https://www.youtube.com/@EasyGerman', 'Easy German', 'Real-life native speaker interviews with subtitles.', 'video');
-
   -- =====================================================================
   -- WEEK 4: Food, drinks and ordering
   -- =====================================================================
   select id into v_mod4 from public.modules where course_id = v_course_id and week_number = 4;
 
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod4, 'Ordering food and drinks',
-      'Order at a cafe or restaurant using "möchten" and basic food vocabulary.',
-      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    values (v_mod4, 'Ordering Food and Drinks: Learn the Basics (Part 1 of 2)',
+      'Learn basic food/drink vocabulary and the polite ordering verb "möchten".',
+      array['vocabulary','grammar'], 1, 'published', 15)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -736,8 +766,20 @@ begin
 
   (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Ich', 'möchte', 'einen', 'Kaffee,', 'bitte.')),
-    jsonb_build_object('sentence', 'Ich möchte einen Kaffee, bitte.'), null, 10, 6, 'published'),
+    jsonb_build_object('sentence', 'Ich möchte einen Kaffee, bitte.'), null, 10, 6, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Im Café / Restaurant', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Related free episodes on ordering food.', 'video'),
+  (v_lesson, 'Netzwerk neu A1 companion materials', 'https://www.klett-sprachen.de/netzwerk-neu/', 'Netzwerk neu', 'Official textbook companion site (purchase/reference only).', 'external_link');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod4, 'Ordering Food and Drinks: Put It Into Practice (Part 2 of 2)',
+      'Order at a cafe or restaurant using "möchten" and basic food vocabulary.',
+      array['reading','listening','writing','speaking'], 2, 'published', 20)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies die Speisekarte und beantworte die Fragen.', 'Read the menu and answer the questions.',
     jsonb_build_object(
       'passage', E'Speisekarte\nKaffee - 2,50 Euro\nTee - 2,00 Euro\nSuppe des Tages - 4,50 Euro\nBrot mit Käse - 3,00 Euro\nWasser - 1,50 Euro',
@@ -777,19 +819,15 @@ begin
       'rubric', jsonb_build_array('Speaks for close to the full minute', 'Uses at least 3 food/drink words from this lesson', 'Uses "lecker" or a similar opinion word')
     ), null, null, 10, 11, 'published');
 
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Nicos Weg A1 - Im Café / Restaurant', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Related free episodes on ordering food.', 'video'),
-  (v_lesson, 'Netzwerk neu A1 companion materials', 'https://www.klett-sprachen.de/netzwerk-neu/', 'Netzwerk neu', 'Official textbook companion site (purchase/reference only).', 'external_link');
-
   -- =====================================================================
   -- WEEK 5: Shopping and prices
   -- =====================================================================
   select id into v_mod from public.modules where course_id = v_course_id and week_number = 5;
 
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod, 'Shopping and asking about prices',
-      'Shop for clothes and everyday items, ask "Was kostet das?", and talk about size, colour and price.',
-      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    values (v_mod, 'Shopping and Prices: Learn the Basics (Part 1 of 2)',
+      'Learn shop/clothing vocabulary and the grammar for asking about prices with "kosten".',
+      array['vocabulary','grammar'], 1, 'published', 15)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -843,8 +881,20 @@ begin
 
   (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Was', 'kostet', 'das', 'Hemd?')),
-    jsonb_build_object('sentence', 'Was kostet das Hemd?'), null, 10, 6, 'published'),
+    jsonb_build_object('sentence', 'Was kostet das Hemd?'), null, 10, 6, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Einkaufen', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Related free episodes on shopping and prices.', 'video'),
+  (v_lesson, 'VHS-Lernportal A1 shopping unit', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free structured practice covering shopping vocabulary.', 'external_link');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Shopping and Prices: Put It Into Practice (Part 2 of 2)',
+      'Shop for clothes and everyday items, ask "Was kostet das?", and talk about size, colour and price.',
+      array['reading','listening','writing','speaking'], 2, 'published', 20)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies das Preisschild und beantworte die Fragen.', 'Read the price tag and answer the questions.',
     jsonb_build_object(
       'passage', E'Sonderangebot!\nHemd (blau, Größe M) - 19,99 Euro\nHose (schwarz, Größe L) - 29,99 Euro\nRock (rot, Größe S) - 15,99 Euro\nBezahlung: Karte oder Bargeld',
@@ -886,19 +936,15 @@ begin
       'rubric', jsonb_build_array('Speaks for close to the full minute', 'Uses "kaufen" or "kosten"', 'Uses "billig" or "teuer" with an opinion')
     ), null, null, 10, 11, 'published');
 
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Nicos Weg A1 - Einkaufen', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Related free episodes on shopping and prices.', 'video'),
-  (v_lesson, 'VHS-Lernportal A1 shopping unit', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free structured practice covering shopping vocabulary.', 'external_link');
-
   -- =====================================================================
   -- WEEK 6: Daily routines and time
   -- =====================================================================
   select id into v_mod from public.modules where course_id = v_course_id and week_number = 6;
 
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod, 'Telling the time and describing your day',
-      'Tell the time, describe your daily routine with separable verbs like "aufstehen", and talk about parts of the day.',
-      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    values (v_mod, 'Daily Routines and Time: Learn the Basics (Part 1 of 2)',
+      'Learn separable verbs like "aufstehen", telling the time, and sequencing connectors (zuerst/dann/danach/zuletzt).',
+      array['vocabulary','grammar'], 1, 'published', 18)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -960,8 +1006,20 @@ begin
   (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: ___ stehe ich auf. ___ frühstücke ich. (zuerst, dann)', 'Complete: ___ I get up. ___ I have breakfast. (first, then)',
     jsonb_build_object('sentence', '___ stehe ich auf. ___ frühstücke ich.', 'hint', 'zuerst ... dann'),
     jsonb_build_object('accepted', jsonb_build_array('Zuerst ... Dann', 'zuerst ... dann', 'Zuerst ... dann', 'zuerst ... Dann')),
-    '"Zuerst" and "dann" are sequencing connectors: each opens its sentence and sends the conjugated verb straight after it into position two.', 10, 7, 'published'),
+    '"Zuerst" and "dann" are sequencing connectors: each opens its sentence and sends the conjugated verb straight after it into position two.', 10, 7, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Tagesablauf und Uhrzeit', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Related free episodes on daily routines and telling the time.', 'video'),
+  (v_lesson, 'Easy German - a day in the life', 'https://www.youtube.com/@EasyGerman', 'Easy German', 'Native speaker interviews about daily routines, with subtitles.', 'video');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Daily Routines and Time: Put It Into Practice (Part 2 of 2)',
+      'Tell the time, describe your daily routine with separable verbs like "aufstehen", and talk about parts of the day.',
+      array['reading','listening','writing','speaking'], 2, 'published', 20)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Tagesablauf und beantworte die Fragen.', 'Read the daily routine and answer the questions.',
     jsonb_build_object(
       'passage', E'Mein Tag\nZuerst stehe ich um sieben Uhr auf. Dann frühstücke ich und trinke Kaffee. Danach arbeite ich von neun bis fünf. Abends koche ich und lese ein bisschen. Zuletzt gehe ich um elf Uhr schlafen.',
@@ -996,19 +1054,15 @@ begin
       'rubric', jsonb_build_array('Uses separable verbs correctly (verb at the end)', 'States at least three specific times', 'Uses at least one connector word (zuerst/dann/danach/zuletzt)', 'Logical order: morning to evening')
     ), null, null, 15, 11, 'published');
 
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Nicos Weg A1 - Tagesablauf und Uhrzeit', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Related free episodes on daily routines and telling the time.', 'video'),
-  (v_lesson, 'Easy German - a day in the life', 'https://www.youtube.com/@EasyGerman', 'Easy German', 'Native speaker interviews about daily routines, with subtitles.', 'video');
-
   -- =====================================================================
   -- WEEK 7: Directions and city navigation
   -- =====================================================================
   select id into v_mod from public.modules where course_id = v_course_id and week_number = 7;
 
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod, 'Asking for and giving directions',
-      'Ask for and give directions around a town using the formal imperative, "zum/zur", and words for turning, straight ahead, and location.',
-      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    values (v_mod, 'Directions and Navigation: Learn the Basics (Part 1 of 2)',
+      'Learn the formal imperative, "zum/zur", and vocabulary for turning, straight ahead, and location.',
+      array['vocabulary','grammar'], 1, 'published', 15)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -1063,8 +1117,20 @@ begin
 
   (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Biegen', 'Sie', 'rechts', 'ab.')),
-    jsonb_build_object('sentence', 'Biegen Sie rechts ab.'), 'The separable verb prefix "ab" moves to the end, even in a command.', 10, 6, 'published'),
+    jsonb_build_object('sentence', 'Biegen Sie rechts ab.'), 'The separable verb prefix "ab" moves to the end, even in a command.', 10, 6, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Wegbeschreibung', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on asking for and giving directions.', 'video'),
+  (v_lesson, 'VHS-Lernportal - im Alltag unterwegs', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free practice unit on everyday navigation and directions.', 'external_link');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Directions and Navigation: Put It Into Practice (Part 2 of 2)',
+      'Ask for and give directions around a town using the formal imperative, "zum/zur", and words for turning, straight ahead, and location.',
+      array['reading','listening','writing','speaking'], 2, 'published', 20)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Dialog und beantworte die Fragen.', 'Read the dialogue and answer the questions.',
     jsonb_build_object(
       'passage', E'A: Entschuldigung, wie komme ich zum Bahnhof?\nB: Gehen Sie geradeaus bis zur Ampel. Biegen Sie dann rechts ab. Der Bahnhof ist gegenüber vom Rathaus.\nA: Vielen Dank!\nB: Bitte, gern geschehen.',
@@ -1099,19 +1165,15 @@ begin
       'rubric', jsonb_build_array('Correctly asks "Wie komme ich zum/zur ...?"', 'Uses the formal imperative to give directions', 'At least one direction word used correctly', 'Natural pronunciation of "ch" and "ü" sounds')
     ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
 
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Nicos Weg A1 - Wegbeschreibung', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on asking for and giving directions.', 'video'),
-  (v_lesson, 'VHS-Lernportal - im Alltag unterwegs', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free practice unit on everyday navigation and directions.', 'external_link');
-
   -- =====================================================================
   -- WEEK 8: Public transportation
   -- =====================================================================
   select id into v_mod from public.modules where course_id = v_course_id and week_number = 8;
 
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod, 'Using buses, trains, and buying tickets',
-      'Talk about buses, trains, and trams using the modal verb "müssen" and separable verbs like "umsteigen", "abfahren", and "ankommen".',
-      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    values (v_mod, 'Public Transportation: Learn the Basics (Part 1 of 2)',
+      'Learn the modal verb "müssen" and separable verbs like "umsteigen", "abfahren", and "ankommen".',
+      array['vocabulary','grammar'], 1, 'published', 15)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -1163,8 +1225,20 @@ begin
 
   (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Der', 'Zug', 'kommt', 'um', 'zehn', 'Uhr', 'an.')),
-    jsonb_build_object('sentence', 'Der Zug kommt um zehn Uhr an.'), 'The separable verb "ankommen" sends "an" to the end.', 10, 6, 'published'),
+    jsonb_build_object('sentence', 'Der Zug kommt um zehn Uhr an.'), 'The separable verb "ankommen" sends "an" to the end.', 10, 6, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Unterwegs mit Bus und Bahn', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on public transportation.', 'video'),
+  (v_lesson, 'Easy German - Verkehr in deutschen Städten', 'https://www.youtube.com/@EasyGerman', 'Easy German', 'Native speaker interviews about getting around German cities, with subtitles.', 'video');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Public Transportation: Put It Into Practice (Part 2 of 2)',
+      'Talk about buses, trains, and trams using the modal verb "müssen" and separable verbs like "umsteigen", "abfahren", and "ankommen".',
+      array['reading','listening','writing','speaking'], 2, 'published', 20)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Dialog und beantworte die Fragen.', 'Read the dialogue and answer the questions.',
     jsonb_build_object(
       'passage', E'A: Entschuldigung, wann fährt der nächste Bus zum Stadtzentrum?\nB: Der Bus fährt um 14:15 Uhr ab. Sie müssen an der Haltestelle "Markt" umsteigen.\nA: Muss ich eine neue Fahrkarte kaufen?\nB: Nein, die Fahrkarte gilt für die ganze Fahrt.',
@@ -1199,19 +1273,15 @@ begin
       'rubric', jsonb_build_array('Correctly asks about departure time', 'Uses "müssen" to mention a transfer', 'At least one separable verb used correctly', 'Natural pronunciation of "ü" and "ch" sounds')
     ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
 
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Nicos Weg A1 - Unterwegs mit Bus und Bahn', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on public transportation.', 'video'),
-  (v_lesson, 'Easy German - Verkehr in deutschen Städten', 'https://www.youtube.com/@EasyGerman', 'Easy German', 'Native speaker interviews about getting around German cities, with subtitles.', 'video');
-
   -- =====================================================================
   -- WEEK 9: Family and social communication
   -- =====================================================================
   select id into v_mod from public.modules where course_id = v_course_id and week_number = 9;
 
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod, 'Talking about your family',
-      'Describe your family using possessive articles (mein/dein/sein/ihr) and the accusative case with "haben".',
-      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    values (v_mod, 'Talking About Family: Learn the Basics (Part 1 of 2)',
+      'Learn possessive articles (mein/dein/sein/ihr) and the accusative case with "haben".',
+      array['vocabulary','grammar'], 1, 'published', 15)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -1264,8 +1334,20 @@ begin
 
   (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Meine', 'Schwester', 'ist', 'verheiratet.')),
-    jsonb_build_object('sentence', 'Meine Schwester ist verheiratet.'), null, 10, 6, 'published'),
+    jsonb_build_object('sentence', 'Meine Schwester ist verheiratet.'), null, 10, 6, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Familie', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on talking about family.', 'video'),
+  (v_lesson, 'Netzwerk neu (Klett) - Familie und Possessivartikel', 'https://www.klett-sprachen.de/netzwerk-neu/', 'Netzwerk neu', 'Reference chapter on family vocabulary and possessive articles.', 'external_link');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Talking About Family: Put It Into Practice (Part 2 of 2)',
+      'Describe your family using possessive articles (mein/dein/sein/ihr) and the accusative case with "haben".',
+      array['reading','listening','writing','speaking'], 2, 'published', 20)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Text und beantworte die Fragen.', 'Read the text and answer the questions.',
     jsonb_build_object(
       'passage', E'Das ist meine Familie. Mein Vater heißt Peter, meine Mutter heißt Sabine. Ich habe einen Bruder und eine Schwester. Meine Schwester ist verheiratet, und mein Bruder ist noch ledig. Meine Großeltern wohnen auf dem Land.',
@@ -1300,19 +1382,15 @@ begin
       'rubric', jsonb_build_array('Uses possessive articles correctly', 'Uses "haben" + accusative correctly', 'Mentions at least two family members', 'Natural pronunciation of "ü" and "ch" sounds')
     ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
 
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Nicos Weg A1 - Familie', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on talking about family.', 'video'),
-  (v_lesson, 'Netzwerk neu (Klett) - Familie und Possessivartikel', 'https://www.klett-sprachen.de/netzwerk-neu/', 'Netzwerk neu', 'Reference chapter on family vocabulary and possessive articles.', 'external_link');
-
   -- =====================================================================
   -- WEEK 10: Housing and accommodation
   -- =====================================================================
   select id into v_mod from public.modules where course_id = v_course_id and week_number = 10;
 
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod, 'Describing your home',
-      'Describe your home using "es gibt" (there is/are), rooms vocabulary, and basic adjectives like "groß" and "klein".',
-      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    values (v_mod, 'Describing Your Home: Learn the Basics (Part 1 of 2)',
+      'Learn "es gibt" (there is/are), rooms vocabulary, and basic adjectives like "groß" and "klein".',
+      array['vocabulary','grammar'], 1, 'published', 15)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -1367,8 +1445,20 @@ begin
 
   (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Es', 'gibt', 'ein', 'Schlafzimmer', 'und', 'eine', 'Küche.')),
-    jsonb_build_object('sentence', 'Es gibt ein Schlafzimmer und eine Küche.'), null, 10, 6, 'published'),
+    jsonb_build_object('sentence', 'Es gibt ein Schlafzimmer und eine Küche.'), null, 10, 6, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Wohnen', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on describing your home.', 'video'),
+  (v_lesson, 'VHS-Lernportal - Wohnen und Zimmer', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free practice unit on housing vocabulary.', 'external_link');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Describing Your Home: Put It Into Practice (Part 2 of 2)',
+      'Describe your home using "es gibt" (there is/are), rooms vocabulary, and basic adjectives like "groß" and "klein".',
+      array['reading','listening','pronunciation','writing','speaking'], 2, 'published', 22)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Text und beantworte die Fragen.', 'Read the text and answer the questions.',
     jsonb_build_object(
       'passage', E'Meine Wohnung ist klein, aber hell. Es gibt ein Schlafzimmer, eine Küche und ein Badezimmer. Die Miete ist 650 Euro im Monat. Ich habe auch einen Balkon.',
@@ -1412,19 +1502,15 @@ begin
       'rubric', jsonb_build_array('Uses "es gibt" correctly', 'Uses at least two adjectives', 'Names at least three rooms', 'Natural pronunciation of "ü" and "ch" sounds')
     ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 11, 'published');
 
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Nicos Weg A1 - Wohnen', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on describing your home.', 'video'),
-  (v_lesson, 'VHS-Lernportal - Wohnen und Zimmer', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free practice unit on housing vocabulary.', 'external_link');
-
   -- =====================================================================
   -- WEEK 11: Appointments
   -- =====================================================================
   select id into v_mod from public.modules where course_id = v_course_id and week_number = 11;
 
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod, 'Making and changing appointments',
-      'Make, confirm, and change appointments using the modal verbs "können" and "wollen" and time expressions.',
-      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    values (v_mod, 'Making Appointments: Learn the Basics (Part 1 of 2)',
+      'Learn the modal verbs "können" and "wollen" and time expressions.',
+      array['vocabulary','grammar'], 1, 'published', 15)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -1475,8 +1561,20 @@ begin
 
   (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Kann', 'ich', 'am', 'Montag', 'kommen?')),
-    jsonb_build_object('sentence', 'Kann ich am Montag kommen?'), 'The modal "kann" takes position two and "kommen" moves to the end.', 10, 6, 'published'),
+    jsonb_build_object('sentence', 'Kann ich am Montag kommen?'), 'The modal "kann" takes position two and "kommen" moves to the end.', 10, 6, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Termine', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on making appointments.', 'video'),
+  (v_lesson, 'VHS-Lernportal - Termine vereinbaren', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free practice unit on scheduling and appointments.', 'external_link');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Making Appointments: Put It Into Practice (Part 2 of 2)',
+      'Make, confirm, and change appointments using the modal verbs "können" and "wollen" and time expressions.',
+      array['reading','listening','writing','speaking'], 2, 'published', 20)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Dialog und beantworte die Fragen.', 'Read the dialogue and answer the questions.',
     jsonb_build_object(
       'passage', E'A: Guten Tag, ich möchte einen Termin vereinbaren.\nB: Wann passt es Ihnen?\nA: Kann ich am Montag kommen?\nB: Montag ist leider voll. Geht es am Dienstag um 10 Uhr?\nA: Ja, das passt gut. Vielen Dank!',
@@ -1511,19 +1609,15 @@ begin
       'rubric', jsonb_build_array('Uses "können" correctly to ask about availability', 'Proposes and/or confirms a specific day/time', 'Responds naturally to a scheduling conflict', 'Natural pronunciation of "ch" and "ü" sounds')
     ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
 
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Nicos Weg A1 - Termine', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on making appointments.', 'video'),
-  (v_lesson, 'VHS-Lernportal - Termine vereinbaren', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free practice unit on scheduling and appointments.', 'external_link');
-
   -- =====================================================================
   -- WEEK 12: Everyday needs and health-related vocabulary
   -- =====================================================================
   select id into v_mod from public.modules where course_id = v_course_id and week_number = 12;
 
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod, 'Talking about how you feel and basic health needs',
-      'Describe symptoms and how you feel using "weh tun" and "sich fühlen", and talk about visiting a doctor or pharmacy.',
-      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    values (v_mod, 'Health and How You Feel: Learn the Basics (Part 1 of 2)',
+      'Learn "weh tun" and the reflexive verb "sich fühlen" for describing symptoms and feelings.',
+      array['vocabulary','grammar'], 1, 'published', 15)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -1576,8 +1670,20 @@ begin
 
   (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Du', 'musst', 'zum', 'Arzt', 'gehen.')),
-    jsonb_build_object('sentence', 'Du musst zum Arzt gehen.'), null, 10, 6, 'published'),
+    jsonb_build_object('sentence', 'Du musst zum Arzt gehen.'), null, 10, 6, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Beim Arzt', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on health and visiting the doctor.', 'video'),
+  (v_lesson, 'Netzwerk neu (Klett) - Gesundheit und Körperteile', 'https://www.klett-sprachen.de/netzwerk-neu/', 'Netzwerk neu', 'Reference chapter on health vocabulary and body parts.', 'external_link');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Health and How You Feel: Put It Into Practice (Part 2 of 2)',
+      'Describe symptoms and how you feel using "weh tun" and "sich fühlen", and talk about visiting a doctor or pharmacy.',
+      array['reading','listening','writing','speaking'], 2, 'published', 20)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Dialog und beantworte die Fragen.', 'Read the dialogue and answer the questions.',
     jsonb_build_object(
       'passage', E'A: Wie fühlst du dich?\nB: Nicht so gut. Mein Kopf tut weh und ich habe Halsschmerzen.\nA: Das tut mir leid. Du musst zum Arzt gehen.\nB: Ja, ich gehe heute noch in die Apotheke.',
@@ -1612,19 +1718,15 @@ begin
       'rubric', jsonb_build_array('Correctly names a symptom (weh tun or a body part)', 'Uses "sich fühlen" correctly', 'Responds naturally to the advice given', 'Natural pronunciation of "ü" and "ch" sounds')
     ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
 
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Nicos Weg A1 - Beim Arzt', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on health and visiting the doctor.', 'video'),
-  (v_lesson, 'Netzwerk neu (Klett) - Gesundheit und Körperteile', 'https://www.klett-sprachen.de/netzwerk-neu/', 'Netzwerk neu', 'Reference chapter on health vocabulary and body parts.', 'external_link');
-
   -- =====================================================================
   -- WEEK 13: Education and professions
   -- =====================================================================
   select id into v_mod from public.modules where course_id = v_course_id and week_number = 13;
 
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod, 'Talking about your profession and studies',
-      'Talk about professions and studies using "von Beruf", "arbeiten als", and the distinction between "studieren" and "lernen".',
-      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    values (v_mod, 'Professions and Studies: Learn the Basics (Part 1 of 2)',
+      'Learn professions without an article after "sein", and the distinction between "studieren" and "lernen".',
+      array['vocabulary','grammar'], 1, 'published', 15)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -1676,8 +1778,20 @@ begin
 
   (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Ich', 'studiere', 'Informatik', 'an', 'der', 'Universität.')),
-    jsonb_build_object('sentence', 'Ich studiere Informatik an der Universität.'), null, 10, 6, 'published'),
+    jsonb_build_object('sentence', 'Ich studiere Informatik an der Universität.'), null, 10, 6, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Berufe', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on professions and studies.', 'video'),
+  (v_lesson, 'Goethe-Institut A1 start German course overview', 'https://www.goethe.de/en/spr/kur/stu.html', 'Goethe-Institut', 'Official course and exam information for A1.', 'external_link');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Professions and Studies: Put It Into Practice (Part 2 of 2)',
+      'Talk about professions and studies using "von Beruf", "arbeiten als", and the distinction between "studieren" and "lernen".',
+      array['reading','listening','writing','speaking'], 2, 'published', 22)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Dialog und beantworte die Fragen.', 'Read the dialogue and answer the questions.',
     jsonb_build_object(
       'passage', E'A: Was bist du von Beruf?\nB: Ich bin Krankenschwester von Beruf. Und du?\nA: Ich studiere noch. Ich studiere Informatik an der Universität.\nB: Das ist interessant! Was möchtest du später werden?\nA: Ich möchte Softwareentwickler werden.',
@@ -1732,19 +1846,15 @@ begin
       'rubric', jsonb_build_array('Uses "von Beruf" or "studieren"/"lernen" correctly', 'States a profession or field of study with no article', 'States a future goal', 'Natural pronunciation of "ü" and "ch" sounds')
     ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 11, 'published');
 
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Nicos Weg A1 - Berufe', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on professions and studies.', 'video'),
-  (v_lesson, 'Goethe-Institut A1 start German course overview', 'https://www.goethe.de/en/spr/kur/stu.html', 'Goethe-Institut', 'Official course and exam information for A1.', 'external_link');
-
   -- =====================================================================
   -- WEEK 14: Employment communication
   -- =====================================================================
   select id into v_mod from public.modules where course_id = v_course_id and week_number = 14;
 
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod, 'Writing a short job application and talking about experience',
-      'Write a short, formal job-application email and talk about work experience using "seit" and formal greetings/closings.',
-      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    values (v_mod, 'Job Applications: Learn the Basics (Part 1 of 2)',
+      'Learn "seit" + time expressions and the fixed structure of a formal German email.',
+      array['vocabulary','grammar'], 1, 'published', 15)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -1795,8 +1905,20 @@ begin
 
   (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Ich', 'bewerbe', 'mich', 'für', 'die', 'Stelle.')),
-    jsonb_build_object('sentence', 'Ich bewerbe mich für die Stelle.'), null, 10, 6, 'published'),
+    jsonb_build_object('sentence', 'Ich bewerbe mich für die Stelle.'), null, 10, 6, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Bewerbung und Arbeit', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes related to work and applications.', 'video'),
+  (v_lesson, 'VHS-Lernportal - Beruf und Bewerbung', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free practice unit on job applications and formal communication.', 'external_link');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Job Applications: Put It Into Practice (Part 2 of 2)',
+      'Write a short, formal job-application email and talk about work experience using "seit" and formal greetings/closings.',
+      array['reading','listening','writing','speaking'], 2, 'published', 20)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies die E-Mail und beantworte die Fragen.', 'Read the email and answer the questions.',
     jsonb_build_object(
       'passage', E'Sehr geehrte Frau Hoffmann,\nich bewerbe mich für die Stelle als Verkäufer bei Ihrer Firma. Ich habe seit drei Jahren Erfahrung im Verkauf. Ich freue mich auf ein Vorstellungsgespräch.\nMit freundlichen Grüßen,\nDaniyal Khan',
@@ -1831,19 +1953,15 @@ begin
       'rubric', jsonb_build_array('Uses "seit" + a time expression correctly', 'States a profession or field of experience', 'Maintains a formal "Sie" register throughout', 'Natural pronunciation of "ü" and "ch" sounds')
     ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
 
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Nicos Weg A1 - Bewerbung und Arbeit', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes related to work and applications.', 'video'),
-  (v_lesson, 'VHS-Lernportal - Beruf und Bewerbung', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free practice unit on job applications and formal communication.', 'external_link');
-
   -- =====================================================================
   -- WEEK 15: Past experiences
   -- =====================================================================
   select id into v_mod from public.modules where course_id = v_course_id and week_number = 15;
 
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod, 'Talking about the past with the Perfekt tense',
-      'Talk about past experiences using the Perfekt tense ("haben"/"sein" + Partizip II) -- the first past-tense grammar in this course.',
-      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 40)
+    values (v_mod, 'The Perfekt Tense: Learn the Basics (Part 1 of 2)',
+      'Learn to form the Perfekt tense ("haben"/"sein" + Partizip II) -- the first past-tense grammar in this course.',
+      array['vocabulary','grammar'], 1, 'published', 18)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -1895,8 +2013,20 @@ begin
 
   (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Ich', 'bin', 'ins', 'Kino', 'gegangen.')),
-    jsonb_build_object('sentence', 'Ich bin ins Kino gegangen.'), 'The helper "bin" ("sein") takes position two, and "gegangen" moves to the end.', 10, 6, 'published'),
+    jsonb_build_object('sentence', 'Ich bin ins Kino gegangen.'), 'The helper "bin" ("sein") takes position two, and "gegangen" moves to the end.', 10, 6, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Perfekt und die Vergangenheit', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes introducing the Perfekt tense.', 'video'),
+  (v_lesson, 'Netzwerk neu (Klett) - Perfekt mit haben und sein', 'https://www.klett-sprachen.de/netzwerk-neu/', 'Netzwerk neu', 'Reference chapter on Perfekt tense formation.', 'external_link');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'The Perfekt Tense: Put It Into Practice (Part 2 of 2)',
+      'Talk about past experiences using the Perfekt tense ("haben"/"sein" + Partizip II) -- the first past-tense grammar in this course.',
+      array['reading','listening','writing','speaking'], 2, 'published', 20)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Text und beantworte die Fragen.', 'Read the text and answer the questions.',
     jsonb_build_object(
       'passage', E'Gestern bin ich ins Kino gegangen. Zuerst habe ich einen Film gesehen. Danach habe ich mit Freunden etwas gegessen. Wir haben viel gelacht. Es war ein schöner Abend.',
@@ -1931,19 +2061,15 @@ begin
       'rubric', jsonb_build_array('Uses at least two Perfekt forms correctly (haben and sein)', 'Uses at least one time expression', 'Uses at least one connector word (zuerst/dann/danach/zuletzt)', 'Tells events in a logical order', 'Natural pronunciation of "ch" and "ü" sounds')
     ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
 
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Nicos Weg A1 - Perfekt und die Vergangenheit', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes introducing the Perfekt tense.', 'video'),
-  (v_lesson, 'Netzwerk neu (Klett) - Perfekt mit haben und sein', 'https://www.klett-sprachen.de/netzwerk-neu/', 'Netzwerk neu', 'Reference chapter on Perfekt tense formation.', 'external_link');
-
   -- =====================================================================
   -- WEEK 16: Revision and assessment
   -- =====================================================================
   select id into v_mod from public.modules where course_id = v_course_id and week_number = 16;
 
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod, 'Bringing it all together: a review of the A1 plan',
-      'Review and combine grammar and vocabulary from across the whole course, using sequencing words (zuerst, dann, danach, zuletzt) to build a longer narrative.',
-      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 40)
+    values (v_mod, 'Course Review: Learn the Basics (Part 1 of 2)',
+      'Review sequencing words (zuerst, dann, danach, zuletzt) and the Perfekt tense needed to build a longer narrative.',
+      array['vocabulary','grammar'], 1, 'published', 18)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -1989,8 +2115,20 @@ begin
 
   (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Zuerst', 'bin', 'ich', 'aufgestanden.')),
-    jsonb_build_object('sentence', 'Zuerst bin ich aufgestanden.'), 'Even after a connector word, the conjugated verb ("bin") stays in position two.', 10, 6, 'published'),
+    jsonb_build_object('sentence', 'Zuerst bin ich aufgestanden.'), 'Even after a connector word, the conjugated verb ("bin") stays in position two.', 10, 6, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - vollständiger Kurs (Wiederholung)', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'The full A1 course, useful for a last review pass before moving on to A2.', 'video'),
+  (v_lesson, 'Goethe-Institut A1 start German course overview', 'https://www.goethe.de/en/spr/kur/stu.html', 'Goethe-Institut', 'Official course and exam information for A1, useful once this review week is complete.', 'external_link');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Course Review: Put It Into Practice (Part 2 of 2)',
+      'Review and combine grammar and vocabulary from across the whole course, using sequencing words (zuerst, dann, danach, zuletzt) to build a longer narrative.',
+      array['reading','listening','writing','speaking'], 2, 'published', 22)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Text und beantworte die Fragen.', 'Read the text and answer the questions.',
     jsonb_build_object(
       'passage', E'Zuerst bin ich aufgestanden und habe gefrühstückt. Dann bin ich zur Arbeit gefahren -- ich arbeite als Lehrer. Mittags habe ich mit meiner Familie telefoniert. Danach hatte ich einen Termin beim Arzt, weil mein Rücken weh tat. Zuletzt bin ich nach Hause gegangen und habe ein bisschen gelesen.',
@@ -2025,10 +2163,6 @@ begin
       'rubric', jsonb_build_array('Uses the Perfekt tense correctly throughout', 'Uses at least two connector words to organize the story', 'Combines at least two different course topics', 'Natural pronunciation of "ch", "ü" and "ß" sounds, reviewed across the whole course')
     ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 20, 10, 'published');
 
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Nicos Weg A1 - vollständiger Kurs (Wiederholung)', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'The full A1 course, useful for a last review pass before moving on to A2.', 'video'),
-  (v_lesson, 'Goethe-Institut A1 start German course overview', 'https://www.goethe.de/en/spr/kur/stu.html', 'Goethe-Institut', 'Official course and exam information for A1, useful once this review week is complete.', 'external_link');
-
   -- =====================================================================
   -- NEW UNIT (added in the competency-based redesign, not one of the
   -- original 16 weeks): "Free time, hobbies and preferences" --
@@ -2051,9 +2185,9 @@ begin
     returning id into v_mod;
 
   insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
-    values (v_mod, 'Hobbys, Freizeit und Vorlieben',
-      'Talk about free-time activities and express likes and dislikes using "mögen", "gern"/"lieber"/"am liebsten", and "Lieblings-" compounds, in a short informal exchange.',
-      array['vocabulary','grammar','reading','listening','writing','speaking','pronunciation'], 1, 'published', 35)
+    values (v_mod, 'Hobbies and Preferences: Learn the Basics (Part 1 of 2)',
+      'Learn "mögen" vs. "gern"/"lieber"/"am liebsten", and "Lieblings-" compounds.',
+      array['vocabulary','grammar'], 1, 'published', 15)
     returning id into v_lesson;
 
   insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
@@ -2110,8 +2244,20 @@ begin
   (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
     jsonb_build_object('words', jsonb_build_array('Mein', 'Lieblingshobby', 'ist', 'Schwimmen.')),
     jsonb_build_object('sentence', 'Mein Lieblingshobby ist Schwimmen.'),
-    '"Lieblings-" attaches directly to another noun as a compound, always capitalized as one word in German.', 10, 6, 'published'),
+    '"Lieblings-" attaches directly to another noun as a compound, always capitalized as one word in German.', 10, 6, 'published');
 
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Freizeit und Hobbys', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner course covering free-time vocabulary and conversation.', 'video'),
+  (v_lesson, 'Goethe-Institut A1 start German course overview', 'https://www.goethe.de/en/spr/kur/stu.html', 'Goethe-Institut', 'Official course and exam information for A1.', 'external_link');
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Hobbies and Preferences: Put It Into Practice (Part 2 of 2)',
+      'Talk about free-time activities and express likes and dislikes using "mögen", "gern"/"lieber"/"am liebsten", and "Lieblings-" compounds, in a short informal exchange.',
+      array['reading','listening','writing','speaking','pronunciation'], 2, 'published', 22)
+    returning id into v_lesson;
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
   (v_lesson, 'pronunciation', 'listening_comprehension', 'guided_practice', 'Hör zu: "schon" oder "schön"?', 'Listen: "schon" (already) or "schön" (beautiful/nice)?',
     jsonb_build_object(
       'transcript', 'schön',
@@ -2175,10 +2321,6 @@ begin
       'modelDialogueEn', E'A: Do you like sports?\nB: Yes, but I don''t like football that much. I prefer swimming.\nA: Interesting! I like swimming too. What is your favorite hobby?\nB: Reading thrillers is my favorite. And you?\nA: Listening to music is my favorite.',
       'rubric', jsonb_build_array('Uses "mögen" at least once', 'Uses at least one of "gern"/"lieber"/"am liebsten"', 'Expresses at least one genuine dislike, not only likes', 'Correct rounded "ö" pronunciation in "schön"/"mögen"-type words')
     ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 12, 'published');
-
-  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
-  (v_lesson, 'Nicos Weg A1 - Freizeit und Hobbys', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner course covering free-time vocabulary and conversation.', 'video'),
-  (v_lesson, 'Goethe-Institut A1 start German course overview', 'https://www.goethe.de/en/spr/kur/stu.html', 'Goethe-Institut', 'Official course and exam information for A1.', 'external_link');
 
   -- -------------------------------------------------------------------
   -- An A1 Level Review ("exam" type -- see docs/CURRICULUM.md's assessment

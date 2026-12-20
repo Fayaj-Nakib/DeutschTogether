@@ -557,3 +557,24 @@ a "competency-based learning session," or should be split into smaller, more foc
   weak-concept" part -- surfaced in a new progress-page card. 5 new integration tests. Verified:
   fresh `npx supabase db reset`, 26 files/159/159 tests, lint clean, build succeeds. See
   docs/SECURITY.md's "Grammar-pattern retention and targeted weak-concept remediation" section.
+- 2026-12-20: Acted on item 1 of that governing message: "Reevaluate lesson granularity from a
+  pedagogical perspective. Architectural support for competency tagging does not establish that
+  one large lesson per unit is an effective beginner learning experience." Restructured
+  `supabase/seed.sql` so every week from 2 through 17 (16 weeks) is now two mastery-gated
+  micro-lessons instead of one 35-40 minute lesson, split at each week's existing teach/apply seam
+  (grammar explanation, worked example, vocabulary, guided drills -> Part 1; reading/listening
+  comprehension, writing, speaking -> Part 2), following the precedent week 1 already set and
+  `docs/EDUCATIONAL_ARCHITECTURE.md` Section 3's explicit shorter-unit guidance. No schema change
+  needed -- purely a content restructuring, with `curriculum_resources` and `vocabulary.lesson_id`
+  staying correctly attached to Part 1 since it keeps the original lesson id. Verified: fresh
+  `npx supabase db reset` + direct SQL confirming all 17 modules now have exactly 2 lessons, no
+  orphaned/duplicated resources, and that `exercise_competencies`/`exercise_grammar_patterns`
+  tagging (which joins by `modules.week_number`, not by lesson) still tagged every exercise
+  correctly across both lessons of a module; 26 files/159/159 tests, lint clean, build succeeds.
+  See docs/SECURITY.md's "Lesson granularity: one long weekly lesson split into two mastery-gated
+  micro-lessons" section.
+  Items 4, 5 and 7 of that governing message (the broader content audit, the full interface
+  redesign, and the remaining auth/assessment/progression requirements) remain open and are not
+  claimed done here; item 8 (Playwright) has not yet been attempted this pass. They continue next,
+  per the message's own instruction to proceed "using sequential implementation and verification
+  gates" rather than deferring.

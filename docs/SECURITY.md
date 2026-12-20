@@ -1633,6 +1633,63 @@ Full suite after this change: fresh `npx supabase db reset`, `npx vitest run` --
 **159/159** passing, `npx eslint .` -- clean, `npm run build` -- succeeds. Nothing applied to the
 hosted project.
 
+## Lesson granularity: one long weekly lesson split into two mastery-gated micro-lessons (2026-12-20, later the same day)
+
+**What was wrong**: every week from 2 through 17 (the "new unit", week 17) taught vocabulary,
+grammar, reading, listening, writing and speaking as a single 35-40 minute lesson, gated by one
+`complete_lesson()` call at the very end. `docs/EDUCATIONAL_ARCHITECTURE.md` Section 3 explicitly
+recommends shorter, 12-20 minute units over this shape, and the app itself already had a working
+precedent that contradicted its own weeks 2-17: week 1 already had two lessons per module (added
+in an earlier, unrelated fix for a missing SI7 repair-strategies lesson), proving the schema and
+UI fully support more than one lesson per module with no code change at all. Architectural support
+for competency tagging across many exercises in one lesson does not make one long lesson a sound
+beginner learning unit -- a learner had to complete all 9-14 exercises of a week in one sitting (or
+leave genuine progress unsaved) before `lesson_progress` recorded anything as mastered.
+
+**What changed**: `supabase/seed.sql` was restructured, week by week, so that each of weeks 2-17
+is now two lessons instead of one, split at the natural teach/apply seam already present in every
+week's exercise ordering:
+
+- **Part 1 of 2 ("Learn the Basics")**: the grammar explanation, the worked-example reading, the
+  vocabulary flashcard set, and the guided-practice drills (multiple_choice/fill_blank/
+  sentence_order) -- `skill_focus = ['vocabulary','grammar']` (plus `pronunciation` where a week's
+  pronunciation drill sits in this half), 15-18 estimated minutes. The week's `curriculum_resources`
+  stay attached to this lesson, since it is still the original lesson row (the split only adds a new
+  *second* lesson; Part 1 keeps the original lesson id). `vocabulary.lesson_id` and the
+  `flashcard_set` exercise's vocabulary-id lookup are consequently unaffected.
+- **Part 2 of 2 ("Put It Into Practice")**: the reading/listening comprehension, writing prompt,
+  and speaking prompt(s) -- `skill_focus = ['reading','listening','writing','speaking']` (plus
+  `pronunciation` for week 10's and week 17's pronunciation-tagged listening exercises, which the
+  split correctly kept with their actual position in each week rather than its `skill` label), 18-22
+  estimated minutes. Each is a genuinely new, independently `complete_lesson()`-gated lesson.
+
+Two weeks needed a non-default split point, found by checking each week's actual exercise
+`sort_order`, not assumed from the usual pattern: week 6 has an extra guided-practice drill (4
+instead of 3), so its split falls after `sort_order=7` instead of 6. Week 13's and week 17's
+information-gap speaking exercises are tagged `stage='guided_practice'` even though they sit after
+`independent_practice`/`assessment` exercises in `sort_order` (a pre-existing, documented
+pedagogical-sequencing anomaly, not something this change introduced) -- the split was done by
+`sort_order` position, which correctly moves both information-gap tasks into Part 2 where they
+belong communicatively, not by `stage` label, which would have wrongly left them in Part 1.
+
+No new curriculum versions were created to do this -- `supabase/seed.sql` is reference content for
+the existing "A1 Foundations" course and is safely re-applied by `npx supabase db reset`, exactly
+like the competency-prerequisite and grammar-pattern data added earlier this session. No schema
+change was needed or made.
+
+**Verification**: after a fresh `npx supabase db reset`, direct SQL confirmed every one of the 17
+modules now has exactly 2 lessons (week 1 already did); every Part 1 lesson still carries exactly
+2 `curriculum_resources` rows (matching its original week, none orphaned or duplicated); the 8
+`curriculum_resources` rows with `lesson_id = null` are pre-existing general reference links,
+unrelated to this change; `exercise_competencies` (472 rows) and `exercise_grammar_patterns` (53
+rows) tagging -- which joins through `modules.week_number`, not through any single lesson -- still
+tagged every exercise correctly across both lessons of a module, since that join was never
+lesson-scoped in the first place. Full suite after this change: fresh `npx supabase db reset`,
+`npx vitest run` -- 26 files, **159/159** passing (no test hardcodes one-lesson-per-module against
+the seeded course; the tests that create their own lessons use the service-role admin client
+against ad hoc test courses, unaffected by this change), `npx eslint .` -- clean, `npm run build`
+-- succeeds. Nothing applied to the hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of
