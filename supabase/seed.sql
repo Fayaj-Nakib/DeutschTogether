@@ -2394,6 +2394,95 @@ begin
     '{}'::jsonb, null, 10, 'self', 'Uses "heißen" or "sein" for name, "kommen aus" for origin, clear pronunciation.', 5);
 
   -- -------------------------------------------------------------------
+  -- Item 4 of the redesign brief's governing continuation message ("the
+  -- broader educational content audit... competencies are genuinely
+  -- taught, practised, independently assessed and reinforced"). Every
+  -- competency already had teach/practice exercises and reinforcement
+  -- (flashcards), confirmed by direct query, but only weeks 2, 4 and 16
+  -- had a standalone assessment independent of the lesson that taught the
+  -- content -- weeks 5-15 and 17 had no checkpoint at all. These three
+  -- checkpoints close that gap, each sampling grammar/vocabulary/reading/
+  -- writing/speaking from its own week range, following the existing
+  -- Units 1-4 checkpoint's format exactly.
+  -- -------------------------------------------------------------------
+  insert into public.assessments (cefr_level_id, title, week_number, status, assessment_type, recommended_after_week)
+  values (v_a1_id, 'Units 5-8 Checkpoint: Shopping, Routines, Directions, Transportation', 8, 'published', 'checkpoint', 8)
+  returning id into v_ex;
+
+  insert into public.assessment_questions (assessment_id, skill, prompt, prompt_en, content, correct_answer, max_score, grading_mode, rubric, sort_order)
+  values
+  (v_ex, 'grammar', 'Wie fragt man nach dem Preis?', 'How do you ask about the price?',
+    jsonb_build_object('options', jsonb_build_array('Was kostet das?', 'Wie heißt das?', 'Wo ist das?')), jsonb_build_object('index', 0), 2, 'auto', null, 1),
+  (v_ex, 'vocabulary', 'Was bedeutet "aufstehen"?', 'What does "aufstehen" mean?',
+    jsonb_build_object('options', jsonb_build_array('to go to sleep', 'to get up', 'to work')), jsonb_build_object('index', 1), 2, 'auto', null, 2),
+  (v_ex, 'grammar', 'Komplettiere: Biegen Sie rechts ___. (separable verb "abbiegen")', 'Complete: Biegen Sie rechts ___. (the separable verb "to turn")',
+    jsonb_build_object('sentence', 'Biegen Sie rechts ___.'), jsonb_build_object('accepted', jsonb_build_array('ab')), 3, 'auto', null, 3),
+  (v_ex, 'reading', 'Lies: "Sie müssen an der Haltestelle umsteigen." Was muss die Person tun?', 'Read: "Sie müssen an der Haltestelle umsteigen." What does the person have to do?',
+    jsonb_build_object('options', jsonb_build_array('aussteigen und warten', 'die Verbindung wechseln', 'eine neue Fahrkarte kaufen')), jsonb_build_object('index', 1), 3, 'auto', null, 4),
+  (v_ex, 'writing', 'Schreib 3 Sätze über deinen Tagesablauf.', 'Write 3 sentences about your daily routine.',
+    '{}'::jsonb, null, 10, 'self', 'Uses at least one separable verb (aufstehen/schlafen gehen), states at least one specific time, 3 complete sentences.', 5),
+  (v_ex, 'speaking', 'Sprich 30 Sekunden: Frag nach dem Weg zu einem Ort in deiner Stadt.', 'Speak for 30 seconds: ask for directions to a place in your city.',
+    '{}'::jsonb, null, 15, 'self', 'Correctly uses "Wie komme ich zum/zur ...?", includes at least one direction word (links/rechts/geradeaus).', 6);
+
+  insert into public.assessments (cefr_level_id, title, week_number, status, assessment_type, recommended_after_week)
+  values (v_a1_id, 'Units 9-12 Checkpoint: Family, Housing, Appointments, Health', 12, 'published', 'checkpoint', 12)
+  returning id into v_ex;
+
+  insert into public.assessment_questions (assessment_id, skill, prompt, prompt_en, content, correct_answer, max_score, grading_mode, rubric, sort_order)
+  values
+  (v_ex, 'grammar', 'Komplettiere: Ich habe ___ Schwester. (eine, accusative)', 'Complete: Ich habe ___ Schwester. (a sister, accusative)',
+    jsonb_build_object('sentence', 'Ich habe ___ Schwester.'), jsonb_build_object('accepted', jsonb_build_array('eine')), 2, 'auto', null, 1),
+  (v_ex, 'vocabulary', 'Was bedeutet "es gibt"?', 'What does "es gibt" mean?',
+    jsonb_build_object('options', jsonb_build_array('there is / there are', 'it costs', 'it is called')), jsonb_build_object('index', 0), 2, 'auto', null, 2),
+  (v_ex, 'grammar', 'Wie fragt man "Do you have time on Monday?" auf Deutsch?', 'How do you ask "Do you have time on Monday?" in German?',
+    jsonb_build_object('options', jsonb_build_array('Haben Sie am Montag Zeit?', 'Sind Sie am Montag frei?', 'Kommen Sie am Montag?')), jsonb_build_object('index', 0), 2, 'auto', null, 3),
+  (v_ex, 'reading', 'Lies: "Mein Kopf tut weh." Was ist das Problem der Person?', 'Read: "Mein Kopf tut weh." What is the person''s problem?',
+    jsonb_build_object('options', jsonb_build_array('Bauchschmerzen', 'Kopfschmerzen', 'Halsschmerzen')), jsonb_build_object('index', 1), 3, 'auto', null, 4),
+  (v_ex, 'writing', 'Schreib 3 Sätze über deine Familie oder deine Wohnung.', 'Write 3 sentences about your family or your home.',
+    '{}'::jsonb, null, 10, 'self', 'Uses a possessive article correctly (mein/meine) or "es gibt", 3 complete sentences.', 5),
+  (v_ex, 'speaking', 'Sprich 30 Sekunden: Vereinbare einen Termin am Telefon.', 'Speak for 30 seconds: make an appointment over the phone.',
+    '{}'::jsonb, null, 15, 'self', 'Uses "können" to ask about availability, proposes a specific day/time.', 6);
+
+  insert into public.assessments (cefr_level_id, title, week_number, status, assessment_type, recommended_after_week)
+  values (v_a1_id, 'Units 13-15 Checkpoint: Professions, Job Applications, Past Experiences', 15, 'published', 'checkpoint', 15)
+  returning id into v_ex;
+
+  insert into public.assessment_questions (assessment_id, skill, prompt, prompt_en, content, correct_answer, max_score, grading_mode, rubric, sort_order)
+  values
+  (v_ex, 'grammar', 'Wie sagt man "I am a teacher by profession" auf Deutsch?', 'How do you say "I am a teacher by profession" in German?',
+    jsonb_build_object('options', jsonb_build_array('Ich bin Lehrerin von Beruf.', 'Ich bin eine Lehrerin von Beruf.', 'Ich arbeite Lehrerin.')), jsonb_build_object('index', 0), 2, 'auto', null, 1),
+  (v_ex, 'vocabulary', 'Was bedeutet "Mit freundlichen Grüßen"?', 'What does "Mit freundlichen Grüßen" mean?',
+    jsonb_build_object('options', jsonb_build_array('Kind regards (formal closing)', 'Dear (formal opening)', 'Thank you very much')), jsonb_build_object('index', 0), 2, 'auto', null, 2),
+  (v_ex, 'grammar', 'Welches Hilfsverb passt zu "gehen" im Perfekt?', 'Which helper verb goes with "gehen" in the Perfekt?',
+    jsonb_build_object('options', jsonb_build_array('haben', 'sein', 'werden')), jsonb_build_object('index', 1), 3, 'auto', null, 3),
+  (v_ex, 'reading', 'Lies: "Ich studiere Informatik." Was macht die Person?', 'Read: "Ich studiere Informatik." What is the person doing?',
+    jsonb_build_object('options', jsonb_build_array('arbeitet als Informatiker', 'studiert an der Universität', 'lernt Deutsch')), jsonb_build_object('index', 1), 3, 'auto', null, 4),
+  (v_ex, 'writing', 'Schreib 3 Sätze im Perfekt: Was hast du letzte Woche gemacht?', 'Write 3 sentences in the Perfekt tense: what did you do last week?',
+    '{}'::jsonb, null, 10, 'self', 'Uses at least one Perfekt form with "haben" and one with "sein", 3 complete sentences.', 5),
+  (v_ex, 'speaking', 'Sprich 30 Sekunden: Erzähl von deinem Beruf oder Studium.', 'Speak for 30 seconds: talk about your profession or studies.',
+    '{}'::jsonb, null, 15, 'self', 'Uses "von Beruf" or "studieren"/"lernen" correctly, states a future goal with "möchte ... werden".', 6);
+
+  -- -------------------------------------------------------------------
+  -- A low-stakes "practice" assessment for the week 17 unit, so it has
+  -- the same kind of standalone check every other week range now has,
+  -- without inflating it to "checkpoint" weight for a single week.
+  -- -------------------------------------------------------------------
+  insert into public.assessments (cefr_level_id, title, week_number, status, assessment_type, recommended_after_week)
+  values (v_a1_id, 'Practice: Hobbies and Preferences', 17, 'published', 'practice', 17)
+  returning id into v_ex2;
+
+  insert into public.assessment_questions (assessment_id, skill, prompt, prompt_en, content, correct_answer, max_score, grading_mode, rubric, sort_order)
+  values
+  (v_ex2, 'vocabulary', 'Was bedeutet "am liebsten"?', 'What does "am liebsten" mean?',
+    jsonb_build_object('options', jsonb_build_array('favorite thing to do', 'never', 'sometimes')), jsonb_build_object('index', 0), 2, 'auto', null, 1),
+  (v_ex2, 'grammar', 'Ich spiele ___ Fußball. (to like doing -- with a verb, not "mögen")', 'Complete: I like playing football. (use the adverb form, not "mögen")',
+    jsonb_build_object('sentence', 'Ich spiele ___ Fußball.'), jsonb_build_object('accepted', jsonb_build_array('gern', 'gerne')), 2, 'auto', null, 2),
+  (v_ex2, 'grammar', 'Was bedeutet "mögen" im Unterschied zu "gern"?', 'What distinguishes "mögen" from "gern"?',
+    jsonb_build_object('options', jsonb_build_array('"mögen" + Nomen, "gern" + Verb', '"mögen" + Verb, "gern" + Nomen', 'sie bedeuten dasselbe')), jsonb_build_object('index', 0), 2, 'auto', null, 3),
+  (v_ex2, 'speaking', 'Sprich 20 Sekunden: Was ist dein Lieblingshobby und warum?', 'Speak for 20 seconds: what is your favorite hobby and why?',
+    '{}'::jsonb, null, 10, 'self', 'Uses "mögen" or "am liebsten"/"Lieblings-" correctly, gives a reason.', 4);
+
+  -- -------------------------------------------------------------------
   -- General resource library (not tied to a single lesson)
   -- -------------------------------------------------------------------
   insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values

@@ -578,3 +578,18 @@ a "competency-based learning session," or should be split into smaller, more foc
   claimed done here; item 8 (Playwright) has not yet been attempted this pass. They continue next,
   per the message's own instruction to proceed "using sequential implementation and verification
   gates" rather than deferring.
+- 2026-12-20: Acted on item 4 of that governing message: "Complete the broader educational content
+  audit and ensure competencies are genuinely taught, practised, independently assessed and
+  reinforced." A direct query against all 27 A1 competencies confirmed teach/practice/reinforce
+  were already genuinely satisfied everywhere, but "independently assessed" was not: only weeks 2,
+  4 and 16 had a standalone assessment outside the lesson that taught the content; weeks 5-15 and
+  17 had none. Added three new checkpoint assessments (Units 5-8, 9-12, 13-15) and one practice
+  assessment (week 17) to `supabase/seed.sql`, matching the existing Units 1-4 checkpoint's format
+  and grading-mode split exactly, content drawn from the project's own already-seeded material.
+  Verified: fresh `npx supabase db reset` + direct query confirming 7 assessments now span every
+  week range with no gap; 26 files/159/159 tests, lint clean, build succeeds. See
+  docs/SECURITY.md's "Content audit: competencies are taught/practised/reinforced everywhere, but
+  most weeks had no standalone assessment" section.
+  Items 5 and 7 of that governing message (the full interface redesign and the remaining
+  auth/assessment/progression requirements) remain open; item 8 (Playwright) has not yet been
+  attempted this pass.

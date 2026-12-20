@@ -1690,6 +1690,39 @@ the seeded course; the tests that create their own lessons use the service-role 
 against ad hoc test courses, unaffected by this change), `npx eslint .` -- clean, `npm run build`
 -- succeeds. Nothing applied to the hosted project.
 
+## Content audit: competencies are taught/practised/reinforced everywhere, but most weeks had no standalone assessment (2026-12-20, later the same day)
+
+**What was checked**: item 4 of the redesign brief's governing continuation message asked to
+"complete the broader educational content audit and ensure competencies are genuinely taught,
+practised, independently assessed and reinforced." Ran a direct query joining every one of the 27
+A1 competencies (`L1-4`, `R1-4`, `SI1-9`, `SP1-6`, `W1-4`) through `exercise_competencies` to the
+exercises that evidence them. Every competency had a nonzero count of `guided_practice`
+(practised) exercises, a nonzero count of `independent_practice`/`assessment` (independently
+graded within the lesson) exercises, at least one lesson tagged `has_primary_exercise = true` (a
+mode-matching exercise, not just incidental reinforcement), and reinforcement via the existing
+competency-flashcard scheduling (`scheduleCompetencyReview()`, wired in an earlier phase this
+session) -- so "taught, practised, reinforced" was already genuinely satisfied everywhere.
+
+**What was actually missing**: "independently assessed" is stricter than an `assessment`-stage
+exercise embedded in the same lesson that just taught the content -- that is still part of the
+lesson a learner just finished, not a separate check. Querying `public.assessments` found only
+three standalone assessments existed at all: a practice assessment after week 2, a checkpoint
+after week 4, and the final exam after week 16 -- weeks 5-15 and week 17 had no standalone
+assessment whatsoever, leaving most of the course without a genuine independent check.
+
+**What changed**: added three new checkpoint assessments (Units 5-8, Units 9-12, Units 13-15,
+`recommended_after_week` 8/12/15) and one practice assessment for week 17
+(`recommended_after_week` 17), each with 4-6 questions sampling grammar/vocabulary/reading/
+writing/speaking from its own week range, following the existing Units 1-4 checkpoint's format
+and grading-mode split (`auto` for grammar/vocabulary/reading multiple-choice and fill-blank,
+`self` for writing/speaking) exactly. All content drawn from the project's own already-seeded
+lesson material, not invented. No schema change needed -- content-only, in `supabase/seed.sql`.
+
+**Verification**: fresh `npx supabase db reset` + direct query confirms 7 total assessments now
+span every week range (2, 4, 8, 12, 15, 16, 17) with no gap; `npx vitest run` -- 26 files,
+**159/159** passing, `npx eslint .` -- clean, `npm run build` -- succeeds. Nothing applied to the
+hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of
