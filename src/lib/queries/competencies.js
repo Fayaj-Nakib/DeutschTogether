@@ -72,6 +72,25 @@ export async function recordPartnerAssessment(supabase, { subjectUserId, compete
 // requires for a competency-backed card, and the (user_id, competency_id)
 // unique constraint it also added makes this upsert idempotent -- calling
 // it again for an already-scheduled competency changes nothing.
+// Phase 6 of the redesign brief: the one honestly-documented gap left after
+// the partner-assessment UI (docs/SECURITY.md's "Partner-assessment UI"
+// section) -- notes a partner left about a learner were stored and already
+// readable under that learner's own existing RLS policy ("owner or admin
+// can select"), but no screen ever showed them. This is a pure read: no new
+// RLS, no new authorization, just a query the subject's own policy already
+// permits. `assessed_by:profiles!assessed_by(display_name)` resolves who
+// left the note without exposing anything beyond their display name.
+export async function getPartnerFeedback(supabase, userId) {
+  const { data, error } = await supabase
+    .from("competency_evidence")
+    .select("id, succeeded, notes, recorded_at, competencies(code, title), assessed_by:profiles!assessed_by(display_name)")
+    .eq("user_id", userId)
+    .eq("evidence_type", "partner_assessed")
+    .order("recorded_at", { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
+
 export async function scheduleCompetencyReview(supabase, userId, progressRows) {
   const competencyIds = (progressRows ?? [])
     .filter((row) => row && (row.status === "demonstrated" || row.status === "verified"))

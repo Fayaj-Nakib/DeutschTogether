@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { getLessonDisplayStatus, LESSON_DISPLAY_STATUS, LESSON_STATUS_LABEL } from "@/lib/lesson-status";
-import { getCompetencyOverview, COMPETENCY_MODE_LABEL } from "@/lib/queries/competencies";
+import { getCompetencyOverview, getPartnerFeedback, COMPETENCY_MODE_LABEL } from "@/lib/queries/competencies";
 
 const COMPETENCY_STATUS_LABEL = {
   not_started: "Not started",
@@ -43,10 +43,11 @@ export default function ProgressPage() {
   const [attempts, setAttempts] = useState(undefined);
   const [mistakes, setMistakes] = useState(undefined);
   const [competencies, setCompetencies] = useState(undefined);
+  const [partnerFeedback, setPartnerFeedback] = useState(undefined);
   const [error, setError] = useState(null);
 
   async function loadAll() {
-    const [lessonsRes, attemptsRes, mistakesRes, competenciesResult] = await Promise.all([
+    const [lessonsRes, attemptsRes, mistakesRes, competenciesResult, partnerFeedbackResult] = await Promise.all([
       supabase
         .from("lesson_progress")
         .select("*, lessons(title, modules(week_number, title))")
@@ -66,8 +67,12 @@ export default function ProgressPage() {
         (data) => ({ data, error: null }),
         (error) => ({ data: null, error })
       ),
+      getPartnerFeedback(supabase, user.id).then(
+        (data) => ({ data, error: null }),
+        (error) => ({ data: null, error })
+      ),
     ]);
-    const failed = [lessonsRes, attemptsRes, mistakesRes, competenciesResult].find((r) => r.error);
+    const failed = [lessonsRes, attemptsRes, mistakesRes, competenciesResult, partnerFeedbackResult].find((r) => r.error);
     if (failed) {
       setError(failed.error.message);
       return;
@@ -77,6 +82,7 @@ export default function ProgressPage() {
     setAttempts(attemptsRes.data ?? []);
     setMistakes(mistakesRes.data ?? []);
     setCompetencies(competenciesResult.data ?? []);
+    setPartnerFeedback(partnerFeedbackResult.data ?? []);
   }
 
   useEffect(() => {
@@ -121,6 +127,37 @@ export default function ProgressPage() {
                 </div>
               );
             })
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Feedback from study partners</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {!partnerFeedback || partnerFeedback.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No partner assessments yet. These appear once someone you practiced with assesses a
+              speaking competency for you in the Groups page.
+            </p>
+          ) : (
+            partnerFeedback.map((f) => (
+              <div key={f.id} className="border-b last:border-0 py-2 space-y-1">
+                <div className="flex items-center justify-between text-sm">
+                  <span>
+                    <Badge variant="outline" className="mr-2">{f.competencies?.code}</Badge>
+                    {f.competencies?.title}
+                  </span>
+                  <Badge variant={f.succeeded ? "default" : "secondary"}>
+                    {f.succeeded ? "Could do it" : "Not yet"}
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  From {f.assessed_by?.display_name ?? "a study partner"} &middot;{" "}
+                  {new Date(f.recorded_at).toLocaleDateString()}
+                </p>
+                {f.notes && <p className="text-sm italic">&ldquo;{f.notes}&rdquo;</p>}
+              </div>
+            ))
           )}
         </CardContent>
       </Card>

@@ -843,22 +843,43 @@ against (an existing, pre-written criterion, not an invented one), a yes/not-yet
 optional notes field. Submission calls `record_partner_assessment()` via a new
 `recordPartnerAssessment()` wrapper in `src/lib/queries/competencies.js`.
 
-**Honest scope limits**: the notes field is currently write-only from the UI's perspective -- `competency_evidence.notes`
-is stored and the subject's own RLS policy already lets them `select` it (owner-or-admin select,
-unchanged from 00035), but no screen displays "notes a partner left about you" yet. The dialog's
-copy says "stored with this assessment," not "visible to [x]," specifically so it does not claim a
-delivery path that does not exist yet. Authorization and privacy are enforced entirely by the
-existing, already-tested RPC and RLS -- this UI adds no new authorization logic, only a front end
-for logic that was already correct.
+**Honest scope limit, as originally shipped (now closed, see the update below)**: the notes field
+was write-only from the UI's perspective -- `competency_evidence.notes` was stored and the subject's
+own RLS policy already let them `select` it (owner-or-admin select, unchanged from 00035), but no
+screen displayed "notes a partner left about you." The dialog's original copy said "stored with this
+assessment," not "visible to [x]," specifically so it did not claim a delivery path that did not
+exist yet. Authorization and privacy were enforced entirely by the existing, already-tested RPC and
+RLS -- this UI added no new authorization logic, only a front end for logic that was already correct.
 
-**Testing**: `tests/integration/partner-assessment-wiring.test.js` (new, 3 tests) exercises the
-real query-layer functions end to end against a genuine two-user practice session (two real test
-users, a real `study_groups`/`practice_sessions`/`session_participants` setup, not a mock):
-`getSpeakingCompetencies` returns only the two spoken modes with a non-empty rubric description on
-every row; `recordPartnerAssessment` records real `partner_assessed` evidence and updates the
-subject's `competency_progress`; assessing someone who is not a participant of that session is
-rejected, same as the raw RPC already was. Full suite after this pass: `npx vitest run` -- 18
-files, **122/122** passing. `npx eslint .` -- clean. `npm run build` -- succeeds. Nothing applied
+**Testing (as originally shipped)**: `tests/integration/partner-assessment-wiring.test.js` (3 tests)
+exercises the real query-layer functions end to end against a genuine two-user practice session (two
+real test users, a real `study_groups`/`practice_sessions`/`session_participants` setup, not a
+mock): `getSpeakingCompetencies` returns only the two spoken modes with a non-empty rubric
+description on every row; `recordPartnerAssessment` records real `partner_assessed` evidence and
+updates the subject's `competency_progress`; assessing someone who is not a participant of that
+session is rejected, same as the raw RPC already was. Full suite after this pass: `npx vitest run`
+-- 18 files, **122/122** passing. `npx eslint .` -- clean. `npm run build` -- succeeds. Nothing
+applied to the hosted project.
+
+**Update (2026-12-20, later the same day): the notes-are-write-only gap above is now closed.** A new
+`getPartnerFeedback(supabase, userId)` (`src/lib/queries/competencies.js`) reads
+`competency_evidence` for `evidence_type = 'partner_assessed'` rows where the caller is the subject,
+and the progress page (`src/app/(app)/progress/page.js`) now renders them as a "Feedback from study
+partners" card -- competency, outcome, who left it (resolved via
+`profiles!assessed_by(display_name)`), and the note itself. This is a pure read against RLS that
+already permitted it (the subject's existing owner-or-admin select policy on `competency_evidence`,
+unchanged since 00035) and against the existing "group-mates can select" profiles policy (00006) to
+resolve the assessor's display name -- no RLS or grant change was needed for either. The groups-page
+dialog's notes-field label was updated from "stored with this assessment" to "visible to them on
+their Progress page," since that claim is now true.
+
+**Testing (this update)**: two new tests in `tests/integration/partner-assessment-wiring.test.js`
+(5 total now): `getPartnerFeedback` returns the subject's own recorded partner assessment with the
+correct `succeeded`/`notes`/assessor display name; calling it with someone else's user id as the
+subject filter returns nothing, because RLS still scopes every row to `auth.uid()` regardless of
+what argument the query function is given -- the function adds no authorization of its own to
+bypass. Full suite after this update: `npx vitest run` -- 19 files, **126/126** passing. `npx
+eslint .` -- clean. `npm run build` -- succeeds. Nothing applied
 to the hosted project.
 
 ## Competency flashcards: extending retention past vocabulary (2026-12-20)

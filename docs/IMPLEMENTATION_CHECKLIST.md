@@ -145,9 +145,15 @@ a "competency-based learning session," or should be split into smaller, more foc
       "going" participant): pick a partner, pick a spoken competency, see its CEFR can-do
       description as the transparent rubric, record yes/not-yet + optional notes, via
       `record_partner_assessment()`. Tested end to end against a real two-user session
-      (`tests/integration/partner-assessment-wiring.test.js`). Not done: no screen yet shows a
-      learner the notes a partner left about *them* (the data is stored and already readable per
-      RLS, just not surfaced in any UI).
+      (`tests/integration/partner-assessment-wiring.test.js`).
+- [x] **Partner feedback now surfaces back to its subject.** `getPartnerFeedback()`
+      (`src/lib/queries/competencies.js`) + a new "Feedback from study partners" card on the
+      progress page (`src/app/(app)/progress/page.js`) show the competency, outcome, assessor name
+      and notes for every partner assessment recorded about the viewer -- a pure read against RLS
+      that already permitted it; no RLS/grant change. The groups-page dialog's notes-field label
+      was corrected from "stored with this assessment" to "visible to them on their Progress page"
+      now that it's true. See docs/SECURITY.md's "Partner-assessment UI" section's 2026-12-20
+      update and 2 new tests in `tests/integration/partner-assessment-wiring.test.js` (now 5).
 - [ ] Individual (no-partner) alternative exists only as a side note in `instructions` text
       ("Alone: simulate both sides aloud"), not a distinct guided flow.
 
@@ -159,7 +165,8 @@ a "competency-based learning session," or should be split into smaller, more foc
 
 ## Phase 8 -- product and interface redesign
 
-- [x] Progress page: one new "Competencies (CEFR A1 can-dos)" card (first slice only).
+- [x] Progress page: two new cards so far ("Competencies (CEFR A1 can-dos)", "Feedback from study
+      partners") -- still only a first slice, not a full redesign of this page's layout.
 - [ ] Dashboard, learning path, lesson interface, onboarding, landing page, vocabulary/grammar/
       practice/assessments/partner/resources/settings sections: **not touched this session**
       beyond what already existed before the redesign began. None of this phase's specific
@@ -230,3 +237,7 @@ a "competency-based learning session," or should be split into smaller, more foc
   reviewable SM-2 flashcard the moment a competency reaches `'demonstrated'`/`'verified'`, and
   `src/app/(app)/practice/page.js` renders it. See docs/SECURITY.md's "Competency flashcards"
   section.
+- 2026-12-20: Closed the "notes a partner left are not surfaced anywhere" gap noted right after the
+  partner-assessment UI shipped, same day: `getPartnerFeedback()` + a new progress-page card now
+  show a learner the partner assessments recorded about them. See docs/SECURITY.md's
+  "Partner-assessment UI" section's update.

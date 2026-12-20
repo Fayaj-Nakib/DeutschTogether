@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { adminClient, createSignedInUser, deleteUser, hasTestCredentials } from "./helpers";
-import { getSpeakingCompetencies, recordPartnerAssessment } from "@/lib/queries/competencies";
+import { getSpeakingCompetencies, recordPartnerAssessment, getPartnerFeedback } from "@/lib/queries/competencies";
 
 // Phase 6 of the redesign brief: confirms the actual query-layer functions
 // the groups page's "Assess a partner" dialog calls
@@ -104,6 +104,26 @@ describe.skipIf(skip)("Partner-assessment wiring (src/lib/queries/competencies.j
       .eq("competency_id", competencyId)
       .single();
     expect(progress.status).toBe("practiced");
+  });
+
+  it("getPartnerFeedback surfaces the assessment back to its subject, with the assessor's name", async () => {
+    const feedback = await getPartnerFeedback(userB.client, userB.userId);
+    const row = feedback.find((f) => f.competencies?.code === "SI1");
+    expect(row).toBeTruthy();
+    expect(row.succeeded).toBe(true);
+    expect(row.notes).toBe("Introduced herself clearly and confidently.");
+    expect(row.assessed_by?.display_name).toBe("Partner Assessment Tester A");
+  });
+
+  it("does not surface a subject's own partner assessments to the assessor who wrote them", async () => {
+    // getPartnerFeedback is called with the viewer's own id as the subject
+    // filter -- confirms it can't be used to read what was recorded about
+    // someone else just by passing their id, beyond what RLS already
+    // permits (the assessor's own RLS "owner or admin" policy only ever
+    // lets them select evidence rows where THEY are the subject, i.e.
+    // user_id = auth.uid()).
+    const feedback = await getPartnerFeedback(userA.client, userB.userId);
+    expect(feedback).toEqual([]);
   });
 
   it("rejects assessing someone who isn't a participant of that session, same as the raw RPC", async () => {

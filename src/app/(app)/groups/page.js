@@ -500,7 +500,7 @@ function PartnerAssessmentDialog({ sessionId, partners, supabase }) {
             </div>
           </div>
           <div className="space-y-1">
-            <Label htmlFor="partner-assessment-notes">Notes (optional, stored with this assessment)</Label>
+            <Label htmlFor="partner-assessment-notes">Notes (optional, visible to them on their Progress page)</Label>
             <Textarea id="partner-assessment-notes" placeholder="What went well, or what to practice next..." value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
           </div>
           <DialogFooter><Button type="submit" disabled={submitting}>Submit assessment</Button></DialogFooter>
