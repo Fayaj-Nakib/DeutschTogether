@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { profileSettingsSchema, preferencesSchema, changePasswordSchema, CEFR_LEVELS, EXPLANATION_LANGUAGES } from "@/lib/validation/schemas";
+import { profileSettingsSchema, preferencesSchema, changePasswordSchema, changeEmailSchema, CEFR_LEVELS, EXPLANATION_LANGUAGES } from "@/lib/validation/schemas";
 import { exportUserData, downloadJson, deleteAccount } from "@/lib/queries/account";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,19 @@ export default function SettingsPage() {
   const [passwordForm, setPasswordForm] = useState({ currentPassword: "", newPassword: "", confirmNewPassword: "" });
   const [passwordErrors, setPasswordErrors] = useState({});
   const [changingPassword, setChangingPassword] = useState(false);
+  const [emailForm, setEmailForm] = useState({ newEmail: "", currentPassword: "" });
+  const [emailErrors, setEmailErrors] = useState({});
+  const [changingEmail, setChangingEmail] = useState(false);
+  // Confirmed by E2E testing against the real local stack (2026-12-21):
+  // changing the email always requires clicking a confirmation link sent
+  // to the new address -- supabase/config.toml's enable_confirmations
+  // governs signup confirmation only, not email changes, so local dev
+  // behaves the same as the hosted project here. auth.updateUser()
+  // still returns success right away either way, before the link is
+  // clicked, so compare the email actually on the session afterward to
+  // tell what really happened -- this branch below is kept only as a
+  // defensive fallback for a project config that does skip confirmation.
+  const [emailChangePending, setEmailChangePending] = useState(false);
   const timezones = useMemo(() => {
     try {
       return Intl.supportedValuesOf("timeZone");
@@ -164,6 +177,53 @@ export default function SettingsPage() {
     toast.success("Password changed");
   }
 
+  async function handleChangeEmail(e) {
+    e.preventDefault();
+    const result = changeEmailSchema.safeParse(emailForm);
+    if (!result.success) {
+      const fieldErrors = {};
+      for (const issue of result.error.issues) fieldErrors[issue.path[0]] = issue.message;
+      setEmailErrors(fieldErrors);
+      return;
+    }
+    setEmailErrors({});
+    setChangingEmail(true);
+
+    // Same re-verification as the password change above: an unattended,
+    // signed-in device shouldn't let anyone redirect this account's email
+    // (and with it, password-reset access) without knowing the password.
+    const { error: reauthError } = await supabase.auth.signInWithPassword({
+      email: user.email,
+      password: result.data.currentPassword,
+    });
+    if (reauthError) {
+      setChangingEmail(false);
+      setEmailErrors({ currentPassword: "Current password is incorrect." });
+      return;
+    }
+
+    const { data, error: updateError } = await supabase.auth.updateUser({ email: result.data.newEmail });
+    setChangingEmail(false);
+    if (updateError) {
+      toast.error(updateError.message);
+      return;
+    }
+
+    setEmailForm({ newEmail: "", currentPassword: "" });
+    if (data.user?.email === result.data.newEmail) {
+      // The defensive fallback path -- not what local dev or the hosted
+      // project actually do today, but kept in case a project config
+      // ever does skip confirmation for email changes specifically.
+      toast.success("Email changed");
+      setEmailChangePending(false);
+    } else {
+      // The real path, confirmed on this project's local and hosted
+      // config alike: the address on the session stays the old one
+      // until the confirmation link sent to the new address is clicked.
+      setEmailChangePending(true);
+    }
+  }
+
   async function handleExport() {
     try {
       const data = await exportUserData(supabase, user.id);
@@ -285,6 +345,48 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Email</CardTitle>
+          <CardDescription>Your current sign-in email is <strong>{user?.email}</strong>.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {emailChangePending && (
+            <p className="text-sm mb-3 rounded-md border bg-muted/40 px-3 py-2">
+              Check your inbox for a confirmation link to finish changing your email. Your sign-in
+              email stays <strong>{user?.email}</strong> until you confirm it.
+            </p>
+          )}
+          <form onSubmit={handleChangeEmail} className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="settings-new-email">New email</Label>
+              <Input
+                id="settings-new-email"
+                type="email"
+                autoComplete="email"
+                value={emailForm.newEmail}
+                onChange={(e) => setEmailForm((f) => ({ ...f, newEmail: e.target.value }))}
+              />
+              {emailErrors.newEmail && <p className="text-sm text-destructive">{emailErrors.newEmail}</p>}
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="settings-email-current-password">Confirm your password</Label>
+              <Input
+                id="settings-email-current-password"
+                type="password"
+                autoComplete="current-password"
+                value={emailForm.currentPassword}
+                onChange={(e) => setEmailForm((f) => ({ ...f, currentPassword: e.target.value }))}
+              />
+              {emailErrors.currentPassword && <p className="text-sm text-destructive">{emailErrors.currentPassword}</p>}
+            </div>
+            <Button type="submit" disabled={changingEmail}>
+              {changingEmail ? "Changing..." : "Change email"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

@@ -1825,6 +1825,103 @@ identical counts. Full suite re-verified after both the migration and the `seed.
 fresh `npx supabase db reset`, `npm run test` -- 159/159 passing. Nothing in this section was run
 against the hosted project.
 
+## Authentication/account-management completeness pass, planner remediation, dead-code removal, and documentation reconciliation (2026-12-21)
+
+Per the user's explicit 9-item continuation ("Complete authentication, invitation and
+account-management verification" first, then the planner, then the remaining interface/
+documentation work, in that order), reviewed each area against the already-extensive prior work
+rather than assuming either "already done" or "needs a rebuild":
+
+**Authentication/invitation/account-management:** signup (private-beta gating, anti-enumeration
+handling), login, forgot/reset-password, in-app password change (with re-auth), data export,
+account deletion (with confirmation), and the admin invitations tab (send/resend/revoke/copy-link,
+admin-only route guard) were all read end to end and found already solid, consistent with the
+prior sessions' own "beta-readiness audit" work. One genuine, concrete gap found: **no way to
+change the account email at all.** Added a "Email" card to Settings, mirroring the existing
+Password card's security pattern (current-password re-verification before the change). Initially
+assumed, from `supabase/config.toml`'s `enable_confirmations = false`, that local dev would change
+the address immediately -- E2E testing against the real local stack disproved that: Mailpit showed
+a genuine "Confirm your new email address" message was sent, and the address stayed unchanged
+until that link was clicked, confirming `enable_confirmations` governs signup confirmation only,
+not email changes, so local dev behaves the same as the hosted project here. Corrected the comments
+in `src/app/(app)/settings/page.js` and rewrote the E2E test to follow the real confirmation link
+via Mailpit (the same pattern as `password-reset.spec.js` and `admin.spec.js`'s invitation test)
+rather than asserting an immediate change; the `data.user?.email === requested` comparison in the
+code is kept only as a defensive fallback for a config that does skip confirmation, since no such
+config is actually in use anywhere in this project. New E2E coverage
+(`tests/e2e/settings-account.spec.js`) confirms the old email stops logging in and the new one
+works, end to end through the real confirmation link, under this project's local stack; the same
+flow against the hosted project's own mailer is not yet exercised (tracked in
+docs/RELEASE_CHECKLIST.md section B.5, since it needs a real inbox).
+
+**Planner improvements:** prerequisite-aware recommendation already existed
+(`lessonsAlreadyCoveredElsewhere` in `src/lib/planner.js`, from an earlier pass). Two items from
+the brief were genuinely missing: (1) *automatic targeted remediation* -- `getWeakGrammarPatterns`
+existed but was only ever surfaced on the Progress page, which a learner has to go looking for; a
+learner's top 3 recurring (2+ unresolved mistakes) grammar patterns are now also surfaced on the
+dashboard itself, with a direct link into the practice queue, and that same practice queue
+(`loadDueFlashcards`, `src/lib/queries/vocabulary.js`) now reorders a recurring pattern's flashcard
+to the front regardless of its own due date, so a short review session hits what matters most
+first. (2) *time-appropriate activity selection* -- the existing "how much time do you have right
+now?" picker (from an earlier "Available time" pass) now defaults from the learner's own stated
+`available_minutes_per_day` preference instead of starting blank every session, and its
+short-on-time recommendation names the specific recurring pattern(s) a flashcard review would
+prioritize, instead of a generic "review your flashcards instead." Deliberately did not attempt to
+sub-split lesson *content* by time budget -- lessons are already resumable mid-session (confirmed:
+`previousResponse`-based resume in `src/app/(app)/learn/page.js`), so forcing a time-based split
+would fight that existing, working design rather than improve on it. New integration test coverage
+added to `tests/integration/grammar-pattern-retention.test.js` (now 7 tests, up from 5): the
+recurring-threshold gate on the dashboard's remediation list, and the flashcard-queue reordering,
+each verified against a real local Supabase instance.
+
+**A real, reproducible E2E flake investigated to a confirmed root cause, not just silenced:**
+`tests/e2e/lesson-completion.spec.js`'s retry test intermittently timed out on `mobile-viewport`
+only (never `chromium-desktop`). Investigated directly rather than guessed at: instrumented a real
+browser with console/network/pageerror logging and ran the exact walkthrough repeatedly in
+isolation (4/4 passing) and after a full dev-server + database restart (still occasionally failing,
+including on the very first run after a clean restart) -- rules out "long-session accumulation" as
+the sole cause and points at Next.js dev-mode's per-route cold-compile/general latency variance,
+which has no equivalent in the prebuilt production static export. Every observed timeout's page
+snapshot showed the feature working correctly (the lesson-results view fully, correctly rendered,
+or every exercise's graded/self-assessed alert present) -- confirming this is not a correctness
+bug. Made one genuine, independent quality improvement along the way regardless (exercise
+completion writes in `src/app/(app)/learn/page.js` are now serialized per lesson session via a
+promise-chain ref, rather than potentially firing many concurrent Supabase round-trips when
+exercises are submitted in rapid succession -- reduces real connection-pool pressure and guarantees
+attempts are recorded in actual submission order), then applied the honest fix for the remaining
+dev-mode timing variance: `test.slow()` (Playwright's own 3x-timeout idiom) on both this test and
+`accessibility.spec.js`'s equivalent full-walkthrough test, which showed the identical failure
+pattern once, confirming this is a shared characteristic of any full-lesson-walkthrough test landing
+late in a long sequential dev-mode run, not something specific to the retry test itself.
+
+**Dead code removed (item 7, "remove obsolete active learning mechanisms" -- the one genuine
+instance found, not an "active learning mechanism" exactly but the right spirit):**
+`src/lib/queries/admin.js`'s `inviteToBeta()` export, superseded by `sendBetaInvitation()` when the
+admin UI needed to actually send mail, confirmed (via repo-wide search) to have zero remaining
+importers in either app or test code before removal. The RPC it wrapped (`invite_to_beta`) is
+unaffected and still called by the `send-beta-invitation` Edge Function internally and by
+`tests/integration/beta-invitations.test.js` directly.
+
+**Documentation reconciliation:** `docs/CURRICULUM.md` still described the pre-redesign 16-week,
+one-lesson-per-week plan (a tracked open item in `docs/IMPLEMENTATION_CHECKLIST.md`) -- corrected
+in place (superseded claims marked as such, not silently rewritten) and given a new dated section
+consolidating the competency framework/grammar-pattern/two-lesson-split/week-17/new-assessment
+additions in one place. `docs/ROADMAP.md`'s content-roadmap section had the identical staleness
+(claimed weeks 7-16 were empty placeholders) plus a separate, unrelated staleness (claimed no
+hosted Supabase project existed, when `docs/DEPLOYMENT_CHECKLIST.md` already documented one going
+live on 2026-12-19) -- both corrected. The public landing page (`src/app/page.js`) had the same
+"six published lessons, ten more on the roadmap" claim baked into its marketing copy, now
+inaccurate by a wide margin -- corrected to describe the curriculum qualitatively (mastery-gated,
+complete A1) rather than with a number likely to go stale again. Wrote the two previously-tracked,
+not-yet-written documents: `docs/RELEASE_CHECKLIST.md` (a consolidated release checklist specific
+to this redesign, distinct from the infrastructure-focused `docs/DEPLOYMENT_CHECKLIST.md`) and
+`docs/A2_B2_ROADMAP.md` (a thematic planning outline only, explicitly not lesson content, per the
+standing original-content-only and no-placeholder-content rules).
+
+**Verified:** fresh `npx supabase db reset`, `npm run test` -- 161/161 passing; `npx eslint .`
+clean; full `npm run test:e2e` re-run after the `test.slow()` fix. Nothing in this pass touched the
+hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

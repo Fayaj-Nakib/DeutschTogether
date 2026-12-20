@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
-import { BookOpen, Repeat2, Users, Clock, AlertTriangle, Sparkles } from "lucide-react";
+import { BookOpen, Repeat2, Users, Clock, AlertTriangle, Sparkles, Target } from "lucide-react";
 import { getLessonDisplayStatus, LESSON_DISPLAY_STATUS } from "@/lib/lesson-status";
 
 const ASSIGNMENT_BUTTON_LABEL = {
@@ -93,12 +93,21 @@ export default function DashboardPage() {
   const levelLabel = data.enrollment?.courses?.cefr_levels?.code;
   const courseTitle = data.enrollment?.courses?.title;
   const lessonMinutes = data.assignment?.lesson?.estimated_minutes ?? null;
+  // Falls back to the learner's own stated daily budget (set at onboarding,
+  // editable in Settings) before this session has an explicit answer of
+  // its own -- the picker below still lets them override it per-session,
+  // but there's no reason to start from a blank slate when they already
+  // told the app how much time they usually have.
+  const effectiveAvailableMinutes = availableMinutes ?? data.preferences?.available_minutes_per_day ?? null;
+  const weakPatternNames = data.remediationGrammarPatterns.map((p) => p.pattern.title);
   const timeRecommendation =
-    availableMinutes != null && lessonMinutes != null
-      ? availableMinutes >= lessonMinutes
+    effectiveAvailableMinutes != null && lessonMinutes != null
+      ? effectiveAvailableMinutes >= lessonMinutes
         ? `You have enough time to finish today's lesson (~${lessonMinutes} min) in one sitting.`
         : data.dueFlashcardsCount > 0
-          ? `That's less than today's lesson usually takes (~${lessonMinutes} min). Short on time? Review your ${data.dueFlashcardsCount} due flashcard${data.dueFlashcardsCount === 1 ? "" : "s"} instead, and come back to the full lesson later -- it remembers exactly where you left off.`
+          ? weakPatternNames.length > 0
+            ? `That's less than today's lesson usually takes (~${lessonMinutes} min). Short on time? Review your ${data.dueFlashcardsCount} due flashcard${data.dueFlashcardsCount === 1 ? "" : "s"} first -- it'll prioritize ${weakPatternNames.join(" and ")}, which you've been getting wrong -- and come back to the full lesson later; it remembers exactly where you left off.`
+            : `That's less than today's lesson usually takes (~${lessonMinutes} min). Short on time? Review your ${data.dueFlashcardsCount} due flashcard${data.dueFlashcardsCount === 1 ? "" : "s"} instead, and come back to the full lesson later -- it remembers exactly where you left off.`
           : `That's less than today's lesson usually takes (~${lessonMinutes} min). No problem -- start it now and pause whenever you need to; it remembers exactly where you left off.`
       : null;
 
@@ -190,7 +199,7 @@ export default function DashboardPage() {
                   <Button
                     key={m}
                     size="sm"
-                    variant={availableMinutes === m ? "default" : "outline"}
+                    variant={effectiveAvailableMinutes === m ? "default" : "outline"}
                     onClick={() => chooseAvailableMinutes(m)}
                   >
                     ~{m} min
@@ -202,6 +211,35 @@ export default function DashboardPage() {
           )}
         </CardContent>
       </Card>
+
+      {data.remediationGrammarPatterns.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Target className="size-4" /> Needs practice
+            </CardTitle>
+            <CardDescription>
+              Grammar patterns you keep getting wrong, already queued in your flashcard reviews.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {data.remediationGrammarPatterns.map(({ pattern, mistakeCount }) => (
+              <div key={pattern.id} className="flex items-center justify-between gap-3 text-sm border-b last:border-0 py-2">
+                <span>
+                  <Badge variant="secondary" className="mr-2">{pattern.code}</Badge>
+                  {pattern.title}
+                </span>
+                <span className="text-muted-foreground shrink-0">
+                  {mistakeCount} unresolved mistake{mistakeCount === 1 ? "" : "s"}
+                </span>
+              </div>
+            ))}
+            <Button asChild size="sm" variant="secondary" className="mt-1">
+              <Link href="/practice">Review now</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

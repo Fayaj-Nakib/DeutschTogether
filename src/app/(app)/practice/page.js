@@ -6,6 +6,7 @@ import { useAsyncData } from "@/hooks/use-async-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { loadDueFlashcards, reviewFlashcard } from "@/lib/queries/vocabulary";
 import { COMPETENCY_MODE_LABEL } from "@/lib/queries/competencies";
+import { getWeakGrammarPatterns, RECURRING_MISTAKE_THRESHOLD } from "@/lib/queries/grammar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -34,7 +35,18 @@ export default function PracticePage() {
     setData: setQueue,
   } = useAsyncData(() => {
     if (!user) return Promise.resolve(undefined);
-    return loadDueFlashcards(supabase, user.id);
+    // Recurring grammar mistakes go first in the session, same "automatic
+    // targeted remediation" signal the dashboard surfaces -- a learner who
+    // only has time for a handful of cards sees the ones that matter most
+    // before plain vocabulary.
+    return getWeakGrammarPatterns(supabase, user.id).then((weak) =>
+      loadDueFlashcards(
+        supabase,
+        user.id,
+        20,
+        weak.filter((p) => p.mistakeCount >= RECURRING_MISTAKE_THRESHOLD).map((p) => p.pattern.id)
+      )
+    );
   }, [user?.id]);
 
   async function rate(ratingKey) {

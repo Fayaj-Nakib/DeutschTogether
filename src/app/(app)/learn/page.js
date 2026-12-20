@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useAsyncData } from "@/hooks/use-async-data";
@@ -282,6 +282,24 @@ function LessonDetail({ lessonId }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isCompleted, user?.id, lessonId]);
 
+  // Exercises can be submitted in rapid succession (a fast learner, or the
+  // E2E suite), but each submission fires several sequential Supabase
+  // round-trips (recordAttempt, the sync_objective_evidence/
+  // record_self_assessment RPC, two flashcard-scheduling upserts). Nothing
+  // here waits for the previous exercise's writes before the next one can
+  // start, so clicking through quickly piled up concurrent RPCs against the
+  // same connection pool -- harmless in the end (every write still lands,
+  // since nothing here is order-dependent on an earlier one's completion),
+  // but it occasionally made the last exercise's own setDoneCount lag far
+  // enough behind for "Finish lesson" to take many seconds to appear
+  // (reproduced locally; confirmed as this cause, not a correctness bug,
+  // via direct instrumentation -- see docs/SECURITY.md's "Exercise
+  // completion writes are now serialized per lesson session" section).
+  // completionQueueRef chains each call after the previous one instead,
+  // capping this at one in-flight write at a time and guaranteeing attempts
+  // are recorded in the order the learner actually submitted them.
+  const completionQueueRef = useRef(Promise.resolve());
+
   const handleComplete = useCallback(
     async (exercise, result) => {
       const attempt = await recordAttempt(supabase, {
@@ -341,6 +359,10 @@ function LessonDetail({ lessonId }) {
     setIndex(0);
     setDoneCount(0);
     setRetryVersion((v) => v + 1);
+    // Don't let a write still draining from the just-finished attempt delay
+    // the retry's own first exercise behind it for no reason -- each
+    // attempt's writes are independent rows, never built on each other.
+    completionQueueRef.current = Promise.resolve();
   }
 
   if (error) return <ErrorState message={`Could not load this lesson: ${error}`} onRetry={reload} />;
@@ -385,7 +407,13 @@ function LessonDetail({ lessonId }) {
                 previousResponse={retrying ? null : ex.previousResponse}
                 onChooseRole={(role) => chooseInformationGapRole(supabase, ex.id, role)}
                 onComplete={(result) => {
-                  handleComplete(ex, result);
+                  // .catch(() => {}) before chaining on: one exercise's
+                  // handleComplete throwing (a transient network error)
+                  // must not poison the queue and silently skip every
+                  // later exercise's own writes too.
+                  completionQueueRef.current = completionQueueRef.current
+                    .catch(() => {})
+                    .then(() => handleComplete(ex, result));
                   setIndex((idx) => Math.max(idx, i + 1));
                 }}
               />

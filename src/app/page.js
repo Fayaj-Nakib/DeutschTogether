@@ -42,8 +42,8 @@ export default function LandingPage() {
           </h1>
           <p className="mt-4 text-lg text-muted-foreground text-balance">
             A free, non-commercial German learning app built for individual study and small
-            private study groups. Six published A1 lessons today, with ten more on the roadmap,
-            spaced-repetition vocabulary, and real partner practice sessions &mdash; no ads, no
+            private study groups. A complete, mastery-gated A1 curriculum today, spaced-repetition
+            vocabulary and grammar review, and real partner practice sessions &mdash; no ads, no
             payments, no stranger matching.
           </p>
           <div className="mt-8 flex items-center justify-center gap-3">
@@ -59,13 +59,13 @@ export default function LandingPage() {
         <section className="mx-auto max-w-5xl px-6 pb-20 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <FeatureCard
             icon={<BookOpen className="size-5" />}
-            title="Structured curriculum"
-            description="A self-paced A1 roadmap with real, original lessons for speaking, listening, reading, writing, grammar and vocabulary."
+            title="Mastery-gated curriculum"
+            description="A self-paced A1 roadmap of short, original lessons across speaking, listening, reading, writing, grammar and vocabulary -- you move on once you've actually demonstrated a skill, not just clicked through it."
           />
           <FeatureCard
             icon={<Repeat2 className="size-5" />}
             title="Spaced repetition"
-            description="A documented SM-2 flashcard scheduler brings weak vocabulary back right when you're about to forget it."
+            description="A documented SM-2 flashcard scheduler brings weak vocabulary and grammar patterns you keep getting wrong back right when you're about to forget them."
           />
           <FeatureCard
             icon={<Users className="size-5" />}

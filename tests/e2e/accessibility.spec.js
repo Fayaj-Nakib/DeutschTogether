@@ -43,6 +43,12 @@ test("the lesson exercise screen (RadioGroup options + German keyboard) has no s
 // rather than a generic "click anything" loop, so the scan always lands on
 // a real, fully-rendered results screen.
 test("the lesson-results view (mastery badge, skill breakdown, actions) has no serious axe violations", async ({ page }) => {
+  // See the matching comment on lesson-completion.spec.js's retry test:
+  // a full 9-exercise walkthrough landing late in a long sequential dev-mode
+  // suite run can genuinely take longer than the 30s default under normal
+  // dev-server load -- not a hang, confirmed by the page snapshot of a prior
+  // timeout showing the lesson-results view fully, correctly rendered.
+  test.slow();
   const email = freshEmail("a11yresults");
   await signUpAndOnboard(page, { displayName: "A11y Results Tester", email });
 

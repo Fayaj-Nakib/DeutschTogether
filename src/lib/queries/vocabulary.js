@@ -1,6 +1,16 @@
 import { computeNextReview } from "@/lib/srs";
 
-export async function loadDueFlashcards(supabase, userId, limit = 20) {
+/**
+ * priorityPatternIds (optional): grammar_pattern ids to surface first,
+ * ahead of the normal due_at order -- used by the practice page to put a
+ * learner's recurring grammar mistakes (planner improvements, "automatic
+ * targeted remediation") at the front of a review session instead of
+ * letting them sit behind whatever vocabulary happens to be due first.
+ * Purely a re-sort of the same due set SM-2 already selected: it never
+ * changes which cards are due, or their own due_at/interval, just the
+ * order a short session encounters them in.
+ */
+export async function loadDueFlashcards(supabase, userId, limit = 20, priorityPatternIds = []) {
   const { data, error } = await supabase
     .from("flashcards")
     .select(
@@ -11,7 +21,13 @@ export async function loadDueFlashcards(supabase, userId, limit = 20) {
     .order("due_at", { ascending: true })
     .limit(limit);
   if (error) throw error;
-  return data ?? [];
+  const rows = data ?? [];
+  if (priorityPatternIds.length === 0) return rows;
+
+  const priority = new Set(priorityPatternIds);
+  const prioritized = rows.filter((r) => r.grammar_pattern_id && priority.has(r.grammar_pattern_id));
+  const rest = rows.filter((r) => !(r.grammar_pattern_id && priority.has(r.grammar_pattern_id)));
+  return [...prioritized, ...rest];
 }
 
 export async function reviewFlashcard(supabase, flashcard, rating) {

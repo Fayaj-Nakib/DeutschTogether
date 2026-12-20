@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { adminClient, createSignedInUser, deleteUser, hasTestCredentials } from "./helpers";
 import { recordAttempt, logMistake } from "@/lib/queries/curriculum";
-import { scheduleGrammarPatternReview, getWeakGrammarPatterns } from "@/lib/queries/grammar";
+import { scheduleGrammarPatternReview, getWeakGrammarPatterns, RECURRING_MISTAKE_THRESHOLD } from "@/lib/queries/grammar";
+import { loadDueFlashcards } from "@/lib/queries/vocabulary";
+import { loadDashboardData } from "@/lib/queries/dashboard";
 
 // Validates the redesign brief's governing continuation message, item 3:
 // "Design and implement grammar-pattern retention and targeted
@@ -194,5 +196,79 @@ describe.skipIf(skip)("Grammar-pattern retention and weak-concept remediation", 
 
     const weak = await getWeakGrammarPatterns(userA.client, userA.userId);
     expect(weak).toHaveLength(0);
+  });
+
+  // Planner improvements (governing continuation message's numbered item
+  // 2): "automatic targeted remediation" must actually reach the daily
+  // planner's own surface (the dashboard), not just the Progress page a
+  // learner has to go looking for -- and only once a mistake has genuinely
+  // recurred, not on the first slip.
+  it("only surfaces a dashboard remediation entry once the same pattern's mistakes reach the recurring threshold", async () => {
+    await recordAttempt(userA.client, {
+      userId: userA.userId,
+      exerciseId: taggedExerciseId,
+      response: { value: "wrong again" },
+      isCorrect: false,
+      score: 0,
+      gradedBy: "auto",
+    });
+    await logMistake(userA.client, {
+      userId: userA.userId,
+      exerciseId: taggedExerciseId,
+      skillArea: "grammar",
+      description: "Komplettiere 1, retried",
+    });
+
+    expect(RECURRING_MISTAKE_THRESHOLD).toBe(2);
+    const afterOne = await loadDashboardData(userA.client, userA.userId, "UTC");
+    expect(afterOne.remediationGrammarPatterns).toHaveLength(0);
+
+    await recordAttempt(userA.client, {
+      userId: userA.userId,
+      exerciseId: taggedExerciseId,
+      response: { value: "wrong a third time" },
+      isCorrect: false,
+      score: 0,
+      gradedBy: "auto",
+    });
+    await logMistake(userA.client, {
+      userId: userA.userId,
+      exerciseId: taggedExerciseId,
+      skillArea: "grammar",
+      description: "Komplettiere 1, retried again",
+    });
+
+    const afterTwo = await loadDashboardData(userA.client, userA.userId, "UTC");
+    expect(afterTwo.remediationGrammarPatterns).toHaveLength(1);
+    expect(afterTwo.remediationGrammarPatterns[0].pattern.code).toBe(patternCode);
+    expect(afterTwo.remediationGrammarPatterns[0].mistakeCount).toBe(2);
+  });
+
+  it("prioritizes a recurring grammar-pattern flashcard over an older-due vocabulary card in the practice queue", async () => {
+    const { data: lang } = await admin.from("languages").select("id").eq("code", "de").single();
+    const { data: vocab } = await admin
+      .from("vocabulary")
+      .insert({ language_id: lang.id, german_word: "die Prioritätstest", english_meaning: "the priority test", is_custom: false })
+      .select()
+      .single();
+
+    // Due a full day before the grammar-pattern card (scheduled at the
+    // top of this file, so already due "now" by this point) -- without
+    // priority reordering, due_at ascending would put this first.
+    const { error: cardError } = await admin.from("flashcards").upsert(
+      { user_id: userA.userId, vocabulary_id: vocab.id, due_at: new Date(Date.now() - 86400000).toISOString() },
+      { onConflict: "user_id,vocabulary_id" }
+    );
+    expect(cardError).toBeNull();
+
+    const weak = await getWeakGrammarPatterns(userA.client, userA.userId);
+    const priorityIds = weak.filter((p) => p.mistakeCount >= RECURRING_MISTAKE_THRESHOLD).map((p) => p.pattern.id);
+    expect(priorityIds).toContain(patternId);
+
+    const withoutPriority = await loadDueFlashcards(userA.client, userA.userId, 20, []);
+    expect(withoutPriority[0].vocabulary_id).toBe(vocab.id); // due_at order, unprioritized
+
+    const withPriority = await loadDueFlashcards(userA.client, userA.userId, 20, priorityIds);
+    expect(withPriority[0].grammar_pattern_id).toBe(patternId); // reordered to the front despite its later due_at
   });
 });

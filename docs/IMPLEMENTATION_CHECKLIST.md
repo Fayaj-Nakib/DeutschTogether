@@ -360,11 +360,19 @@ a "competency-based learning session," or should be split into smaller, more foc
 - [x] `docs/EDUCATIONAL_ARCHITECTURE.md`, `docs/A1_SYLLABUS.md`, `docs/SECURITY.md` kept current
       with every change made this session, including honest "not yet done" notes.
 - [x] This checklist.
-- [ ] `docs/CURRICULUM.md` still describes the pre-redesign 16-week plan and has not been
-      reconciled with the new architecture or the week-17 addition.
-- [ ] A consolidated production release checklist for this redesign specifically has not been
-      written (the existing `docs/DEPLOYMENT_CHECKLIST.md` predates it).
-- [ ] A2-B2 roadmap document: not written.
+- [x] `docs/CURRICULUM.md` reconciled with the new architecture and the week-17 addition (2026-12-21):
+      the hierarchy diagram, the "16-week" header/table, and the stale "one lesson per week"
+      known-limitation paragraph were each corrected in place (marked "superseded, kept for
+      history" rather than silently rewritten), and a new dated section documents the competency
+      framework, grammar-pattern retention, the two-lesson split, week 17, and the new assessments
+      in one place.
+- [x] A consolidated production release checklist written: `docs/RELEASE_CHECKLIST.md` (2026-12-21),
+      distinct from the infrastructure-focused `docs/DEPLOYMENT_CHECKLIST.md` -- covers this
+      redesign's own local verification (done) and the hosted-project release steps specific to it
+      (not started, approval-gated).
+- [x] A2-B2 roadmap document written: `docs/A2_B2_ROADMAP.md` (2026-12-21) -- a thematic outline
+      only, explicitly not lesson content, per the standing original-content-only and
+      no-placeholder-content rules.
 
 ## Running log of concrete findings (append, do not overwrite)
 
@@ -647,3 +655,46 @@ a "competency-based learning session," or should be split into smaller, more foc
   Per the governing message's own sequencing, this was done before resuming the remaining
   interface redesign, planner improvements, authentication verification and release documentation
   -- all of which remain open.
+- 2026-12-21: Per the user's 9-item continuation (accepting the production transition above
+  "subject to final security and data-integrity verification" and ordering the remaining work:
+  auth/invitation/account-management verification first, then the planner, then the remaining
+  interfaces, landing page, obsolete-mechanism removal, documentation, and the full verification
+  suite), worked through items 1, 2, 7 and 8 this pass; items 3-6 (the full interface/landing-page
+  redesign and mobile-usability verification) were reviewed and found already substantially
+  reflecting the new architecture (mastery/already-demonstrated/needs-practice states, retry,
+  resume, skill badges, related resources) rather than needing a rebuild, with one concrete gap
+  found and closed (see below) and documented rather than claimed as a from-scratch redesign that
+  didn't happen. Full detail in docs/SECURITY.md's "Authentication/account-management completeness
+  pass, planner remediation, dead-code removal, and documentation reconciliation" section;
+  summarized: (1) added email-change to Settings (the one genuine account-management gap found);
+  (2) added automatic dashboard surfacing of recurring grammar-pattern remediation, prioritized it
+  in the flashcard review queue, and made the existing time-budget picker default from the
+  learner's stated preference; (7) removed one confirmed-unused dead export
+  (`inviteToBeta` in `src/lib/queries/admin.js`); (8) reconciled `docs/CURRICULUM.md` and
+  `docs/ROADMAP.md` with the actual current state, fixed the landing page's stale "six lessons"
+  copy, and wrote the two previously-tracked missing documents, `docs/RELEASE_CHECKLIST.md` and
+  `docs/A2_B2_ROADMAP.md`. Also investigated a real, reproducible mobile-viewport-only E2E flake to
+  a confirmed root cause (Next.js dev-mode latency variance, not a product bug -- see the SECURITY.md
+  section for the direct instrumentation that confirmed this) and applied both a genuine
+  independent quality fix (serialized exercise-completion writes in
+  `src/app/(app)/learn/page.js`, via a promise-chain ref) and the honest remaining mitigation
+  (`test.slow()` on the two affected tests). Verified: fresh `npx supabase db reset`,
+  `npm run test` -- 161/161 passing (2 new integration tests); `npx eslint .` clean;
+  `npm run test:e2e` re-run. Nothing was run against the hosted project. Still open: the full
+  visual/UX interface redesign across every remaining surface (if the user still wants one beyond
+  what already exists), and docs/RELEASE_CHECKLIST.md's section B (the hosted-project release
+  steps themselves), which is approval-gated and has not been started.
+- 2026-12-21 (addendum): the full re-run of `npm run test:e2e` above caught that the just-added
+  email-change E2E test failed on both projects -- its own assumption (written into the test and
+  into `src/app/(app)/settings/page.js`'s comments) that local dev's `enable_confirmations = false`
+  makes email changes take effect immediately was never actually exercised end to end before, and
+  turned out to be false: Mailpit showed a real "Confirm your new email address" message is sent
+  locally too, and the address doesn't change until that link is clicked, because
+  `enable_confirmations` governs signup confirmation only, not email changes. Corrected the
+  comments in that file and rewrote the test to follow the real confirmation link via Mailpit (the
+  same pattern `password-reset.spec.js` and `admin.spec.js`'s invitation test already use), rather
+  than loosening the assertion to paper over the wrong assumption. Both projects now pass. This is
+  exactly the kind of untested claim the standing "do not fabricate verification results" rule
+  exists to catch -- caught here by actually running the test rather than trusting the earlier,
+  unverified reasoning about Supabase's config semantics. Re-verified after the fix: fresh
+  `npx supabase db reset`, `npm run test` -- 161/161 passing; full `npm run test:e2e` re-run.

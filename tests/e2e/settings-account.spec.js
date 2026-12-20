@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { signUpAndOnboard, freshEmail, openNavIfMobile } from "./helpers";
+import { signUpAndOnboard, freshEmail, openNavIfMobile, getLatestEmailLink } from "./helpers";
 
 // Verifies the two privacy-critical Settings features actually work end
 // to end -- not just that the buttons exist. Account deletion in
@@ -88,6 +88,61 @@ test("changing the password in Settings actually takes effect -- old password st
   await page.getByLabel("Password").fill(newPassword);
   await page.getByRole("button", { name: "Log in" }).click();
   await page.waitForURL("**/dashboard");
+});
+
+test("changing the email in Settings actually takes effect once the confirmation link is clicked -- old email stops logging in, new one does", async ({ page, browser }) => {
+  // Confirmed by direct testing against the real local stack
+  // (2026-12-21): email changes always require clicking a confirmation
+  // link sent to the new address -- supabase/config.toml's
+  // enable_confirmations governs signup confirmation only, not this --
+  // so this test follows the real link via Mailpit (same pattern as
+  // password-reset.spec.js and admin.spec.js's invitation test) rather
+  // than assuming an immediate change. That's a second real round trip
+  // (settings submit, then the confirmation page) on top of the usual
+  // signup/onboarding compile cost.
+  test.setTimeout(60000);
+
+  const oldEmail = freshEmail("changeemail-old");
+  const newEmail = freshEmail("changeemail-new");
+  const password = "Test-password-123!";
+  await signUpAndOnboard(page, { displayName: "Change Email Tester", email: oldEmail, password });
+
+  await openNavIfMobile(page);
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.waitForURL("**/settings");
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible({ timeout: 20000 });
+
+  await expect(page.getByText(oldEmail)).toBeVisible();
+  await page.getByLabel("New email").fill(newEmail);
+  await page.getByLabel("Confirm your password").fill(password);
+  await page.getByRole("button", { name: "Change email" }).click();
+
+  // The sign-in email must stay the old one until the link is clicked.
+  // (oldEmail now appears twice -- the static "current email" line and
+  // the new pending notice -- so scope to the first match.)
+  await expect(page.getByText("Check your inbox for a confirmation link")).toBeVisible();
+  await expect(page.getByText(oldEmail).first()).toBeVisible();
+
+  const confirmLink = await getLatestEmailLink(newEmail, /\/auth\/v1\/verify\?.*type=email_change/);
+
+  // A fresh, signed-out context to click the link in -- matching how a
+  // real learner would open it from their inbox, not from a tab that's
+  // already signed in (see the matching comment in password-reset.spec.js).
+  const context = await browser.newContext();
+  const confirmPage = await context.newPage();
+  await confirmPage.goto(confirmLink);
+
+  await confirmPage.goto("/login");
+  await confirmPage.getByLabel("Email").fill(oldEmail);
+  await confirmPage.getByLabel("Password").fill(password);
+  await confirmPage.getByRole("button", { name: "Log in" }).click();
+  await expect(confirmPage.getByText("Incorrect email or password.")).toBeVisible();
+
+  await confirmPage.getByLabel("Email").fill(newEmail);
+  await confirmPage.getByLabel("Password").fill(password);
+  await confirmPage.getByRole("button", { name: "Log in" }).click();
+  await confirmPage.waitForURL("**/dashboard");
+  await context.close();
 });
 
 test("deleting an account removes it for real -- login afterward fails", async ({ page }) => {

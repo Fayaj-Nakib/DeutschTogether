@@ -1,6 +1,9 @@
 import { ensureDailyAssignment, getAlreadyCoveredLessonIds } from "@/lib/planner";
+import { getWeakGrammarPatterns, RECURRING_MISTAKE_THRESHOLD } from "@/lib/queries/grammar";
 
 const SKILLS = ["speaking", "listening", "reading", "writing", "grammar", "vocabulary", "pronunciation"];
+
+const DASHBOARD_REMEDIATION_LIMIT = 3;
 
 /**
  * Loads everything the dashboard renders. Every number here comes from a
@@ -8,31 +11,39 @@ const SKILLS = ["speaking", "listening", "reading", "writing", "grammar", "vocab
  * is no synthetic/fabricated progress anywhere in this app.
  */
 export async function loadDashboardData(supabase, userId, timezone) {
-  const [preferencesRes, assignment, enrollmentRes, mistakesRes, alreadyCoveredIds] = await Promise.all([
-    supabase.from("learner_preferences").select("*").eq("user_id", userId).maybeSingle(),
-    ensureDailyAssignment(supabase, { userId, timezone }),
-    supabase
-      .from("enrollments")
-      .select("id, status, courses(id, title, cefr_levels(code, title))")
-      .eq("user_id", userId)
-      .eq("status", "active")
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from("mistake_logs")
-      .select("id, skill_area, description, created_at")
-      .eq("user_id", userId)
-      .eq("resolved", false)
-      .order("created_at", { ascending: false })
-      .limit(5),
-    // Phase 4/8: lessons the learner never attempted but whose
-    // competencies are already genuinely demonstrated elsewhere -- the
-    // same lesson_progress-primacy conflict already fixed for the
-    // planner's own sequencing, now reflected in "lessons mastered" and
-    // in today's assignment button label too. See
-    // getAlreadyCoveredLessonIds' doc comment in src/lib/planner.js.
-    getAlreadyCoveredLessonIds(supabase, userId),
-  ]);
+  const [preferencesRes, assignment, enrollmentRes, mistakesRes, alreadyCoveredIds, weakGrammarPatterns] =
+    await Promise.all([
+      supabase.from("learner_preferences").select("*").eq("user_id", userId).maybeSingle(),
+      ensureDailyAssignment(supabase, { userId, timezone }),
+      supabase
+        .from("enrollments")
+        .select("id, status, courses(id, title, cefr_levels(code, title))")
+        .eq("user_id", userId)
+        .eq("status", "active")
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("mistake_logs")
+        .select("id, skill_area, description, created_at")
+        .eq("user_id", userId)
+        .eq("resolved", false)
+        .order("created_at", { ascending: false })
+        .limit(5),
+      // Phase 4/8: lessons the learner never attempted but whose
+      // competencies are already genuinely demonstrated elsewhere -- the
+      // same lesson_progress-primacy conflict already fixed for the
+      // planner's own sequencing, now reflected in "lessons mastered" and
+      // in today's assignment button label too. See
+      // getAlreadyCoveredLessonIds' doc comment in src/lib/planner.js.
+      getAlreadyCoveredLessonIds(supabase, userId),
+      // Planner improvements, item 2 of the governing continuation message:
+      // "automatic targeted remediation" -- getWeakGrammarPatterns already
+      // existed (every pattern a learner keeps getting wrong, aggregated by
+      // the underlying concept) but was only ever surfaced on the Progress
+      // page, which a learner has to go looking for. Surfacing the top few
+      // here puts it in the one screen every session actually starts from.
+      getWeakGrammarPatterns(supabase, userId),
+    ]);
 
   const [completedLessonsRes, attemptsRes, dueFlashcardsRes, upcomingSessionsRes, assignmentProgressRes] =
     await Promise.all([
@@ -135,6 +146,12 @@ export async function loadDashboardData(supabase, userId, timezone) {
     weakestSkill,
     recentMistakes: mistakesRes.data ?? [],
     upcomingSessions: upcomingSessionsRes,
+    // Only the genuinely recurring ones, and only the worst few -- this is
+    // a "focus on this today" prompt, not a duplicate of the Progress
+    // page's full, unfiltered list.
+    remediationGrammarPatterns: weakGrammarPatterns
+      .filter((p) => p.mistakeCount >= RECURRING_MISTAKE_THRESHOLD)
+      .slice(0, DASHBOARD_REMEDIATION_LIMIT),
   };
 }
 

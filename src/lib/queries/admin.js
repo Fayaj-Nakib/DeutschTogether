@@ -10,20 +10,21 @@ export async function listBetaInvitations(supabase) {
   return data ?? [];
 }
 
-/** @deprecated only allow-lists the email -- never sends anything. Kept for
- * tests/manual allow-list bookkeeping; the admin UI uses
- * sendBetaInvitation() below, which actually emails the invite too. */
-export async function inviteToBeta(supabase, email, note) {
-  const { data, error } = await supabase.rpc("invite_to_beta", { invite_email: email, invite_note: note || null });
-  return { data, error };
-}
-
 /**
  * Authorizes the email on the beta allow-list AND genuinely attempts to
  * send a real invitation email, via the send-beta-invitation Edge
- * Function (see supabase/functions/send-beta-invitation). Unlike
- * inviteToBeta() above, this is the only path that can actually notify
- * the learner -- but it can still fail to deliver (no SMTP provider
+ * Function (see supabase/functions/send-beta-invitation, which itself
+ * calls the invite_to_beta() RPC for the allow-list half). Item 7 of the
+ * governing continuation message ("remove obsolete active learning
+ * mechanisms") -- this file used to also export a thin inviteToBeta()
+ * wrapper calling that same RPC directly, superseded by this function
+ * once the admin UI needed to actually send mail, not just allow-list an
+ * email. Confirmed genuinely unused anywhere in the app or test suite
+ * (only this file's own now-removed export ever referenced it) before
+ * removing it -- the RPC itself is unaffected and still called by the
+ * Edge Function and by tests/integration/beta-invitations.test.js
+ * directly. This is the only path that can actually notify the
+ * learner -- but it can still fail to deliver (no SMTP provider
  * configured, provider outage, etc.), so always check `data.emailSent`:
  * `error` is only set for a request-level failure (not an admin, bad
  * email, rate-limited); a provider-level send failure comes back as a

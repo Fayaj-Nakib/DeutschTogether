@@ -42,6 +42,11 @@ export const changePasswordSchema = z
     path: ["confirmNewPassword"],
   });
 
+export const changeEmailSchema = z.object({
+  newEmail: z.string().trim().email("Enter a valid email address"),
+  currentPassword: z.string().min(1, "Enter your current password"),
+});
+
 export const CEFR_LEVELS = ["A1", "A2", "B1", "B2"];
 export const EXPLANATION_LANGUAGES = ["en", "de"];
 

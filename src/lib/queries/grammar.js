@@ -19,6 +19,13 @@
 //     Phase 5 already added, which is per-exercise/per-lesson, not
 //     aggregated by the underlying concept).
 
+// A pattern only counts as "weak enough to act on" (surfaced on the
+// dashboard, prioritized in a practice session) once it's recurred -- a
+// single slip is normal. The Progress page itself shows every pattern with
+// at least one unresolved mistake (no threshold), since that page is an
+// explicit, learner-requested lookup, not an unprompted interruption.
+export const RECURRING_MISTAKE_THRESHOLD = 2;
+
 export async function scheduleGrammarPatternReview(supabase, userId, exercise) {
   const patternIds = (exercise?.exercise_grammar_patterns ?? []).map((t) => t.grammar_pattern_id);
   if (patternIds.length === 0) return;

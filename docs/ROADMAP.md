@@ -22,16 +22,31 @@ focuses on *why* each gap exists and what closing it would take.
    admin feature once there's more than one admin actively authoring content.
 4. **`delete-account`'s rate limiter is in-memory**, resets on Edge Function cold start. Fine at
    2-100 users; swap for a persistent store (Postgres table or a KV) before any larger rollout.
-5. **No hosted Supabase project exists.** Everything has been verified only against a local
-   Supabase stack. docs/DEPLOYMENT.md lays out the steps for a first real deployment, none of
-   which have been executed.
+5. **Superseded, kept for history -- a hosted Supabase project now exists and has real learners.**
+   This used to say no hosted project existed; per docs/DEPLOYMENT_CHECKLIST.md, the app went live
+   at `https://deutsch.fayajnakib.com` on 2026-12-19. The practical consequence that actually
+   matters now: almost all of this session's curriculum/architecture work (everything in
+   docs/CURRICULUM.md's 2026-12-20 dated sections) has so far only been verified against a local
+   Supabase stack, same as always, but the hosted project cannot simply be re-seeded the way a
+   local one can -- see docs/DEPLOYMENT.md's "Applying the curriculum transition to an existing
+   (hosted) database" section and `00041_curriculum_production_transition.sql` for how that gap is
+   closed, and docs/SECURITY.md for why it existed in the first place.
 
 ## Content roadmap
 
-Weeks 1-6 of the A1 plan are fully authored and published (docs/CURRICULUM.md). Weeks 7-16 exist
-as placeholders so the roadmap is visible, but have no lesson content. Writing weeks 7-16 (and,
-longer term, A2/B1/B2) is the largest remaining content task and doesn't require any code change
--- just new rows following the schema documented in docs/CURRICULUM.md.
+**Updated 2026-12-20 -- superseded the paragraph this replaces, which said weeks 7-16 were empty
+placeholders.** All 17 units of the A1 plan are now fully authored and published, each split into
+two mastery-gated lessons (see docs/CURRICULUM.md's dated "Competency framework, grammar-pattern
+retention, and the two-lesson week structure" section), with a competency/prerequisite framework,
+grammar-pattern retention, and independent assessments covering every unit. The largest remaining
+content task is now a different one: **A2, B1 and B2 do not exist at all** -- no courses, modules,
+lessons, competencies, or grammar patterns above A1. Writing them doesn't require any schema
+change, just new rows following docs/CURRICULUM.md, but it is a substantial, separate
+content-authoring effort (realistically comparable in size to the whole A1 build), not started.
+See docs/A2_B2_ROADMAP.md for a thematic outline of what A2 would cover (planning only, no content
+written).
+Also still not done: a qualified German teacher or native speaker has not reviewed any of this
+content (docs/CURRICULUM.md's recommendation, repeated at every content-authoring pass so far).
 
 ## Reasonable next features (not started)
 

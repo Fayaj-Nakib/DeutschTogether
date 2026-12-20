@@ -3,14 +3,18 @@
 ## Hierarchy
 
 ```
-Language (German) -> CEFR level (A1/A2/B1/B2) -> Course -> Module (one per week) -> Lesson -> Exercise
+Language (German) -> CEFR level (A1/A2/B1/B2) -> Course -> Module (one per unit) -> Lesson -> Exercise
                                                                               \-> curriculum_resources (links, not reproduced material)
 ```
 
-A `course` is a specific run of a level's content (e.g. "A1 Foundations -- 16-Week Plan"); each
-`module` is one week of that course; each `module` has one `lesson` in the current seed, which
-holds the week's vocabulary set and exercises. This leaves room for a course to later split a week
-into multiple lessons without a schema change.
+A `course` is a specific run of a level's content (currently "A1 Foundations" -- the "-- 16-Week
+Plan" suffix was dropped, see the dated section below, since `modules.week_number` is a plain
+sequence/unit-order number, not a literal calendar week: this is self-paced and mastery-gated, not
+deadline-gated); each `module` is one unit of that course. Module 1 has two independent lessons
+(unrelated to the split below); modules 2-16 each hold exactly two mastery-gated lessons ("Part 1":
+teach/guided-practice, "Part 2": independent practice/assessment -- see the dated section below for
+why); module 17 is new content, also two lessons. A `module` having more than one `lesson` was
+always schema-supported; it is now also what every module from week 2 onward actually uses.
 
 Every `courses` / `modules` / `lessons` / `exercises` row has a `status`: `draft` (admin-only,
 being written), `published` (fully usable now), or `planned` (visible in the roadmap as "coming
@@ -20,11 +24,16 @@ visibility split.
 **Nothing in this app claims that completing this curriculum equals an official CEFR
 certification.** It is original self-study/practice content, not an accredited course.
 
-## The 16-week A1 plan
+## The 17-unit A1 plan
 
 Seeded in `supabase/seed.sql`. As of the comprehensive-overhaul brief's Phase 2 pass (2026-12-20),
 all 16 weeks are fully authored (vocabulary, exercises across every skill type, and resource links)
-and `published` -- the roadmap that used to dead-end after Week 6 is now navigable end to end.
+and `published` -- the roadmap that used to dead-end after Week 6 is now navigable end to end. **A
+later pass (also 2026-12-20, see the dated section near the end of this document) added a 17th
+unit and split every week from 2 onward into two mastery-gated lessons each; the table below still
+lists one topic/grammar-point row per unit, since that didn't change, but see that section for the
+two-lesson structure, the competency/grammar-pattern framework layered on top, and the
+assessment-taxonomy additions that came with it.**
 
 | Week | Topic | Status | New grammar point |
 |---|---|---|---|
@@ -44,6 +53,7 @@ and `published` -- the roadmap that used to dead-end after Week 6 is now navigab
 | 14 | Employment communication | published | seit + time, formal letter structure |
 | 15 | Past experiences | published | Perfekt tense (haben/sein + Partizip II) |
 | 16 | Revision and assessment | published | sequencing connectors (zuerst/dann/danach/zuletzt), cumulative review |
+| 17 | Free time, hobbies and preferences | published | gern/lieber/am liebsten, mögen |
 
 Each published week's lesson includes 5-17 vocabulary entries (word, meaning, article/plural where
 relevant, an example sentence) -- most weeks have 10-14; Week 3 has 17 (see the numbers-gap fix
@@ -62,14 +72,14 @@ plus LEO/PONS/DWDS dictionaries. Week 16 also adds a third, cumulative `assessme
 Level Review: Weeks 1-16" -- the first seeded `assessment_type = 'exam'` (previously documented as
 "none seeded yet"), sampling grammar and vocabulary across the whole plan.
 
-**Known limitation, carried forward honestly rather than overclaimed:** each week still has exactly
-one lesson (~35-40 minutes), not the four-sessions-per-week/64-total-session structure the original
-research brief described as its long-run target. Reaching that would mean adding 2-3 more lessons
-per week, which is a large, separate content-authoring pass, not attempted in this one. What this
-pass closes is the more severe prior gap: a learner could not progress past Week 6 at all. Also
-carried forward from the Week 1-6 audit below: **this curriculum (including the new weeks 7-16) has
-not been reviewed by a qualified German teacher or native speaker** -- see the audit note below for
-what an AI-assisted, non-native review can and cannot catch.
+**Superseded, kept for history:** this paragraph used to say each week had exactly one ~35-40
+minute lesson. A later pass (2026-12-20, see the dated section near the end of this document) split
+every week from 2 onward into two shorter, mastery-gated lessons instead, closing most of the gap
+to the original research brief's multi-session-per-week target (still short of its full
+four-sessions/64-total-session figure, which would mean further splitting, not attempted here).
+Still true and carried forward from the Week 1-6 audit below: **this curriculum has not been
+reviewed by a qualified German teacher or native speaker** -- see the audit note below for what an
+AI-assisted, non-native review can and cannot catch.
 
 Extending any week to 2-4 lessons, or adding A2+, means writing new `modules`/`lessons`/`exercises`/
 `vocabulary`/`curriculum_resources` rows following the schema below -- either by hand in
@@ -78,13 +88,16 @@ admin UI's course/module/lesson creation dialogs (`src/app/(app)/admin/page.js`)
 rows. There is currently no in-app authoring UI for exercise JSON content itself (see
 docs/ROADMAP.md) -- that's added directly in Studio using the schema below.
 
-**Deploying weeks 7-16 to a hosted project that already has users:** `seed.sql` is only safe to
-re-run once per fresh database -- its own idempotency guard skips the whole block if the course
-already exists (see the comment above it), which is exactly what already happened on a hosted
-project seeded before this pass. Applying this new content there needs either a one-off
-INSERT-only migration mirroring just the new weeks (idempotent, checked against existing
-`lessons.title`), or Studio's SQL editor run by hand -- either way, reviewed and run only with
-explicit approval before touching a live database, per this repo's own agent constraints.
+**Deploying new curriculum content to a hosted project that already has users:** `seed.sql` is only
+safe to re-run once per fresh database -- its own idempotency guard skips the whole block if the
+course already exists. This is exactly the situation a hosted project seeded before any of this
+curriculum work would be in, so the actual mechanism built for it is a standalone, additive,
+idempotent migration function (`supabase/migrations/00041_curriculum_production_transition.sql`'s
+`apply_curriculum_transition()`) rather than a one-off hand-written script -- see
+docs/DEPLOYMENT.md's "Applying the curriculum transition to an existing (hosted) database" section
+for the exact procedure and acceptance checks. It is deliberately not invoked anywhere in a
+migration itself; running it against a live, already-seeded database with real learner data is a
+separate, explicit, approval-gated step.
 
 ## Educational content audit (2026-12-19)
 
@@ -390,7 +403,9 @@ a hard reload without resetting to in_progress, and a working retry).
 The separate `assessments` table (cross-lesson quizzes, distinct from a lesson's own exercises
 above) has an `assessment_type`: `practice` (low-stakes, recommended right after the material it
 covers), `checkpoint` (the default; covers several weeks together), or `exam` (formal, covers a
-full level -- none seeded yet). `recommended_after_week` is a display-only hint shown as a
+full level -- the first one, "A1 Level Review: Weeks 1-16", was seeded alongside Week 16; see the
+dated section near the end of this document for the checkpoint/practice assessments added
+alongside Week 17). `recommended_after_week` is a display-only hint shown as a
 "Recommended after Week N" badge in `src/app/(app)/assessments/page.js` -- per the brief's
 "recommend ... and show prerequisites" wording, it is **not** an access gate; every published
 assessment stays reachable regardless of a learner's progress.
@@ -422,3 +437,57 @@ computed, not guessed. `src/app/(app)/practice/page.js` queries cards where `due
 only, owner-scoped via RLS. Unit tests for the scheduler live in `tests/unit/srs.test.js` (7
 tests: reset-on-again, the 1-day-then-6-day progression, ease-factor growth, the 1.3 floor,
 Easy > Good > Hard interval ordering, and rejecting an unknown rating).
+
+A grammar pattern (below) also rides this same queue once first encountered, and so does a
+competency once it reaches `demonstrated`/`verified` -- see the next section.
+
+## Competency framework, grammar-pattern retention, and the two-lesson week structure (2026-12-20)
+
+Several passes this date substantially extended the architecture this document otherwise describes
+as of 2026-12-19/earlier on 2026-12-20. Summarized here rather than woven into every section
+above, to keep this a reasonably faithful account of what actually changed and when:
+
+- **Competencies** (`competencies`, `00035_competency_framework.sql`): 27 A1 "can-do" statements
+  (e.g. "can introduce themselves using sein/heißen"), each tagged to the exercises that teach,
+  practice, or test it (`exercise_competencies`). A learner's standing on each is tracked in
+  `competency_progress` (`not_started` -> `practiced` -> `demonstrated` -> `verified`), driven by
+  `sync_objective_evidence()`/`record_self_assessment()` RPCs rather than client-asserted status.
+  `competency_prerequisites` (21 rows) encodes which competencies build on which; the planner
+  (`src/lib/planner.js`) uses this, not just raw lesson completion, to decide a lesson is already
+  effectively covered -- see that file's own doc comments for exactly what counts as "genuinely
+  established."
+- **Grammar patterns** (`grammar_patterns`, `exercise_grammar_patterns`, `00040_grammar_patterns.sql`):
+  16 named structural rules (e.g. separable verbs, the Perfekt tense), each tagged to the exercises
+  that test it. The first time a learner encounters a tagged exercise, that pattern enters the SM-2
+  flashcard queue (`scheduleGrammarPatternReview`, `src/lib/queries/grammar.js`) regardless of
+  whether the attempt was correct. An unresolved mistake against a tagged exercise counts toward
+  that pattern's "weak pattern" aggregate (`getWeakGrammarPatterns`); once a pattern recurs (2+
+  unresolved mistakes), it's surfaced both on the Progress page (full list) and the dashboard (top
+  3, with a direct link into the already-prioritized review queue) -- see
+  `src/lib/queries/dashboard.js` and `src/app/(app)/practice/page.js`.
+- **Two-lesson weeks:** every module from week 2 through 17 (16 modules) now holds two lessons
+  instead of one, split at the existing teach/apply seam -- "Part 1" (grammar explanation, worked
+  example, vocabulary, guided drills) and "Part 2" (reading/listening comprehension, writing,
+  speaking) -- rather than one 35-40 minute lesson. Week 1's two lessons predate this and are
+  topically independent, not a Part 1/Part 2 split. `lesson_progress`/`vocabulary.lesson_id` for
+  each week's original lesson row stayed attached to its new Part 1 (same row id, fields updated in
+  place); only the later exercises (by `sort_order`) were repointed to the new Part 2 lesson, so no
+  exercise/vocabulary content was duplicated or rewritten, only re-split.
+- **Week 17** ("Free time, hobbies and preferences" -- gern/lieber/am liebsten vs. mögen): wholly
+  new content, not a split of pre-existing material, added as a two-lesson module following the
+  same Part 1/Part 2 shape as weeks 2-16.
+- **New assessments:** four more standalone `assessments` rows -- three `checkpoint`s (Units 5-8,
+  9-12, 13-15) and one `practice` assessment (Unit 17) -- closing the gap where weeks 5-15 and 17
+  had competency coverage but no assessment independent of the lesson that taught it (every A1
+  competency is now genuinely taught, practiced, *and* independently assessed, not just the first
+  and last few weeks).
+- **Production deployment:** all of the above landed only in `supabase/seed.sql`, which a fresh
+  `npx supabase db reset` runs but the hosted project's automatic deploy pipeline never invokes
+  (migrations only). `supabase/migrations/00041_curriculum_production_transition.sql` is the
+  idempotent, additive migration function that brings an already-seeded hosted database with real
+  learner data up to this state without touching any learner-owned row -- see docs/DEPLOYMENT.md's
+  dedicated section for the procedure, and docs/SECURITY.md for how it was verified.
+
+**Not yet done, carried forward honestly:** none of this new content (competencies, grammar
+patterns, Week 17, or the four new assessments) has been reviewed by a qualified German teacher or
+native speaker, same caveat as weeks 1-16 above.
