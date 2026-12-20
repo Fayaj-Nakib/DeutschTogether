@@ -393,9 +393,17 @@ This document is Phase A. The phases that follow, each a separate, reviewable un
   schedule a competency alongside a vocabulary word and `courses` to support curriculum versioning.
   Verified locally only (`npx supabase db reset`, `npx vitest run` 114/114, `npx eslint .` clean) --
   nothing has been applied to the hosted project.
-- **Phase D -- content transition.** Re-tag existing weeks 1-16 content against the new competency
-  map (keeping what qualifies, rewriting or supplementing what does not), and author net-new
-  micro-lessons, pronunciation practice, and partner/information-gap tasks the map calls for.
+- **Phase D -- content transition. Re-tagging done; net-new content not started.** Every
+  evidence-bearing exercise in the existing weeks 1-16 is now tagged into `exercise_competencies`
+  (`supabase/seed.sql`'s closing block), mapping each week's exercises onto the competencies that
+  week anchors, mode-matching exercise types (e.g. a `listening_comprehension` exercise, for a
+  listening competency) as primary evidence and every other graded exercise in that week as
+  reinforcement. Result: 115 of 163 existing exercises now feed `competency_progress` for 26 of the
+  27 competencies, with zero content rewritten. The twenty-seventh, SI9 ("express and ask about
+  likes/dislikes"), has no existing week to tag -- confirming, rather than contradicting, Section
+  2a's finding that it is genuinely new content, not already covered under another label. Authoring
+  the net-new content this map calls for (the SI9/unit-6 "Free time" micro-lessons, the
+  pronunciation strand, and genuine information-gap/jigsaw partner tasks) has not started.
 - **Phase E -- assessment/mastery rework.** Replace the single-lesson-score mastery computation
   with the competency-coverage model from Section 6.
 - **Phase F -- UI propagation.** Carry the new model through the planner, dashboard, learn page,

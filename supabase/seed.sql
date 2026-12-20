@@ -1871,4 +1871,64 @@ begin
   (null, 'PONS German-English dictionary', 'https://en.pons.com/translate/german-english', 'PONS', 'Free online bilingual dictionary with audio pronunciation.', 'dictionary'),
   (null, 'dwds.de - German monolingual dictionary', 'https://www.dwds.de/', 'DWDS', 'Free monolingual German dictionary with usage examples, useful from A2/B1 onward.', 'dictionary');
 
+  -- =====================================================================
+  -- Phase D (docs/EDUCATIONAL_ARCHITECTURE.md Section 10): tag every
+  -- evidence-bearing exercise above with the competencies its week
+  -- anchors, per docs/A1_SYLLABUS.md Section 2 (adapted to this course's
+  -- original week order -- see the mapping comment above v_week_titles).
+  -- This is a re-tagging of existing content, not new content: it makes
+  -- competency_progress computable for a learner using today's weeks
+  -- 1-16, without rewriting a single lesson/exercise row. The genuinely
+  -- new competency this course cannot yet evidence -- SI9 "express and
+  -- ask about likes/dislikes" -- has no week to tag, by design: no
+  -- existing week teaches it (docs/A1_SYLLABUS.md's new unit 6, "Free
+  -- time, hobbies & preferences," is still unwritten net-new content).
+  --
+  -- A mode-matching exercise type (a listening_comprehension exercise,
+  -- for a listening competency) is tagged as that competency's primary
+  -- evidence; every other evidence-bearing exercise in the same week
+  -- (the guided-practice grammar/vocabulary types) is tagged as
+  -- reinforcement, not primary -- per Section 5's scaffolding model,
+  -- guided practice supports several competencies at once rather than
+  -- being any single one's main proof. `explanation`/`flashcard_set`
+  -- exercises are skipped: nothing is graded from them, so there is
+  -- nothing to evidence.
+  -- =====================================================================
+  create temporary table tmp_week_competency (week_number int, code text) on commit drop;
+  insert into tmp_week_competency (week_number, code) values
+    (1, 'SI1'), (1, 'SI7'), (1, 'SI8'), (1, 'W1'),
+    (2, 'L1'), (2, 'SI2'), (2, 'W1'),
+    (3, 'L2'), (3, 'R3'), (3, 'SI2'),
+    (4, 'SI3'), (4, 'SI6'), (4, 'L4'), (4, 'R1'), (4, 'R3'),
+    (5, 'SI3'), (5, 'SI6'), (5, 'L2'), (5, 'R3'),
+    (6, 'SP3'), (6, 'W2'), (6, 'W4'),
+    (7, 'SI4'), (7, 'L3'), (7, 'R1'), (7, 'R4'), (7, 'SI8'),
+    (8, 'SI6'), (8, 'L3'), (8, 'L4'), (8, 'R1'), (8, 'R4'),
+    (9, 'SP2'), (9, 'R2'), (9, 'W2'), (9, 'SI2'),
+    (10, 'SP1'), (10, 'R1'),
+    (11, 'SI5'), (11, 'W3'), (11, 'SI8'), (11, 'L1'),
+    (12, 'SP6'), (12, 'SI6'), (12, 'R4'),
+    (13, 'SP4'), (13, 'SI2'),
+    (14, 'W3'), (14, 'R2'), (14, 'SI8'),
+    (15, 'SP5'), (15, 'W4'),
+    (16, 'SI7'), (16, 'SI8'), (16, 'SP5'), (16, 'W4');
+
+  create temporary table tmp_mode_primary_type (mode text, primary_type text) on commit drop;
+  insert into tmp_mode_primary_type (mode, primary_type) values
+    ('listening', 'listening_comprehension'),
+    ('reading', 'reading_comprehension'),
+    ('writing', 'writing_prompt'),
+    ('spoken_interaction', 'speaking_prompt'),
+    ('spoken_production', 'speaking_prompt');
+
+  insert into public.exercise_competencies (exercise_id, competency_id, is_primary)
+  select distinct e.id, c.id, (e.type = mp.primary_type)
+  from tmp_week_competency wc
+  join public.modules m on m.course_id = v_course_id and m.week_number = wc.week_number
+  join public.lessons l on l.module_id = m.id
+  join public.exercises e on e.lesson_id = l.id and e.type not in ('explanation', 'flashcard_set')
+  join public.competencies c on c.code = wc.code
+  join tmp_mode_primary_type mp on mp.mode = c.mode
+  on conflict (exercise_id, competency_id) do nothing;
+
 end $$;
