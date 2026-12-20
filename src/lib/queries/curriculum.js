@@ -67,23 +67,38 @@ export async function enrollInCourse(supabase, userId, courseId) {
 }
 
 export async function getLessonDetail(supabase, lessonId, userId) {
-  const [lessonRes, exercisesRes, resourcesRes, progressRes] = await Promise.all([
+  const [lessonRes, exercisesRes, contentRes, resourcesRes, progressRes] = await Promise.all([
     supabase.from("lessons").select("*, modules(title, week_number, course_id)").eq("id", lessonId).single(),
-    // Phase 3: "pause/resume" was never actually implemented -- reopening
-    // a lesson always restarted every exercise from the first one, even
-    // ones already answered and recorded. exercise_attempts(...) is
-    // embedded here so getLessonDetail can tell the UI which exercises
-    // this learner already has a recorded response for, without a second
-    // round trip. RLS already scopes exercise_attempts to its own owner;
-    // the user_id is still selected and filtered client-side below as a
-    // safety net for callers that bypass RLS (e.g. service-role tests),
-    // not as the real enforcement.
+    // `content` and `correct_answer` are deliberately NOT selected here
+    // (see contentRes below) -- 00039_information_gap_data_boundary.sql:
+    // a plain row-level select on `exercises` sends a row's full jsonb
+    // `content` to any authenticated caller verbatim, which for an
+    // information-gap exercise means BOTH partners' secret cards travel
+    // over the wire to whoever asks, regardless of which role (if any)
+    // they've chosen -- the old DOM-only gating in InformationGapTask was
+    // real UX but never an actual confidentiality boundary. Every other
+    // column here is not role-sensitive, so this main query is otherwise
+    // unchanged, including the pause/resume `exercise_attempts` embed
+    // (Phase 3: reopening a lesson used to always restart every exercise
+    // from the first one, even ones already answered and recorded). RLS
+    // already scopes exercise_attempts to its own owner; the user_id is
+    // still selected and filtered client-side below as a safety net for
+    // callers that bypass RLS (e.g. service-role tests), not as the real
+    // enforcement.
     supabase
       .from("exercises")
-      .select("*, exercise_competencies(competency_id, is_primary), exercise_attempts(response, attempted_at, user_id)")
+      .select(
+        "id, lesson_id, skill, type, stage, prompt, prompt_en, explanation, points, sort_order, status, exercise_competencies(competency_id, is_primary), exercise_attempts(response, attempted_at, user_id)"
+      )
       .eq("lesson_id", lessonId)
       .eq("status", "published")
       .order("sort_order"),
+    // The only path to `content`/`correct_answer` now: a SECURITY
+    // DEFINER function that filters an information-gap exercise's
+    // content by the caller's own already-chosen role (server-side,
+    // before it ever leaves Postgres) and returns every other exercise's
+    // content completely unfiltered, exactly as the plain select used to.
+    supabase.rpc("get_lesson_exercise_content", { p_lesson_id: lessonId }),
     supabase.from("curriculum_resources").select("*").eq("lesson_id", lessonId),
     supabase
       .from("lesson_progress")
@@ -94,14 +109,23 @@ export async function getLessonDetail(supabase, lessonId, userId) {
   ]);
   if (lessonRes.error && lessonRes.error.code !== "PGRST116") throw lessonRes.error;
   if (exercisesRes.error) throw exercisesRes.error;
+  if (contentRes.error) throw contentRes.error;
   if (resourcesRes.error) throw resourcesRes.error;
   if (progressRes.error) throw progressRes.error;
+
+  const contentById = new Map((contentRes.data ?? []).map((row) => [row.exercise_id, row]));
 
   const exercises = (exercisesRes.data ?? []).map((ex) => {
     const ownAttempts = (ex.exercise_attempts ?? []).filter((a) => a.user_id === userId);
     const latest = ownAttempts.sort((a, b) => new Date(b.attempted_at) - new Date(a.attempted_at))[0] ?? null;
     const { exercise_attempts, ...rest } = ex;
-    return { ...rest, previousResponse: latest?.response ?? null };
+    const contentRow = contentById.get(ex.id);
+    return {
+      ...rest,
+      content: contentRow?.content ?? {},
+      correct_answer: contentRow?.correct_answer ?? null,
+      previousResponse: latest?.response ?? null,
+    };
   });
 
   return {
@@ -110,6 +134,20 @@ export async function getLessonDetail(supabase, lessonId, userId) {
     resources: resourcesRes.data ?? [],
     progress: progressRes.data ?? null,
   };
+}
+
+/** Records (or confirms, if already chosen -- sticky by design, see
+ * 00039_information_gap_data_boundary.sql) this user's role for a
+ * two-role information-gap exercise, and returns that exercise's content
+ * filtered accordingly. The ONLY way a role is ever written; there is no
+ * direct-table-insert alternative the UI uses. */
+export async function chooseInformationGapRole(supabase, exerciseId, role) {
+  const { data, error } = await supabase.rpc("choose_information_gap_role", {
+    p_exercise_id: exerciseId,
+    p_role: role,
+  });
+  if (error) throw error;
+  return data;
 }
 
 export async function recordAttempt(supabase, { userId, exerciseId, dailyAssignmentId, response, isCorrect, score, gradedBy }) {

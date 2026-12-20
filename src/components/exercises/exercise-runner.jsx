@@ -37,8 +37,21 @@ function shuffled(array) {
  * resumed lesson (src/app/(app)/learn/page.js) shows exercises the
  * learner already answered in an earlier visit, reconstructed by
  * re-grading their stored response rather than storing anything new.
+ *
+ * `onChooseRole(role)`, only used by information-gap speaking_prompt
+ * exercises, must call chooseInformationGapRole (src/lib/queries/
+ * curriculum.js) and return its filtered content -- the one real write
+ * path for 00039_information_gap_data_boundary.sql's server-side role
+ * record. There is no other way for the learner's choice to be
+ * persisted and filtered.
  */
-export function ExerciseRunner({ exercise, onComplete, showEnglish = false, previousResponse = null }) {
+export function ExerciseRunner({
+  exercise,
+  onComplete,
+  showEnglish = false,
+  previousResponse = null,
+  onChooseRole,
+}) {
   // Phase 3 resume support: grading is a pure function of (exercise,
   // response), so a previously-recorded response can be re-graded here to
   // reconstruct the exact feedback the learner already saw, without
@@ -83,7 +96,7 @@ export function ExerciseRunner({ exercise, onComplete, showEnglish = false, prev
       case "speaking_prompt":
         content =
           exercise.content?.taskType === "information_gap" ? (
-            <InformationGapTask {...props} />
+            <InformationGapTask {...props} onChooseRole={onChooseRole} />
           ) : (
             <SpeakingPrompt {...props} />
           );
@@ -450,24 +463,45 @@ function dialogueRoles(dialogue) {
 /**
  * A genuine two-role information-gap task (content.taskType ===
  * "information_gap"): content.partnerA/content.partnerB each hold only
- * half of the picture. Because each partner opens this lesson on their
- * own device/account, picking a role here and rendering only that role's
- * card is a real UI-enforced split, not the honor-system "cover the other
- * half with your hand" instruction this used to be -- the other partner's
- * card is never put in this DOM at all. The model dialogue is withheld in
- * partner mode (it spells out both sides' filled-in answers, which would
- * spoil the gap); it's only shown in "alone" mode, after both cards have
- * already been seen.
+ * half of the picture. The server, not this component, is the actual
+ * confidentiality boundary -- get_lesson_exercise_content (00039_
+ * information_gap_data_boundary.sql) only ever sends this user's own
+ * partner card (plus modelDialogue only once a role of "alone" is on
+ * file), so `exercise.content` here already reflects whatever role (if
+ * any) this user has previously chosen. The role is derived from its
+ * shape rather than tracked separately, since that shape is the one
+ * source of truth: partnerA present without partnerB means a role of
+ * "A" is already recorded; both present means "alone"; neither present
+ * means no role has been chosen yet. Choosing a role for the first time
+ * calls onChooseRole, which persists it server-side (sticky -- it can't
+ * be switched afterward) and returns the newly-filtered content.
  */
-function InformationGapTask({ exercise, onSubmit, showEnglish }) {
-  const content = exercise.content ?? {};
-  const [role, setRole] = useState(null); // 'A' | 'B' | 'alone'
+function InformationGapTask({ exercise, onSubmit, showEnglish, onChooseRole }) {
+  const [content, setContent] = useState(exercise.content ?? {});
+  const [choosing, setChoosing] = useState(false);
+  const [chooseError, setChooseError] = useState(null);
+  const hasA = content.partnerA != null;
+  const hasB = content.partnerB != null;
+  const role = hasA && hasB ? "alone" : hasA ? "A" : hasB ? "B" : null; // 'A' | 'B' | 'alone' | null
   const [aloneStep, setAloneStep] = useState(0); // 0: Partner A's card, 1: Partner B's card, 2: shared goal
   const [revealed, setRevealed] = useState(false);
   const rubric = content.rubric ?? [];
   const [criteria, toggle] = useRubricCriteria(rubric);
   const dialogueEn = content.modelDialogueEn;
   const [showTranslation, setShowTranslation] = useState(false);
+
+  async function chooseRole(requestedRole) {
+    setChoosing(true);
+    setChooseError(null);
+    try {
+      const filtered = await onChooseRole(requestedRole);
+      setContent(filtered ?? {});
+    } catch (err) {
+      setChooseError(err.message ?? "Could not save your role choice. Please try again.");
+    } finally {
+      setChoosing(false);
+    }
+  }
 
   function renderCard(card) {
     if (!card) return null;
@@ -509,12 +543,19 @@ function InformationGapTask({ exercise, onSubmit, showEnglish }) {
   let body;
   if (!role) {
     body = (
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={() => setRole("A")}>I&apos;m Partner A</Button>
-        <Button onClick={() => setRole("B")}>I&apos;m Partner B</Button>
-        <Button variant="outline" onClick={() => setRole("alone")}>
-          Practicing alone (I&apos;ll do both roles)
-        </Button>
+      <div>
+        {chooseError && (
+          <Alert variant="destructive" className="mb-3">
+            <AlertDescription>{chooseError}</AlertDescription>
+          </Alert>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={choosing} onClick={() => chooseRole("A")}>I&apos;m Partner A</Button>
+          <Button disabled={choosing} onClick={() => chooseRole("B")}>I&apos;m Partner B</Button>
+          <Button variant="outline" disabled={choosing} onClick={() => chooseRole("alone")}>
+            Practicing alone (I&apos;ll do both roles)
+          </Button>
+        </div>
       </div>
     );
   } else if (role === "alone") {

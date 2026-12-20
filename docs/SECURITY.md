@@ -1385,6 +1385,110 @@ per the standing rule against treating a red test as something to retry past rat
 Full suite after the fix: `npx vitest run` -- 23 files, **144/144** passing (run twice, both clean),
 `npx eslint .` -- clean, `npm run build` -- succeeds. Nothing applied to the hosted project.
 
+## Information-gap role isolation moved to the actual data-access boundary, not just the DOM (2026-12-20, later the same day)
+
+The redesign brief's governing continuation message explicitly called out that the Phase 6 fix
+above ("UI-enforced, not honor-system") was still not a real confidentiality boundary: "Verify
+information-gap role isolation at the data-access boundary where actual confidentiality is
+required, not merely by hiding content in the DOM." That assessment was correct. Checked the
+actual RLS policy on `exercises` (`00003_curriculum.sql`): `using (status = 'published' or
+is_admin())` -- a plain row-level policy. It can restrict which *rows* an authenticated user sees,
+not which *parts of one row's `content` jsonb column* they see. Every authenticated client,
+including this app's own `getLessonDetail()` fetch before Phase 6 even existed, received both
+partners' full secret cards and the answer-revealing `modelDialogue` in the same HTTP response --
+Phase 6's role picker only decided what to *render* from data the client had already received in
+full. Anyone with DevTools, a proxy, or a raw REST call could read both sides regardless of which
+role (if any) they'd picked in the UI.
+
+**What changed.** New migration `00039_information_gap_data_boundary.sql`:
+
+- A new table, `information_gap_roles (user_id, exercise_id, role)`, `unique (user_id,
+  exercise_id)`, RLS-protected (`select`/`insert` for the owning user or an admin). **Deliberately
+  no update policy and no owner-delete policy** -- only `is_admin()` can delete a row. A role
+  choice is permanent once made. This is load-bearing, not an oversight: if a learner could switch
+  roles on the same exercise, they could pick A, read A's card, switch to B, and read B's card too
+  -- two legitimate calls recreating the exact leak this migration exists to close. It mirrors this
+  codebase's existing "no self-service path to admin" philosophy (`user_roles`/
+  `promote_to_admin()`, see above) applied to a different sensitive field.
+- `filter_information_gap_content(content, role)`: a private SQL helper (never granted to
+  `authenticated`, only callable by other `SECURITY DEFINER` functions, the same pattern as
+  `recompute_competency_progress_for` in `00035`) that strips `partnerA`/`partnerB`/
+  `modelDialogue`/`modelDialogueEn` according to the caller's actual role. `role = 'alone'` gets
+  everything (no second real person's privacy to protect in solo practice); `'A'` keeps only
+  `partnerA`; `'B'` keeps only `partnerB`; no role on file strips both.
+- `get_lesson_exercise_content(lesson_id)`, `security definer`, granted to `authenticated`: the
+  **only** path the client now uses to read `exercises.content`/`correct_answer` for a lesson.
+  Looks up the caller's own `information_gap_roles` row per exercise and filters accordingly;
+  every exercise that isn't an information-gap task passes through completely unfiltered.
+- `choose_information_gap_role(exercise_id, role)`, `security definer`, granted to
+  `authenticated`: validates the exercise is actually an information-gap task and is
+  published-or-admin, `insert ... on conflict (user_id, exercise_id) do nothing` (first choice
+  wins, silently ignoring a later different request), then returns the role **actually on file**
+  filtered the same way -- so a rejected switch attempt gets back the original role's content, not
+  the one it asked for, and never a lie about what the server will do next time either.
+
+`src/lib/queries/curriculum.js`'s `getLessonDetail()` now fetches `content`/`correct_answer` via
+`supabase.rpc("get_lesson_exercise_content", ...)` instead of selecting those columns directly
+from `exercises`, and exports a new `chooseInformationGapRole()` that calls the new RPC.
+`InformationGapTask` (`src/components/exercises/exercise-runner.jsx`) no longer tracks role as
+independent client state -- it derives the effective role from the *shape* of the content it was
+actually given (partnerA without partnerB means role A is already on file; both present means
+alone; neither means no role chosen yet), and picking a role for the first time calls
+`onChooseRole` (wired through from `learn/page.js`) and renders whatever the server hands back,
+rather than assuming the client already has the data to show.
+
+**A second, previously-undocumented finding, worth keeping for every future new-table migration
+in this project:** the first integration-test run after applying `00039` failed an assertion that
+a non-owner `UPDATE` on `information_gap_roles` would error. It didn't. Querying
+`information_schema.role_table_grants` directly showed `anon` and `authenticated` already had
+**all** privileges, including `UPDATE`, on the brand-new table -- before any explicit grant
+statement in the migration had even run. The local Supabase CLI's Postgres bootstrap auto-grants
+broad table privileges to `anon`/`authenticated`/`service_role` at `create table` time, as a
+local-dev convenience. **The hosted project's actual Postgres defaults do not do this** -- this is
+exactly the asymmetry `00016_explicit_api_grants.sql` exists to correct for every table that
+predates it, and it turns out it applies just as much to a table created today. Fixed by adding
+`revoke all on public.information_gap_roles from anon, authenticated;` before the intended
+`grant select, insert, delete ... to authenticated;`. Re-verified via `role_table_grants` that
+`authenticated` now has exactly `DELETE, INSERT, SELECT` (no `UPDATE`) and `anon` has nothing.
+Without this revoke, local testing of "no self-service update" would have silently passed for the
+wrong reason (RLS matching zero rows on a privilege-valid request) while hosted would have thrown a
+real permission error on the same request -- a gap between what local verification proves and what
+actually runs on the hosted project. **Any future migration that creates a new table in this
+project must include an explicit `revoke all ... from anon, authenticated` before its intended
+grants**, or its local test run is not representative of hosted behavior.
+
+A second test-assertion fix followed from the same cause understood correctly: `DELETE` *is*
+legitimately granted to `authenticated` at the table level (support for an admin's own delete path
+through the same grant, since `is_admin()` is a row-level condition, not a separate Postgres role),
+so a non-admin's delete attempt is privilege-valid and RLS-blocked -- a silent zero-row no-op, not
+an error. The test was corrected to assert that the row is still present afterward (`stillThere.
+role === 'A'`) rather than expecting a thrown error, which is the actual, correct security
+property: ownership of a role choice cannot be revoked or changed by its own owner, enforced by RLS
+matching zero rows rather than by a privilege denial.
+
+**Testing**: `tests/integration/information-gap-data-boundary.test.js`, 7 tests against a real
+local Supabase instance with two distinct real signed-in users, confirms: (1) unfiltered content
+before any role is chosen strips both cards but keeps `instructions`/`sharedGoal`; (2) choosing
+role A returns and continues to return only `partnerA`; (3) a second, different real user choosing
+role B on the same exercise gets only `partnerB` -- genuine isolation between two accounts, not
+just two code paths; (4) the sticky-role guarantee -- a second call requesting a different role is
+silently ignored, a direct `UPDATE` by the owner errors (no grant), a direct `DELETE` by the owner
+is a no-op (RLS, not error); (5) `alone` mode gets full content including the model dialogue; (6)
+choosing a role for a non-information-gap exercise is rejected; (7) an ordinary exercise's content
+passes through `get_lesson_exercise_content` completely unfiltered. All 7 pass.
+`tests/unit/exercise-runner.test.js`'s information-gap tests were updated to match: the fixture no
+longer contains both partner cards up front (that would no longer be the real shape of what the
+server sends before a role is chosen), and a mocked `onChooseRole` stands in for the RPC, plus a
+new test confirms a rejected `onChooseRole` call surfaces an error and leaves the role picker
+in place rather than silently losing the learner's click.
+
+Full suite after this change: `npx vitest run` -- 24 files, **152/152** passing (unit and
+integration together, including the new boundary test and the updated component tests),
+`npx eslint .` -- clean, `npm run build` -- succeeds (static export unaffected: the new RPC is
+called from the browser client exactly like every other Supabase call in this app, same as the
+constraint in `AGENTS.md` requires). Nothing applied to the hosted project; everything run against
+the local Supabase CLI stack only.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

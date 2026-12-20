@@ -192,16 +192,26 @@ a "competency-based learning session," or should be split into smaller, more foc
 - [x] Two pronunciation-discrimination exercises exist (ich-/ach-Laut; schon/schön), reusing
       `listening_comprehension`'s existing TTS wiring rather than a new exercise type.
 - [x] **One genuine two-role information-gap task exists** ("Der Wochenplan", week 17), **and its
-      partner split is now UI-enforced, not honor-system.** Previously both halves sat in one
-      `instructions` text block with a "cover the other one" instruction -- since both partners
-      open the lesson on their own device/account, either one could just keep reading. Fixed with
-      a new `InformationGapTask` component (`src/components/exercises/exercise-runner.jsx`): a
-      role picker ("I'm Partner A" / "I'm Partner B" / "Practicing alone") gates which card ever
-      renders, and the other partner's card is never placed in the DOM at all -- not CSS-hidden.
-      `content.modelDialogue` (which spells out both sides' filled-in answers) is withheld in
-      partner mode for the same reason, shown only in the alone-practice path after both cards
-      have already been seen. 4 new unit tests. See docs/SECURITY.md's "The weekly-plan
-      information-gap task's two partner cards were an honor-system instruction" section.
+      partner split is now enforced at the actual data-access boundary, not just the DOM.**
+      Previously both halves sat in one `instructions` text block with a "cover the other one"
+      instruction (honor-system); then a role picker in `InformationGapTask` stopped *rendering*
+      the other partner's card -- a real UI fix, but every client still received both cards and
+      the answer-revealing `modelDialogue` over the wire regardless of role, because `exercises`'
+      RLS policy is row-level only and cannot restrict parts of one row's `content` jsonb. Fully
+      fixed by migration `00039_information_gap_data_boundary.sql`: a new `information_gap_roles`
+      table (sticky -- no update/owner-delete policy, so a role can't be chosen, read, then
+      switched to read the other side too) plus `get_lesson_exercise_content()` and
+      `choose_information_gap_role()`, both `security definer`, which filter `content` server-side
+      before it ever reaches the client. `getLessonDetail()`/`chooseInformationGapRole()`
+      (`src/lib/queries/curriculum.js`) and `InformationGapTask` were rewired onto this RPC path;
+      the component now derives its role from the actual shape of the content it was given rather
+      than tracking it as independent client state. 7 new integration tests against two real
+      signed-in users confirm genuine cross-account isolation, stickiness, and that non-
+      information-gap exercises are unaffected; 5 unit tests (one new, covering an `onChooseRole`
+      rejection) updated to match the new data shape. See docs/SECURITY.md's "Information-gap role
+      isolation moved to the actual data-access boundary, not just the DOM" section, which also
+      documents a previously-undocumented local-vs-hosted grant-default divergence found while
+      testing this fix.
 - [x] **Partner-assessment submission interface built** (`src/app/(app)/groups/page.js`'s
       `PartnerAssessmentDialog`, on a past practice session, offered only to a fellow RSVP'd
       "going" participant): pick a partner, pick a spoken competency, see its CEFR can-do
@@ -472,3 +482,22 @@ a "competency-based learning session," or should be split into smaller, more foc
   generated email; re-ran the full suite twice afterward with no recurrence. Verified: 23
   files/144/144 tests (run twice), lint clean, build succeeds. See docs/SECURITY.md's "Targeted
   mistake remediation" section.
+- 2026-12-20: Acted on the redesign brief's governing continuation message, item 6: "Verify
+  information-gap role isolation at the data-access boundary where actual confidentiality is
+  required, not merely by hiding content in the DOM." Confirmed the concern was real -- `exercises`'
+  RLS policy is row-level only, so Phase 6's DOM-only role picker provided real UX discipline but
+  zero actual confidentiality; every client received both partners' full content over the wire
+  regardless of role. Fixed with migration `00039_information_gap_data_boundary.sql` (a new sticky,
+  RLS-protected `information_gap_roles` table plus two `security definer` functions that filter
+  `content` server-side) and rewired `getLessonDetail()`/`InformationGapTask` onto the new RPC path.
+  While testing, found and fixed a previously-undocumented divergence: the local Supabase CLI
+  auto-grants table privileges the hosted project's real defaults do not, which would have made a
+  "no self-service update" test pass locally for the wrong reason. Verified: fresh `npx supabase db
+  reset`, 24 files/152/152 tests (including 7 new integration tests against two real signed-in
+  users and updated unit tests), lint clean, build succeeds. See docs/SECURITY.md's "Information-gap
+  role isolation moved to the actual data-access boundary, not just the DOM" section.
+  Items 1-5, 7 and 8 of that same governing message (lesson granularity, competency prerequisites,
+  grammar-pattern retention, the broader content audit, the full interface redesign, the remaining
+  auth/assessment/progression requirements, and Playwright execution) remain open and are not
+  claimed done here; they continue next, in that order, per the message's own instruction to
+  proceed "using sequential implementation and verification gates" rather than deferring.

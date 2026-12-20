@@ -10,6 +10,7 @@ import {
   listPublishedCourses,
   enrollInCourse,
   getLessonDetail,
+  chooseInformationGapRole,
   recordAttempt,
   syncCompetencyEvidenceForAttempt,
   logMistake,
@@ -380,6 +381,7 @@ function LessonDetail({ lessonId }) {
                 exercise={ex}
                 showEnglish={showEnglish}
                 previousResponse={retrying ? null : ex.previousResponse}
+                onChooseRole={(role) => chooseInformationGapRole(supabase, ex.id, role)}
                 onComplete={(result) => {
                   handleComplete(ex, result);
                   setIndex((idx) => Math.max(idx, i + 1));

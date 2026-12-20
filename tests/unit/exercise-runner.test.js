@@ -265,14 +265,38 @@ describe('ExerciseRunner grading badge', () => {
   });
 });
 
-// Phase 6: a genuine two-role information-gap task used to put both
-// partners' secret cards in the same instructions text, trusting the two
-// people reading it on their own screens to "cover" the half that wasn't
-// theirs. These tests pin down that picking a role now renders only that
-// role's own card, that the other role's card never reaches the DOM at
-// all (not just hidden by CSS), and that the "practicing alone" path
-// still reaches both cards sequentially.
+// Phase 6, then revised for 00039_information_gap_data_boundary.sql: a
+// genuine two-role information-gap task used to put both partners' secret
+// cards in the same instructions text, trusting the two people reading it
+// on their own screens to "cover" the half that wasn't theirs -- that was
+// fixed (Phase 6) by only ever rendering one role's card, but the data for
+// both roles still travelled over the wire to every client regardless of
+// which role (if any) they'd picked, so DevTools or a raw network capture
+// still saw everything. The real fix moved the split server-side:
+// get_lesson_exercise_content now never sends a partner card the caller
+// hasn't earned by calling choose_information_gap_role first, so
+// `exercise.content` reaching this component before a role is chosen has
+// neither partnerA nor partnerB at all. These tests reflect that: the
+// fixture starts with both cards absent, and onChooseRole (mocked as
+// chooseInformationGapRole would behave) is what hands back the
+// newly-filtered content for the chosen role.
 describe("ExerciseRunner information-gap task", () => {
+  const partnerA = {
+    label: "Partner A's schedule",
+    schedule: { Montag: "Fußball spielen", Mittwoch: "? (frag Partner B)" },
+    extra: "Du magst Fußball nicht so gern.",
+  };
+  const partnerB = {
+    label: "Partner B's schedule",
+    schedule: { Montag: "? (frag Partner A)", Mittwoch: "kochen" },
+    extra: "Dein Lieblingshobby ist Schwimmen.",
+  };
+  const sharedGoal = "Find one day you could do the same activity together.";
+  const modelDialogue = "A: Was machst du am Mittwoch?\nB: Am Mittwoch koche ich.";
+  const rubric = ["Asks at least two genuine questions"];
+
+  // What get_lesson_exercise_content returns before any role is on file:
+  // both partner cards and the model dialogue are stripped server-side.
   const infoGapExercise = {
     id: "ex-infogap",
     type: "speaking_prompt",
@@ -282,37 +306,35 @@ describe("ExerciseRunner information-gap task", () => {
     content: {
       instructions: "Ask each other about your missing days.",
       taskType: "information_gap",
-      partnerA: {
-        label: "Partner A's schedule",
-        schedule: { Montag: "Fußball spielen", Mittwoch: "? (frag Partner B)" },
-        extra: "Du magst Fußball nicht so gern.",
-      },
-      partnerB: {
-        label: "Partner B's schedule",
-        schedule: { Montag: "? (frag Partner A)", Mittwoch: "kochen" },
-        extra: "Dein Lieblingshobby ist Schwimmen.",
-      },
-      sharedGoal: "Find one day you could do the same activity together.",
-      modelDialogue: "A: Was machst du am Mittwoch?\nB: Am Mittwoch koche ich.",
-      rubric: ["Asks at least two genuine questions"],
+      sharedGoal,
+      rubric,
     },
   };
 
+  // Mirrors filter_information_gap_content's actual behavior for each role.
+  function mockChooseRole(role) {
+    if (role === "A") return Promise.resolve({ ...infoGapExercise.content, partnerA });
+    if (role === "B") return Promise.resolve({ ...infoGapExercise.content, partnerB });
+    return Promise.resolve({ ...infoGapExercise.content, partnerA, partnerB, modelDialogue });
+  }
+
   it("shows a role choice first, with neither partner's card rendered yet", () => {
-    renderRunner(infoGapExercise, { onComplete: () => {} });
+    renderRunner(infoGapExercise, { onComplete: () => {}, onChooseRole: mockChooseRole });
     expect(screen.getByRole("button", { name: "I'm Partner A" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "I'm Partner B" })).toBeInTheDocument();
     expect(screen.queryByText("Partner A's schedule")).not.toBeInTheDocument();
     expect(screen.queryByText("Partner B's schedule")).not.toBeInTheDocument();
   });
 
-  it("choosing Partner A renders only Partner A's card -- Partner B's card never reaches the DOM", async () => {
+  it("choosing Partner A calls onChooseRole and renders only the content it returns -- Partner B's card never reaches the DOM", async () => {
     const user = userEvent.setup();
-    renderRunner(infoGapExercise, { onComplete: () => {} });
+    const onChooseRole = vi.fn(mockChooseRole);
+    renderRunner(infoGapExercise, { onComplete: () => {}, onChooseRole });
 
     await user.click(screen.getByRole("button", { name: "I'm Partner A" }));
 
-    expect(screen.getByText("Partner A's schedule")).toBeInTheDocument();
+    expect(onChooseRole).toHaveBeenCalledWith("A");
+    expect(await screen.findByText("Partner A's schedule")).toBeInTheDocument();
     expect(screen.getByText("Fußball spielen")).toBeInTheDocument();
     expect(screen.queryByText("Partner B's schedule")).not.toBeInTheDocument();
     expect(screen.queryByText("kochen")).not.toBeInTheDocument();
@@ -321,13 +343,13 @@ describe("ExerciseRunner information-gap task", () => {
     expect(screen.queryByText(/Am Mittwoch koche ich/)).not.toBeInTheDocument();
   });
 
-  it("choosing Partner B renders only Partner B's card, and Save submits the role and a partner assessment", async () => {
+  it("choosing Partner B renders only the content onChooseRole returns, and Save submits the role and a partner assessment", async () => {
     const user = userEvent.setup();
     const onComplete = vi.fn();
-    renderRunner(infoGapExercise, { onComplete });
+    renderRunner(infoGapExercise, { onComplete, onChooseRole: mockChooseRole });
 
     await user.click(screen.getByRole("button", { name: "I'm Partner B" }));
-    expect(screen.getByText("Partner B's schedule")).toBeInTheDocument();
+    expect(await screen.findByText("Partner B's schedule")).toBeInTheDocument();
     expect(screen.queryByText("Partner A's schedule")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "We agreed on a shared activity" }));
@@ -342,12 +364,12 @@ describe("ExerciseRunner information-gap task", () => {
     expect(result.assessmentMethod).toBe("partner");
   });
 
-  it("practicing alone walks through both cards in sequence before reaching the shared goal", async () => {
+  it("practicing alone fetches both cards via onChooseRole and walks through them in sequence before reaching the shared goal", async () => {
     const user = userEvent.setup();
-    renderRunner(infoGapExercise, { onComplete: () => {} });
+    renderRunner(infoGapExercise, { onComplete: () => {}, onChooseRole: mockChooseRole });
 
     await user.click(screen.getByRole("button", { name: "Practicing alone (I'll do both roles)" }));
-    expect(screen.getByText("Partner A's schedule")).toBeInTheDocument();
+    expect(await screen.findByText("Partner A's schedule")).toBeInTheDocument();
     expect(screen.queryByText("Partner B's schedule")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "I said Partner A's side aloud" }));
@@ -357,5 +379,17 @@ describe("ExerciseRunner information-gap task", () => {
     await user.click(screen.getByRole("button", { name: "I said Partner B's side aloud" }));
     // Both cards have now genuinely been seen, so the model dialogue is safe to show.
     expect(screen.getByText(/Am Mittwoch koche ich/)).toBeInTheDocument();
+  });
+
+  it("surfaces an error and keeps the role picker visible if onChooseRole rejects", async () => {
+    const user = userEvent.setup();
+    const onChooseRole = vi.fn(() => Promise.reject(new Error("network down")));
+    renderRunner(infoGapExercise, { onComplete: () => {}, onChooseRole });
+
+    await user.click(screen.getByRole("button", { name: "I'm Partner A" }));
+
+    expect(await screen.findByText("network down")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "I'm Partner A" })).toBeInTheDocument();
+    expect(screen.queryByText("Partner A's schedule")).not.toBeInTheDocument();
   });
 });
