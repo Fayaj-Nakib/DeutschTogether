@@ -1198,6 +1198,47 @@ succeeds (19 routes). Nothing applied to the hosted project; `supabase/seed.sql`
 content, not an applied migration, so editing it directly is not a violation of the append-only
 migrations rule.
 
+## Broadened pronunciation and partner-task coverage beyond the original two isolated examples
+
+Phase 2/6's checklist carried an explicit, not-yet-met brief requirement: "broaden [pronunciation/
+information-gap/partner tasks] throughout the curriculum rather than confining them to isolated
+demonstrations." Before this change there was exactly one pronunciation-discrimination drill
+(week 1, ich-Laut/ach-Laut) and exactly one genuine two-role information-gap task (week 17).
+
+**What changed** (additive content only, no existing exercise edited or removed):
+- A second pronunciation-discrimination drill, week 10 ("Describing your home"): a
+  `listening_comprehension` exercise contrasting the long "ie" /iː/ in this lesson's own
+  vocabulary word "Miete" against the short "i" in a near-homograph like "Mitte" (and this same
+  lesson's "Zimmer") -- a classic A1 confusion, since both are spelled with "i". Same
+  minimal-contrast-drill pattern as the existing ich/ach-Laut exercise (single TTS-spoken word,
+  multiple-choice question identifying which sound category it belongs to).
+- A second genuine two-role information-gap task, week 13 ("Talking about your profession and
+  studies"): "Wer ist das?" -- each partner knows two of four people's professions/studies/future
+  goals well and has a blank for the other two, and must ask in German ("Was ist ... von Beruf?",
+  "Was studiert/lernt ...?", "Was möchte ... werden?") to complete their own card, using this
+  lesson's own "von Beruf"/"studieren" vs. "lernen"/no-article-before-profession content. Built on
+  the same `InformationGapTask` component and role-gated UI as week 17's task (see the section
+  above), so this one is UI-enforced from the start, not retrofitted.
+
+Both lessons' `estimated_minutes` stayed at 35 (verified: week 10 now 11 exercises/100 points,
+week 13 now 11 exercises/105 points, both still comfortably inside the 15-45 minute range), and
+both new exercises were automatically tagged to the correct competencies by the existing
+week-number-driven `exercise_competencies` backfill in `supabase/seed.sql` (verified by querying
+`exercise_competencies` for each new exercise after reseeding) -- no manual tagging step was
+needed or added.
+
+**Honesty note**: this is a bounded, additive broadening (2 more weeks out of 18 now have a
+pronunciation drill beyond week 1's; 2 more weeks out of 18 now have a genuine information-gap
+task beyond week 17's), not a claim that every week now has one of each -- the brief's "throughout
+the curriculum" goal is better met than before, not fully exhausted. The checklist records it as
+such.
+
+**Testing**: fresh `npx supabase db reset`, `npx vitest run` -- 22 files, **142/142** passing
+(unchanged -- this is curriculum content, not application code, so no new automated test was
+needed or written for the new exercises themselves; the existing `InformationGapTask` unit tests
+already exercise the new exercise's data shape generically), `npx eslint .` -- clean, `npm run
+build` -- succeeds. Nothing applied to the hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

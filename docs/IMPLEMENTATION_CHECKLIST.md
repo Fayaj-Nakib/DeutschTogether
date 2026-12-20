@@ -81,9 +81,13 @@ a "competency-based learning session," or should be split into smaller, more foc
       "session" is the lesson, not the week, and sessions already carry multi-competency,
       multi-stage content without needing more lessons per week. No rewrite is needed on
       structural grounds; this was genuinely re-verified, not left as an open question.
-- [ ] Broader pronunciation/information-gap/partner-task coverage beyond the two examples built
-      so far ("broaden...throughout the curriculum rather than confining them to isolated
-      demonstrations" -- explicit brief requirement, not yet met).
+- [~] Broadened pronunciation/information-gap coverage beyond the original two isolated examples:
+      added a second pronunciation drill (week 10, long "ie" vs. short "i" in "Miete") and a
+      second genuine two-role information-gap task (week 13, "Wer ist das?", using the same
+      UI-enforced `InformationGapTask` component). Still `[~]`, not `[x]`: this is a bounded,
+      additive broadening (4 of 18 weeks now have one of these beyond the original 2), not every
+      week -- the brief's "throughout the curriculum" goal is better met, not fully exhausted. See
+      docs/SECURITY.md's "Broadened pronunciation and partner-task coverage" section.
 - [ ] Curriculum versioning (`courses.version`/`superseded_by`, schema done in `00036`) has never
       actually been exercised -- no second course version has been created.
 
@@ -378,3 +382,14 @@ a "competency-based learning session," or should be split into smaller, more foc
   fresh `npx supabase db reset`, 22 files/142/142 tests, lint clean, build succeeds. See
   docs/SECURITY.md's "The weekly-plan information-gap task's two partner cards were an honor-system
   instruction" section.
+- 2026-12-20: Added two more pieces of genuinely new curriculum content to broaden pronunciation/
+  information-gap coverage past the original single example of each: a long-"ie"-vs-short-"i"
+  minimal-contrast drill in week 10 ("Miete" vs. "Mitte"/"Zimmer"), and a second UI-enforced
+  information-gap task in week 13 ("Wer ist das?", built on the same `InformationGapTask`
+  component as week 17's). Both weeks' `estimated_minutes` stayed at 35, still inside the 15-45
+  range. Both new exercises were tagged to competencies automatically by the existing
+  week-number-driven backfill in `supabase/seed.sql`, verified by query after reseeding, not by
+  adding a manual tagging step. Deliberately left `[~]`, not `[x]`: a bounded, additive broadening
+  (4 of 18 weeks now, not every week), not a claim the brief's "throughout the curriculum" goal is
+  fully met. Verified: fresh `npx supabase db reset`, 22 files/142/142 tests, lint clean, build
+  succeeds. See docs/SECURITY.md's "Broadened pronunciation and partner-task coverage" section.

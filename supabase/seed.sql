@@ -1278,12 +1278,21 @@ begin
       )
     ), null, null, 10, 8, 'published'),
 
+  (v_lesson, 'pronunciation', 'listening_comprehension', 'independent_practice', 'Hör zu: langes "ie" oder kurzes "i"?', 'Listen: the long "ie" sound or the short "i" sound?',
+    jsonb_build_object(
+      'transcript', 'Miete',
+      'ttsLang', 'de-DE',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Welchen Vokal hörst du in "Miete"?', 'options', jsonb_build_array('ein langes "ie" (wie in "Miete", "Bier")', 'ein kurzes "i" (wie in "Mitte", "Zimmer")'), 'answerIndex', 0)
+      )
+    ), null, 'A genuine minimal-contrast pronunciation drill (docs/A1_SYLLABUS.md Section 3): the long "ie" /iː/ in "Miete" (this lesson''s own vocabulary) versus the short "i" in a near-homograph like "Mitte" or this same lesson''s "Zimmer" -- a classic A1 confusion since both are spelled with "i".', 10, 9, 'published'),
+
   (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 4-5 Sätze über deine Wohnung.', 'Write 4-5 sentences about your home.',
     jsonb_build_object(
       'instructions', 'Write 4-5 sentences describing your home: use "es gibt" to list the rooms, and at least one adjective (groß/klein/hell/dunkel).',
       'referenceAnswer', 'Meine Wohnung ist klein, aber hell. Es gibt ein Schlafzimmer, eine Küche und ein Wohnzimmer. Ich habe keinen Balkon.',
       'rubric', jsonb_build_array('Uses "es gibt" correctly at least once', 'Uses at least one adjective (groß/klein/hell/dunkel)', 'Names at least two rooms', 'At least 4 complete sentences')
-    ), null, null, 15, 9, 'published'),
+    ), null, null, 15, 10, 'published'),
 
   (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Sprich: Beschreibe deine Traumwohnung.', 'Speak: describe your dream home.',
     jsonb_build_object(
@@ -1291,7 +1300,7 @@ begin
       'modelDialogue', E'A: Wie sieht deine Traumwohnung aus?\nB: Meine Traumwohnung ist groß und hell. Es gibt ... .',
       'modelDialogueEn', E'A: What does your dream home look like?\nB: My dream home is big and bright. There is ... .',
       'rubric', jsonb_build_array('Uses "es gibt" correctly', 'Uses at least two adjectives', 'Names at least three rooms', 'Natural pronunciation of "ü" and "ch" sounds')
-    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
+    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 11, 'published');
 
   insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
   (v_lesson, 'Nicos Weg A1 - Wohnen', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on describing your home.', 'video'),
@@ -1578,12 +1587,32 @@ begin
       )
     ), null, null, 10, 8, 'published'),
 
+  (v_lesson, 'speaking', 'speaking_prompt', 'guided_practice', 'Partneraufgabe: Wer ist das? (Informationslücke)', 'Partner task: who is that? (information gap)',
+    jsonb_build_object(
+      'instructions', E'A genuine information-gap task for two partners: you each know two of four people well, and have nothing but a question mark for the other two. Choose your role below -- the app shows only your own card. Take turns asking in German what the other person knows ("Was ist [Name] von Beruf?", "Was studiert/lernt [Name]?", "Was möchte [Name] werden?") until you both have all four people complete. Then agree on whose profession or goal is the most interesting, and say why.',
+      'taskType', 'information_gap',
+      'partnerA', jsonb_build_object(
+        'label', 'Partner A''s information (fill in Sofia and Jonas by asking Partner B)',
+        'schedule', jsonb_build_object('Lena', 'Lehrerin von Beruf, arbeitet an einer Grundschule', 'Sofia', '? (frag Partner B)', 'Markus', 'studiert Medizin an der Universität', 'Jonas', '? (frag Partner B)'),
+        'extra', 'Du kennst Lena und Markus gut, aber nicht Sofia und Jonas.'
+      ),
+      'partnerB', jsonb_build_object(
+        'label', 'Partner B''s information (fill in Lena and Markus by asking Partner A)',
+        'schedule', jsonb_build_object('Lena', '? (frag Partner A)', 'Sofia', 'Ingenieurin von Beruf, arbeitet bei einer großen Firma', 'Markus', '? (frag Partner A)', 'Jonas', 'lernt noch in der Schule, möchte später Arzt werden'),
+        'extra', 'Du kennst Sofia und Jonas gut, aber nicht Lena und Markus.'
+      ),
+      'sharedGoal', 'Once you both have all four people complete, agree on whose profession or goal is the most interesting, and say why.',
+      'modelDialogue', E'A: Was ist Sofia von Beruf?\nB: Sofia ist Ingenieurin von Beruf. Und was macht Markus?\nA: Markus studiert Medizin an der Universität.\nB: Und was möchte Jonas werden?\nA: Das weiß ich nicht -- frag du!\nB: Jonas lernt noch in der Schule. Er möchte später Arzt werden.',
+      'modelDialogueEn', E'A: What is Sofia''s profession?\nB: Sofia is an engineer by profession. And what does Markus do?\nA: Markus is studying medicine at the university.\nB: And what does Jonas want to become?\nA: I don''t know -- you ask!\nB: Jonas is still in school. He wants to become a doctor later.',
+      'rubric', jsonb_build_array('Asks at least two genuine questions using "von Beruf", "studieren", or "lernen"', 'Correctly fills in the missing people from the partner''s spoken answers, not guesses', 'States an opinion about whose profession or goal is most interesting, with a reason', 'Uses at least one profession or field of study with no article, as taught this week')
+    ), null, 'A second genuine two-sided information gap (the first is week 17''s "Der Wochenplan"), broadening partner-task coverage beyond a single isolated example. Each partner opens this lesson on their own device/account and picks their own role, so the UI only renders their own card.', 15, 9, 'published'),
+
   (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 4-5 Sätze über deinen Beruf oder dein Studium.', 'Write 4-5 sentences about your profession or studies.',
     jsonb_build_object(
       'instructions', 'Write 4-5 sentences about your profession or studies: what you do/study, where, and what you would like to become or do in the future.',
       'referenceAnswer', 'Ich studiere noch. Ich studiere Betriebswirtschaft an der Universität. Später möchte ich als Managerin arbeiten. Meine Schwester ist schon Ärztin von Beruf.',
       'rubric', jsonb_build_array('Uses "von Beruf" or "arbeiten als" correctly at least once', 'Uses a profession or field of study with no article (following the rule taught)', 'States at least one future goal with "möchte ... werden"', 'At least 4 complete sentences')
-    ), null, null, 15, 9, 'published'),
+    ), null, null, 15, 10, 'published'),
 
   (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Sprich: Erzähl von deinem Beruf oder Studium.', 'Speak: talk about your profession or studies.',
     jsonb_build_object(
@@ -1591,7 +1620,7 @@ begin
       'modelDialogue', E'A: Was bist du von Beruf?\nB: Ich bin ... von Beruf. / Ich studiere noch ... .\nA: Was möchtest du später werden?\nB: Ich möchte ... werden.',
       'modelDialogueEn', E'A: What is your profession?\nB: I am a ... by profession. / I am still studying ... .\nA: What would you like to become later?\nB: I would like to become ... .',
       'rubric', jsonb_build_array('Uses "von Beruf" or "studieren"/"lernen" correctly', 'States a profession or field of study with no article', 'States a future goal', 'Natural pronunciation of "ü" and "ch" sounds')
-    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
+    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 11, 'published');
 
   insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
   (v_lesson, 'Nicos Weg A1 - Berufe', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on professions and studies.', 'video'),
