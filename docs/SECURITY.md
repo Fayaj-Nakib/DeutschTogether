@@ -1122,6 +1122,31 @@ pass: `npx supabase db reset` clean, `npx vitest run` -- 22 files, **135/135** p
 .` -- clean, `npm run build` -- succeeds, all 19 static routes generated. Nothing applied to the
 hosted project.
 
+## Diagnostic-vs-graded labeling: exercises now say whether they count toward the score (2026-12-20, later the same day)
+
+The other half of Phase 3's "diagnostic-vs-graded labeling" acceptance criterion, alongside the
+pause/resume fix above. There was no UI signal, on the exercise screen itself, telling a learner
+whether their answer to a given activity counted toward their lesson score or was purely
+instructional/practice -- they could only find out after finishing the whole lesson, from the
+breakdown screen's "not counted toward mastery %" note on writing/speaking.
+
+**What changed**: `ExerciseRunner` (`src/components/exercises/exercise-runner.jsx`) now renders a
+small badge above every exercise -- "Teaching" for `explanation`, "Review" for `flashcard_set`,
+"Self-assessed" for `writing_prompt`/`speaking_prompt`, and "Graded" for everything else
+(`multiple_choice`, `fill_blank`, `sentence_order`, `reading_comprehension`,
+`listening_comprehension`). The badge is keyed on `exercise.type`, which is exactly what
+`complete_lesson()` checks (00030_lesson_mastery_system.sql) to decide what counts toward the
+objective score -- deliberately not `exercise.stage` (teach/demonstrate/guided_practice/
+independent_practice/assessment), which describes pedagogical sequencing but does not by itself
+determine gradedness: a `guided_practice`-stage `multiple_choice` exercise is graded exactly like
+an `independent_practice`-stage one, so labeling by stage would have been misleading.
+
+**Testing**: 3 new unit tests in `tests/unit/exercise-runner.test.js` confirm the badge reads
+"Graded" for an auto-graded type, "Teaching" for `explanation` (and not "Graded"), and "Review"
+for `flashcard_set` (and not "Graded"). Full suite: `npx vitest run` -- 22 files, **138/138**
+passing, `npx eslint .` -- clean, `npm run build` -- succeeds. Nothing applied to the hosted
+project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

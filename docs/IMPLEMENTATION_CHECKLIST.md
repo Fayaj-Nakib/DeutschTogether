@@ -7,7 +7,7 @@ work this file marks done; re-verify it instead if something seems off.
 Status markers: `[x]` done and verified, `[~]` partially done (see note), `[ ]` not started,
 `[blocked]` needs something outside this session's authority (hosted DB, DNS, real email, etc.).
 
-Last updated: 2026-12-20, mid-session, after commits through `85d6b4c`.
+Last updated: 2026-12-20, mid-session, after commits through `adc36ce`.
 
 ## Baseline (section 3 of the brief)
 
@@ -92,8 +92,24 @@ a "competency-based learning session," or should be split into smaller, more foc
       pause/resume was never actually implemented" section (2026-12-20), 2 new unit tests in
       `tests/unit/exercise-runner.test.js`, and the new
       `tests/integration/lesson-detail-resume.test.js` (3 tests).
-- [ ] Diagnostic-vs-graded labeling and translation-availability-without-answer-leakage: not
-      re-verified this session.
+- [x] Diagnostic-vs-graded labeling and translation-availability-without-answer-leakage: both
+      re-verified this session, not just left as "predates this session."
+      - **Diagnostic-vs-graded labeling genuinely did not exist**: `exercises.stage` was stored in
+        the DB but never read or displayed anywhere in the UI. Inspecting `complete_lesson()`'s
+        SQL confirmed gradedness is actually determined by `exercises.type`, not `stage` -- a
+        `guided_practice`-stage `multiple_choice` exercise is graded identically to an
+        `independent_practice`-stage one, so labeling by `stage` would itself have been
+        misleading. Fixed by adding a `GradingBadge` to `ExerciseRunner`
+        (`src/components/exercises/exercise-runner.jsx`), keyed on `exercise.type`: "Teaching"
+        for `explanation`, "Review" for `flashcard_set`, "Self-assessed" for
+        `writing_prompt`/`speaking_prompt`, "Graded" for everything else. 3 new unit tests in
+        `tests/unit/exercise-runner.test.js`.
+      - **Translation-availability-without-answer-leakage was already correct**, verified by
+        reading every exercise component in `exercise-runner.jsx`: only `exercise.prompt`/
+        `prompt_en` and `SpeakingPrompt`'s `modelDialogueEn` are ever translatable. `FillBlank`'s
+        sentence, `SentenceOrder`'s words, and `Comprehension`'s passage/transcript/questions
+        have no translation toggle at all, so no answer-bearing content can leak via translation.
+        No change needed.
 
 ## Phase 4 -- competency-based assessment and progression
 
@@ -317,3 +333,11 @@ a "competency-based learning session," or should be split into smaller, more foc
   no new data stored, no duplicate attempts). Verified session sizing (15-45 min) by inspection:
   all 18 seeded lessons fall in 20-40 minutes. See docs/SECURITY.md's "Lesson pause/resume"
   section.
+- 2026-12-20: Closed the rest of the same Phase 3 item. `exercises.stage` was stored but never
+  read by the UI; `complete_lesson()`'s SQL confirmed gradedness actually depends on
+  `exercises.type`, so labeling by `stage` would have been misleading. Added a `GradingBadge` to
+  `ExerciseRunner` keyed on `type` instead ("Teaching"/"Review"/"Self-assessed"/"Graded"), with 3
+  new unit tests. Separately verified translation-availability-without-answer-leakage was already
+  correct by reading every exercise component -- only `prompt`/`prompt_en` and
+  `SpeakingPrompt.modelDialogueEn` are ever translatable; no answer-bearing field has a translation
+  toggle. No change needed there. See docs/SECURITY.md's "Diagnostic-vs-graded labeling" section.

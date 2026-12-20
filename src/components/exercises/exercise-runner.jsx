@@ -56,34 +56,79 @@ export function ExerciseRunner({ exercise, onComplete, showEnglish = false, prev
     onComplete({ response, ...graded });
   }
 
+  let content;
   if (submitted && result) {
-    return <ExerciseFeedback exercise={exercise} result={result} />;
+    content = <ExerciseFeedback exercise={exercise} result={result} />;
+  } else {
+    const props = { exercise, onSubmit: handleSubmit, showEnglish };
+    switch (exercise.type) {
+      case "multiple_choice":
+        content = <MultipleChoice {...props} />;
+        break;
+      case "fill_blank":
+        content = <FillBlank {...props} />;
+        break;
+      case "sentence_order":
+        content = <SentenceOrder {...props} />;
+        break;
+      case "reading_comprehension":
+        content = <Comprehension {...props} mode="reading" />;
+        break;
+      case "listening_comprehension":
+        content = <Comprehension {...props} mode="listening" />;
+        break;
+      case "writing_prompt":
+        content = <WritingPrompt {...props} />;
+        break;
+      case "speaking_prompt":
+        content = <SpeakingPrompt {...props} />;
+        break;
+      case "flashcard_set":
+        content = <FlashcardPreview {...props} />;
+        break;
+      case "explanation":
+        content = <ExplanationCard {...props} />;
+        break;
+      default:
+        content = <p className="text-muted-foreground">Unsupported exercise type.</p>;
+    }
   }
 
-  const props = { exercise, onSubmit: handleSubmit, showEnglish };
+  return (
+    <div>
+      <GradingBadge exercise={exercise} />
+      {content}
+    </div>
+  );
+}
 
-  switch (exercise.type) {
-    case "multiple_choice":
-      return <MultipleChoice {...props} />;
-    case "fill_blank":
-      return <FillBlank {...props} />;
-    case "sentence_order":
-      return <SentenceOrder {...props} />;
-    case "reading_comprehension":
-      return <Comprehension {...props} mode="reading" />;
-    case "listening_comprehension":
-      return <Comprehension {...props} mode="listening" />;
-    case "writing_prompt":
-      return <WritingPrompt {...props} />;
-    case "speaking_prompt":
-      return <SpeakingPrompt {...props} />;
-    case "flashcard_set":
-      return <FlashcardPreview {...props} />;
-    case "explanation":
-      return <ExplanationCard {...props} />;
-    default:
-      return <p className="text-muted-foreground">Unsupported exercise type.</p>;
-  }
+const GRADING_LABEL = {
+  explanation: { text: "Teaching", variant: "outline" },
+  flashcard_set: { text: "Review", variant: "outline" },
+  writing_prompt: { text: "Self-assessed", variant: "secondary" },
+  speaking_prompt: { text: "Self-assessed", variant: "secondary" },
+};
+
+/**
+ * Phase 3 "diagnostic-vs-graded labeling": tells the learner, before they
+ * even answer, whether this specific activity counts toward their lesson
+ * score. Keyed on exercise.type, which is what complete_lesson() actually
+ * checks (00030_lesson_mastery_system.sql) -- not exercise.stage, which
+ * describes pedagogical sequencing (teach/demonstrate/guided_practice/
+ * independent_practice/assessment) but does not by itself determine
+ * gradedness: a guided_practice multiple_choice exercise is graded
+ * exactly like an independent_practice one, so labeling by stage would be
+ * misleading. Every type not listed above (multiple_choice, fill_blank,
+ * sentence_order, reading/listening_comprehension) genuinely is graded,
+ * so it gets an explicit "Graded" label rather than silence.
+ */
+function GradingBadge({ exercise }) {
+  const { text, variant } = GRADING_LABEL[exercise.type] ?? { text: "Graded", variant: "default" };
+  return (
+    <Badge variant={variant} className="mb-2 text-[10px] font-normal">
+      {text}
+    </Badge>
+  );
 }
 
 function ExerciseFeedback({ exercise, result }) {

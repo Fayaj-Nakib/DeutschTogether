@@ -234,3 +234,33 @@ describe("ExerciseRunner speaking_prompt (partner roleplay)", () => {
     expect(result.isCorrect).toBeNull();
   });
 });
+
+
+// Phase 3 'diagnostic-vs-graded labeling': every exercise now shows a
+// badge telling the learner, before they answer, whether it counts
+// toward their lesson score. Keyed on exercise.type (what
+// complete_lesson() actually checks), not exercise.stage.
+describe('ExerciseRunner grading badge', () => {
+  it('labels an auto-graded exercise type as Graded', () => {
+    renderRunner(multipleChoiceExercise, { onComplete: () => {} });
+    expect(screen.getByText('Graded')).toBeInTheDocument();
+  });
+
+  it('labels an explanation (teach-stage) exercise as Teaching, not Graded', () => {
+    renderRunner(
+      { id: 'ex-exp', type: 'explanation', skill: 'grammar', content: { body: 'Some grammar point.' } },
+      { onComplete: () => {} }
+    );
+    expect(screen.getByText('Teaching')).toBeInTheDocument();
+    expect(screen.queryByText('Graded')).not.toBeInTheDocument();
+  });
+
+  it('labels a flashcard_set exercise as Review, not Graded', () => {
+    renderRunner(
+      { id: 'ex-fc', type: 'flashcard_set', skill: 'vocabulary', content: { vocabulary_ids: ['v1', 'v2'] } },
+      { onComplete: () => {} }
+    );
+    expect(screen.getByText('Review')).toBeInTheDocument();
+    expect(screen.queryByText('Graded')).not.toBeInTheDocument();
+  });
+});
