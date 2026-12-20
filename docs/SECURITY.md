@@ -757,6 +757,72 @@ wrong in the same way the code was.) `npx supabase db reset` -- clean. Full suit
 -- 17 files, **119/119** passing. `npx eslint .` -- clean. `npm run build` -- succeeds, exit 0.
 Nothing applied to the hosted project.
 
+## Net-new content: repair strategies and free-time/likes-dislikes (2026-12-20)
+
+Priority #1 of the latest redesign instruction: author the genuinely missing material, not just
+retag existing material as if tagging made it adequate. Phase D's original audit (see "Competency
+framework" above) had found exactly one competency, SI9 ("express and ask about likes/dislikes"),
+with literally zero existing content to retag. Separately, direct inspection of `seed.sql`'s
+week 1 found that SI7 ("use basic repair strategies") had been *tagged* onto week 1's exercises by
+the Phase D bulk re-tagging pass, but no exercise anywhere actually taught the phrases -- they
+existed only in SI7's own competency description. Tagging without teaching is exactly the failure
+mode priority #2 warns about ("do not assume that competency tagging alone makes the old content
+suitable"), and this confirms it happened at least once already in this course's own history.
+
+Both gaps are now closed with real, original lesson content in `supabase/seed.sql`:
+
+- **A second lesson under week 1's existing module**, "Wenn man etwas nicht versteht" (9
+  exercises): teaches "Wie bitte?", "Können Sie/Kannst du das bitte wiederholen?", "Ich verstehe
+  das nicht", "Können Sie das bitte buchstabieren?", "Langsamer, bitte" and "Noch einmal, bitte" --
+  teach/demonstrate explanations, a flashcard set, three guided-practice exercises, a genuine
+  minimal-pair pronunciation drill (ich-Laut vs. ach-Laut, reusing the `listening_comprehension`
+  type and its existing browser-TTS `SpeakButton` wiring -- `ttsLang`/`transcript`, just authored
+  as a single target word with a two-option discrimination question instead of a comprehension
+  passage), an independent-practice listening exercise, and a self-assessed speaking roleplay whose
+  rubric explicitly checks for genuine repair-phrase use, not just any utterance.
+- **A new module, week_number 17, "Free time, hobbies and preferences"** (12 exercises): the first
+  genuinely new unit this course has ever had, not a split or rewrite of an existing week. Teaches
+  "mögen" (a real conjugating verb) vs. the invariable "gern"/"lieber"/"am liebsten" adverb chain
+  and "Lieblings-" compounds, with teach/demonstrate content, guided practice, a second
+  pronunciation drill (the "schon"/"schön" ö-vs-o minimal pair), reading and listening
+  comprehension, a self-assessed writing prompt, a self-assessed speaking roleplay, and a genuine
+  two-role **information-gap partner task** ("Der Wochenplan"): each partner's half of a weekly
+  schedule is deliberately missing different days, so the task only works if the two partners
+  actually ask each other in German -- it cannot be completed by one person reading both halves.
+  `content.instructions` embeds both partners' cards as plain text with explicit "cover the other
+  one" framing, since the existing `SpeakingPrompt` UI component renders only `instructions` and
+  `modelDialogue`; `content.taskType`/`partnerA`/`partnerB`/`sharedGoal` are also stored as
+  structured JSON for a future split-view partner UI (priority #6, not yet built) to read directly
+  instead of re-parsing text.
+- `exercise_competencies`'s Phase D bulk-tagging block (`tmp_week_competency`) was extended with
+  `(17, 'SI9'), (17, 'W2'), (17, 'L4'), (17, 'R3')`, so week 17's exercises are tagged by the same
+  mode-matching mechanism as weeks 1-16, with no special-casing. Verified: SI9 went from 0 tagged
+  exercises to 9, with a genuine primary (`is_primary = true`) speaking_prompt match; SI7 (already
+  tagged, now actually taught) sits at 21 tagged exercises across both of week 1's lessons.
+
+**Honest scope limits, not yet done**: the pronunciation strand has exactly two exercises (one per
+new lesson), not the systematic interleaved coverage docs/A1_SYLLABUS.md Section 3 calls for across
+all sound pairs and all weeks. The information-gap task's two-role separation is honor-system (both
+cards are in the same `instructions` text block, with instructions to cover one half), not
+UI-enforced -- a real split-view, each-partner-sees-only-their-own-role delivery depends on the
+partner-assessment UI in priority #6, which has not been built yet. `courses.title`
+("A1 Foundations - 16-Week Plan") and `description` were deliberately left unchanged when week 17
+was added, rather than mechanically renumbering 11 other weeks' `week_number` to make room for it
+in sequence -- that renumbering would touch every subsequent week's lookup in this 2000+ line file
+for a purely cosmetic ordering preference, at real risk of breaking an existing week's content by
+mistake, for no educational benefit (`modules.week_number` has been documented as a plain sequence
+number since `00036`, not a literal calendar week, specifically so this kind of addition does not
+require renumbering). The title/description mismatch is accepted as a known, visible inconsistency
+rather than silently glossed over.
+
+**Testing**: `npx supabase db reset` -- clean. Direct query confirms both new lessons' exercise
+counts (9 and 12) and that every one of the 27 competencies, including SI9, now has at least one
+tagged exercise. Full suite: `npx vitest run` -- 119/119 passing (unchanged; this was a seed-data
+and content change, not a schema or query-layer change, so no new assertions were needed for it to
+be covered by the existing RLS/wiring tests, which already exercise `exercise_competencies` and
+`competency_progress` generically). `npx eslint .` -- clean. `npm run build` -- succeeds. Nothing
+applied to the hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

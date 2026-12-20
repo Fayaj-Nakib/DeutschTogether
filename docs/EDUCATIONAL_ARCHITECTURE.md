@@ -393,17 +393,23 @@ This document is Phase A. The phases that follow, each a separate, reviewable un
   schedule a competency alongside a vocabulary word and `courses` to support curriculum versioning.
   Verified locally only (`npx supabase db reset`, `npx vitest run` 114/114, `npx eslint .` clean) --
   nothing has been applied to the hosted project.
-- **Phase D -- content transition. Re-tagging done; net-new content not started.** Every
-  evidence-bearing exercise in the existing weeks 1-16 is now tagged into `exercise_competencies`
+- **Phase D -- content transition. Re-tagging done; first net-new content authored.** Every
+  evidence-bearing exercise in the original weeks 1-16 is tagged into `exercise_competencies`
   (`supabase/seed.sql`'s closing block), mapping each week's exercises onto the competencies that
   week anchors, mode-matching exercise types (e.g. a `listening_comprehension` exercise, for a
   listening competency) as primary evidence and every other graded exercise in that week as
-  reinforcement. Result: 115 of 163 existing exercises now feed `competency_progress` for 26 of the
-  27 competencies, with zero content rewritten. The twenty-seventh, SI9 ("express and ask about
-  likes/dislikes"), has no existing week to tag -- confirming, rather than contradicting, Section
-  2a's finding that it is genuinely new content, not already covered under another label. Authoring
-  the net-new content this map calls for (the SI9/unit-6 "Free time" micro-lessons, the
-  pronunciation strand, and genuine information-gap/jigsaw partner tasks) has not started.
+  reinforcement. Two genuinely new lessons have since been authored, not just retagged, to close
+  the two concrete content gaps that audit (and a direct read of week 1's actual exercises) found --
+  see `docs/SECURITY.md`'s "Net-new content" section: a second lesson under week 1's module
+  ("Wenn man etwas nicht versteht", 9 exercises) actually teaches the SI7 repair-strategy phrases
+  that were tagged onto week 1 but never taught anywhere, and a new unit-6 module (week_number 17,
+  "Free time, hobbies and preferences", 12 exercises) gives SI9 its first content at all --
+  including a genuine two-role information-gap partner task and two minimal-pair pronunciation
+  drills (reusing the `listening_comprehension` type's existing TTS playback, not a new exercise
+  type). SI9 went from 0 tagged exercises to 9. Still not started: broader interleaved pronunciation
+  coverage across the remaining weeks, and a review of every *other* existing week's content against
+  this architecture (Phase D's own priority #2 -- "do not assume tagging alone makes old content
+  suitable" -- has only been checked for weeks 1 and (by necessity) 17 so far, not weeks 2-16).
 - **Phase E -- assessment/mastery rework. First slice done.** The `/learn` page's real submission
   path now feeds every exercise attempt into the competency evidence ledger
   (`src/lib/queries/curriculum.js`'s `syncCompetencyEvidenceForAttempt`), not just the database RPCs

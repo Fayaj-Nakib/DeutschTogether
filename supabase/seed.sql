@@ -263,6 +263,100 @@ begin
   (v_lesson, 'Nicos Weg A1 - Episode 1: Hallo!', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner course episode covering first greetings.', 'video'),
   (v_lesson, 'Goethe-Institut A1 start German course overview', 'https://www.goethe.de/en/spr/kur/stu.html', 'Goethe-Institut', 'Official course and exam information for A1.', 'external_link');
 
+  -- ---------------------------------------------------------------------
+  -- WEEK 1, second lesson: "Wenn man etwas nicht versteht" -- competency
+  -- SI7 ("use basic repair strategies"). Genuinely missing content: SI7
+  -- was tagged to week 1 by Phase D's re-tagging pass below, but no
+  -- exercise anywhere actually taught these phrases -- the only place
+  -- they appeared was SI7's own competency description. This is a short,
+  -- single-competency micro-lesson (the granularity docs/A1_SYLLABUS.md
+  -- Section 10 and priority #3 call for), not a full week.
+  -- ---------------------------------------------------------------------
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod1, 'Wenn man etwas nicht versteht',
+      'Learn to repair a conversation breakdown: ask someone to repeat, slow down, spell a word, or clarify meaning, in both formal and informal register.',
+      array['vocabulary','grammar','listening','speaking'], 2, 'published', 20)
+    returning id into v_lesson;
+
+  insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
+    values
+    (v_lang_id, 'Wie bitte?', null, null, 'pardon? / excuse me?', 'Wie bitte? Ich habe Sie nicht verstanden.', 'Pardon? I didn''t understand you.', v_a1_id, v_lesson),
+    (v_lang_id, 'Können Sie das bitte wiederholen?', null, null, 'could you repeat that, please? (formal)', 'Können Sie das bitte wiederholen? Ich habe die Nummer nicht gehört.', 'Could you repeat that, please? I didn''t hear the number.', v_a1_id, v_lesson),
+    (v_lang_id, 'Kannst du das bitte wiederholen?', null, null, 'could you repeat that, please? (informal)', 'Kannst du das bitte wiederholen? Ich war nicht sicher.', 'Could you repeat that, please? I wasn''t sure.', v_a1_id, v_lesson),
+    (v_lang_id, 'Ich verstehe das nicht.', null, null, 'I don''t understand that.', 'Entschuldigung, ich verstehe das nicht.', 'Sorry, I don''t understand that.', v_a1_id, v_lesson),
+    (v_lang_id, 'Können Sie das bitte buchstabieren?', null, null, 'could you spell that, please? (formal)', 'Wie schreibt man Ihren Namen? Können Sie das bitte buchstabieren?', 'How do you write your name? Could you spell that, please?', v_a1_id, v_lesson),
+    (v_lang_id, 'Langsamer, bitte.', null, null, 'slower, please.', 'Langsamer, bitte -- ich lerne noch Deutsch.', 'Slower, please -- I''m still learning German.', v_a1_id, v_lesson),
+    (v_lang_id, 'Noch einmal, bitte.', null, null, 'once more, please.', 'Noch einmal, bitte. Ich war kurz abgelenkt.', 'Once more, please. I was briefly distracted.', v_a1_id, v_lesson),
+    (v_lang_id, 'Was bedeutet das?', null, null, 'what does that mean?', 'Das Wort "Termin" -- was bedeutet das?', 'The word "Termin" -- what does that mean?', v_a1_id, v_lesson);
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Pragmatics focus: repairing a breakdown in conversation', null,
+    jsonb_build_object(
+      'body', 'Nobody understands everything the first time, in any language -- what matters is having a few reliable phrases ready instead of staying silent. "Wie bitte?" works any time you did not catch something at all. "Können Sie das bitte wiederholen?" (formal, "Sie") or "Kannst du das bitte wiederholen?" (informal, "du") asks someone to say it again. "Ich verstehe das nicht" says you heard the words but not the meaning -- often followed by "Was bedeutet das?" to ask what a specific word means. "Langsamer, bitte" asks someone to slow down, and "Können Sie das bitte buchstabieren?" asks them to spell a word letter by letter, useful for names and addresses.',
+      'examples', jsonb_build_array(
+        jsonb_build_object('de', 'Wie bitte? Ich habe das nicht gehört.', 'en', 'Pardon? I didn''t hear that.'),
+        jsonb_build_object('de', 'Können Sie das bitte wiederholen?', 'en', 'Could you repeat that, please? (formal, use "Sie")'),
+        jsonb_build_object('de', 'Können Sie das bitte buchstabieren?', 'en', 'Could you spell that, please? -- letter by letter')
+      )
+    ), null, null, 0, 1, 'published'),
+
+  (v_lesson, 'listening', 'explanation', 'demonstrate', 'Worked example: asking a pharmacist to repeat a price', null,
+    jsonb_build_object(
+      'worked_example', E'Kunde: Was kostet das, bitte?\nApotheker: Das kostet achtzehn Euro fünfzig.\nKunde: Wie bitte? Können Sie das bitte wiederholen?\nApotheker: Achtzehn Euro fünfzig.\nKunde: Ah, danke. Und können Sie das langsamer sagen -- ich bin mir bei den Zahlen nicht sicher.\nApotheker: Natürlich: acht-zehn Euro, fünf-zig Cent.\nKunde: Jetzt verstehe ich. Danke!',
+      'notes', jsonb_build_array(
+        'The customer does not guess or stay quiet when the price is unclear -- "Wie bitte?" and "Können Sie das bitte wiederholen?" buy another chance to hear it.',
+        '"Und können Sie das langsamer sagen" adds a second, different repair strategy when one repetition is still not enough -- repair is often more than one exchange.',
+        'This stays formal throughout ("Sie"), appropriate for a stranger in a shop -- compare the informal "du" version taught in the vocabulary above.'
+      )
+    ), null, null, 0, 2, 'published'),
+
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review today''s repair-strategy phrases', null,
+    jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)),
+    null, null, 5, 3, 'published'),
+
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Du hast die Telefonnummer nicht verstanden. Was sagst du?', 'You didn''t understand the phone number. What do you say?',
+    jsonb_build_object('question', 'Du hast die Telefonnummer nicht verstanden. Was sagst du?', 'options', jsonb_build_array('Können Sie das bitte wiederholen?', 'Auf Wiedersehen!', 'Das ist mir egal.', 'Guten Appetit!')),
+    jsonb_build_object('index', 0),
+    'Asking the speaker to repeat the number is the direct repair strategy here; the other options either end the conversation or are unrelated set phrases.', 10, 4, 'published'),
+
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Entschuldigung, ich habe Sie nicht verstanden. ___ Sie das bitte wiederholen?', 'Excuse me, I didn''t understand you. Could you repeat that, please? (formal)',
+    jsonb_build_object('sentence', 'Entschuldigung, ich habe Sie nicht verstanden. ___ Sie das bitte wiederholen?', 'hint', 'können'),
+    jsonb_build_object('accepted', jsonb_build_array('Können', 'können')),
+    '"Können Sie ... wiederholen?" is the formal request pattern: modal verb "können" conjugated for "Sie", then the main verb at the end.', 10, 5, 'published'),
+
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
+    jsonb_build_object('words', jsonb_build_array('Können', 'Sie', 'das', 'bitte', 'buchstabieren?')),
+    jsonb_build_object('sentence', 'Können Sie das bitte buchstabieren?'),
+    'Asking someone to spell a word out letter by letter is especially useful for names and street addresses.', 10, 6, 'published'),
+
+  (v_lesson, 'pronunciation', 'listening_comprehension', 'independent_practice', 'Hör zu: ich-Laut oder ach-Laut?', 'Listen: the "ich" sound or the "ach" sound?',
+    jsonb_build_object(
+      'transcript', 'ich',
+      'ttsLang', 'de-DE',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Welchen Laut hörst du am Ende des Wortes?', 'options', jsonb_build_array('den "ich"-Laut (wie in "ich", "nicht")', 'den "ach"-Laut (wie in "ach", "auch")'), 'answerIndex', 0)
+      )
+    ), null, 'A genuine minimal-contrast pronunciation drill (docs/A1_SYLLABUS.md Section 3): the front "ich"-Laut after e/i/ö/ü vs. the back "ach"-Laut after a/o/u -- both appear in this lesson''s own vocabulary ("nicht" vs. "noch einmal").', 10, 7, 'published'),
+
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und beantworte die Fragen.', 'Listen and answer the questions.',
+    jsonb_build_object(
+      'transcript', 'Entschuldigung, wie bitte? Können Sie das bitte wiederholen? Ich habe Sie nicht verstanden. Können Sie das auch bitte buchstabieren?',
+      'ttsLang', 'de-DE',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Was möchte die Person zuerst?', 'options', jsonb_build_array('dass es wiederholt wird', 'die Rechnung', 'einen neuen Termin'), 'answerIndex', 0),
+        jsonb_build_object('q', 'Was möchte die Person am Ende?', 'options', jsonb_build_array('dass es langsamer gesagt wird', 'dass es buchstabiert wird', 'dass es auf Englisch gesagt wird'), 'answerIndex', 1)
+      )
+    ), null, null, 10, 8, 'published'),
+
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Rollenspiel: Ein Missverständnis reparieren', 'Roleplay: repair a misunderstanding',
+    jsonb_build_object(
+      'instructions', 'With a partner: Partner A says a short sentence quickly and quietly (a name, a time, or a price). Partner B must genuinely not fully catch it and use at least one real repair phrase from this lesson (not just "was?") to get it repeated, slowed down, or spelled, then confirm what they understood. Swap roles. Alone: simulate both sides aloud.',
+      'modelDialogue', E'A: Der Termin ist am siebzehnten um halb zehn.\nB: Wie bitte? Können Sie das bitte wiederholen und langsamer sagen?\nA: Der Termin ist am sieb-zehn-ten um halb zehn.\nB: Ah, verstanden -- am siebzehnten um halb zehn. Danke!',
+      'modelDialogueEn', E'A: The appointment is on the seventeenth at half past nine.\nB: Pardon? Could you repeat that and say it more slowly?\nA: The appointment is on the sev-en-teenth at half past nine.\nB: Ah, understood -- the seventeenth at half past nine. Thanks!',
+      'rubric', jsonb_build_array('Uses at least one genuine repair phrase from this lesson, not a generic "what?"', 'Uses the correct formality register (Sie vs. du) for the simulated situation', 'Confirms back what was understood after the repair', 'Natural pronunciation of "ch" in "ich"/"nicht" vs. "ach"/"noch"')
+    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 9, 'published');
+
   -- =====================================================================
   -- WEEK 2: Countries and languages
   -- =====================================================================
@@ -1787,6 +1881,157 @@ begin
   (v_lesson, 'Nicos Weg A1 - vollständiger Kurs (Wiederholung)', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'The full A1 course, useful for a last review pass before moving on to A2.', 'video'),
   (v_lesson, 'Goethe-Institut A1 start German course overview', 'https://www.goethe.de/en/spr/kur/stu.html', 'Goethe-Institut', 'Official course and exam information for A1, useful once this review week is complete.', 'external_link');
 
+  -- =====================================================================
+  -- NEW UNIT (added in the competency-based redesign, not one of the
+  -- original 16 weeks): "Free time, hobbies and preferences" --
+  -- docs/A1_SYLLABUS.md Section 2, unit 6 -- anchors SI9 ("express and
+  -- ask about likes/dislikes"), the one competency Phase D's audit found
+  -- zero existing content for (every other competency was at least
+  -- retaggable from existing weeks; this one genuinely was not). Stored
+  -- as week_number 17 to avoid renumbering/re-keying 11 other weeks'
+  -- lookups for a cosmetic ordering preference (`modules.week_number` is
+  -- documented, since 00036, as a plain sequence number, not a literal
+  -- calendar week) -- this is a known, accepted inconsistency with the
+  -- course's "16-Week Plan" title/description, not yet fixed, and is
+  -- listed honestly in docs/SECURITY.md rather than silently left implied
+  -- as resolved.
+  -- =====================================================================
+  insert into public.modules (course_id, title, description, week_number, sort_order, status)
+    values (v_course_id, 'Free time, hobbies and preferences',
+      'A new unit covering free-time activities and expressing likes and dislikes -- competency SI9, not part of the original 16-week plan.',
+      17, 17, 'published')
+    returning id into v_mod;
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Hobbys, Freizeit und Vorlieben',
+      'Talk about free-time activities and express likes and dislikes using "mögen", "gern"/"lieber"/"am liebsten", and "Lieblings-" compounds, in a short informal exchange.',
+      array['vocabulary','grammar','reading','listening','writing','speaking','pronunciation'], 1, 'published', 35)
+    returning id into v_lesson;
+
+  insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
+    values
+    (v_lang_id, 'das Hobby', 'das', 'die Hobbys', 'hobby', 'Mein Hobby ist Fußball.', 'My hobby is football.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Freizeit', 'die', null, 'free time', 'Was machst du in deiner Freizeit?', 'What do you do in your free time?', v_a1_id, v_lesson),
+    (v_lang_id, 'mögen', null, null, 'to like', 'Ich mag Fußball. Magst du Fußball auch?', 'I like football. Do you like football too?', v_a1_id, v_lesson),
+    (v_lang_id, 'gern', null, null, 'gladly / to like doing (with a verb)', 'Ich lese gern.', 'I like reading.', v_a1_id, v_lesson),
+    (v_lang_id, 'lieber', null, null, 'rather / to prefer doing (with a verb)', 'Ich spiele lieber Tennis als Fußball.', 'I prefer playing tennis to football.', v_a1_id, v_lesson),
+    (v_lang_id, 'am liebsten', null, null, 'most of all / favorite thing to do', 'Am liebsten höre ich Musik.', 'Listening to music is my favorite thing to do.', v_a1_id, v_lesson),
+    (v_lang_id, 'das Lieblingshobby', 'das', 'die Lieblingshobbys', 'favorite hobby ("Lieblings-" + noun)', 'Mein Lieblingshobby ist Schwimmen.', 'My favorite hobby is swimming.', v_a1_id, v_lesson),
+    (v_lang_id, 'lesen', null, null, 'to read', 'Ich lese jeden Abend ein Buch.', 'I read a book every evening.', v_a1_id, v_lesson),
+    (v_lang_id, 'schwimmen', null, null, 'to swim', 'Wir schwimmen im Sommer oft.', 'We often swim in the summer.', v_a1_id, v_lesson),
+    (v_lang_id, 'wandern', null, null, 'to hike', 'Am Wochenende wandere ich gern.', 'On weekends I like to go hiking.', v_a1_id, v_lesson),
+    (v_lang_id, 'Musik hören', null, null, 'to listen to music', 'Ich höre gern klassische Musik.', 'I like listening to classical music.', v_a1_id, v_lesson),
+    (v_lang_id, 'Sport treiben', null, null, 'to do sports / exercise', 'Er treibt dreimal pro Woche Sport.', 'He does sports three times a week.', v_a1_id, v_lesson);
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: "mögen" vs. "gern"/"lieber"/"am liebsten"', null,
+    jsonb_build_object(
+      'body', '"mögen" is a real verb that conjugates (ich mag, du magst, er/sie/es mag, wir mögen, ihr mögt, sie/Sie mögen) and takes a noun directly: "Ich mag Musik." "gern", "lieber" and "am liebsten" are invariable adverbs that attach to a different verb instead of replacing it: "Ich lese gern" (I like reading), not "Ich mag lesen." "lieber" compares two things ("Ich spiele lieber Tennis als Fußball" -- I prefer tennis to football) and "am liebsten" picks a favorite out of everything ("Am liebsten lese ich" -- reading is my favorite thing to do). The pattern gern -> lieber -> am liebsten is an irregular comparative/superlative, worth memorizing as a set.',
+      'examples', jsonb_build_array(
+        jsonb_build_object('de', 'Ich mag Fußball.', 'en', '"mögen" + noun: I like football.'),
+        jsonb_build_object('de', 'Ich spiele gern Fußball.', 'en', '"gern" + verb: I like playing football.'),
+        jsonb_build_object('de', 'Am liebsten spiele ich Fußball.', 'en', '"am liebsten" + verb: playing football is my favorite thing to do.')
+      )
+    ), null, null, 0, 1, 'published'),
+
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: exchanging likes and dislikes', null,
+    jsonb_build_object(
+      'worked_example', E'Lena: Was machst du gern in deiner Freizeit?\nOmar: Ich lese gern, und ich schwimme auch gern. Magst du Sport?\nLena: Ja, ich mag Sport, aber ich spiele lieber Tennis als Fußball. Und du?\nOmar: Am liebsten wandere ich am Wochenende. Fußball mag ich nicht so.\nLena: Das verstehe ich -- jeder hat andere Lieblingshobbys!',
+      'notes', jsonb_build_array(
+        'Omar answers with "gern" twice, attached to two different verbs (lesen, schwimmen) -- a direct, informal exchange of likes, exactly the kind SI9 describes.',
+        'Lena uses "lieber" to compare two specific activities rather than just listing them.',
+        '"Fußball mag ich nicht so" puts the disliked thing first for emphasis -- a natural, common way to soften a dislike in spoken German.'
+      )
+    ), null, null, 0, 2, 'published'),
+
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review today''s free-time vocabulary', null,
+    jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)),
+    null, null, 5, 3, 'published'),
+
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Was bedeutet "am liebsten"?', 'What does "am liebsten" mean?',
+    jsonb_build_object('question', 'Was bedeutet "am liebsten"?', 'options', jsonb_build_array('favorite thing to do / most of all', 'never', 'sometimes')),
+    jsonb_build_object('index', 0),
+    '"am liebsten" is the superlative of "gern" -- it picks a single favorite out of everything, not just a preference between two things.', 10, 4, 'published'),
+
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Ich spiele ___ Fußball. (to like doing -- with a verb, not "mögen")', 'Complete: I like playing football. (use the adverb form, not "mögen")',
+    jsonb_build_object('sentence', 'Ich spiele ___ Fußball.', 'hint', 'gern'),
+    jsonb_build_object('accepted', jsonb_build_array('gern', 'gerne')),
+    '"gern" (or the equally correct "gerne") attaches to the conjugated verb "spiele" -- "mögen" would need a noun instead ("Ich mag Fußball"), not a second verb.', 10, 5, 'published'),
+
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
+    jsonb_build_object('words', jsonb_build_array('Mein', 'Lieblingshobby', 'ist', 'Schwimmen.')),
+    jsonb_build_object('sentence', 'Mein Lieblingshobby ist Schwimmen.'),
+    '"Lieblings-" attaches directly to another noun as a compound, always capitalized as one word in German.', 10, 6, 'published'),
+
+  (v_lesson, 'pronunciation', 'listening_comprehension', 'guided_practice', 'Hör zu: "schon" oder "schön"?', 'Listen: "schon" (already) or "schön" (beautiful/nice)?',
+    jsonb_build_object(
+      'transcript', 'schön',
+      'ttsLang', 'de-DE',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Welches Wort hast du gehört?', 'options', jsonb_build_array('schon (already)', 'schön (beautiful / nice)'), 'answerIndex', 1)
+      )
+    ), null, 'A genuine minimal-pair pronunciation drill (docs/A1_SYLLABUS.md Section 3): rounded front "ö" vs. back "o" -- a contrast beginners frequently miss since English has no "ö" sound.', 10, 7, 'published'),
+
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Text und beantworte die Fragen.', 'Read the text and answer the questions.',
+    jsonb_build_object(
+      'passage', E'Ich heiße Sofia. In meiner Freizeit lese ich sehr gern -- besonders Krimis. Ich schwimme auch gern, aber nur im Sommer. Am liebsten gehe ich am Wochenende wandern, weil ich die Natur mag. Fernsehen mag ich nicht so gern; ich finde es langweilig. Mein Lieblingshobby ist eindeutig das Wandern.',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Was ist Sofias Lieblingshobby?', 'options', jsonb_build_array('Lesen', 'Wandern', 'Fernsehen'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Wann schwimmt Sofia?', 'options', jsonb_build_array('nur im Winter', 'nur im Sommer', 'jeden Tag'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Was mag Sofia nicht so gern?', 'options', jsonb_build_array('Lesen', 'Wandern', 'Fernsehen'), 'answerIndex', 2)
+      )
+    ), null, null, 15, 8, 'published'),
+
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und beantworte die Fragen.', 'Listen and answer the questions.',
+    jsonb_build_object(
+      'transcript', 'Magst du Sport? Ja, ich mag Sport, aber ich spiele lieber Tennis als Fußball. Und in meiner Freizeit höre ich am liebsten Musik.',
+      'ttsLang', 'de-DE',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Welchen Sport spielt die Person lieber?', 'options', jsonb_build_array('Fußball', 'Tennis', 'Schwimmen'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Was macht die Person am liebsten in der Freizeit?', 'options', jsonb_build_array('Musik hören', 'Lesen', 'Wandern'), 'answerIndex', 0)
+      )
+    ), null, null, 10, 9, 'published'),
+
+  (v_lesson, 'speaking', 'speaking_prompt', 'guided_practice', 'Partneraufgabe: Der Wochenplan (Informationslücke)', 'Partner task: the weekly plan (information gap)',
+    jsonb_build_object(
+      'instructions', E'A genuine information-gap task for two partners, each with different information -- neither card alone has the full picture. Partner A: read and use only the "PARTNER A" card below. Partner B: read and use only the "PARTNER B" card below. Do not show each other your card -- cover the other one with your hand or a piece of paper. Take turns asking in German what the other person does on your missing days ("Was machst du am [Tag]?", "Magst du...?"), filling in your own blanks from their spoken answers, until both of you have a complete week written down. Then agree together on one activity you could realistically do on the same day, and say why using "lieber" or "am liebsten". Practicing alone: do both cards yourself, one after the other, writing down what each side would say.\n\n--- PARTNER A (cover this if you are Partner B) ---\nYour week: Montag = Fußball spielen (du magst Fußball nicht so gern, aber du spielst es trotzdem mit Freunden). Dienstag = lesen. Mittwoch = ? -- frag Partner B! Donnerstag = Musik hören. Freitag = schwimmen. Samstag = ? -- frag Partner B! Sonntag = nichts, du bleibst zu Hause.\n\n--- PARTNER B (cover this if you are Partner A) ---\nYour week: Montag = ? -- frag Partner A! Dienstag = wandern. Mittwoch = kochen. Donnerstag = ? -- frag Partner A! Freitag = Sport treiben. Samstag = schwimmen (dein Lieblingshobby -- du schwimmst am liebsten samstags). Sonntag = lesen.\n\nShared goal: find one day you could do the same activity together, and say which one and why.',
+      'taskType', 'information_gap',
+      'partnerA', jsonb_build_object(
+        'label', 'Partner A''s schedule (fill in Mittwoch and Samstag by asking Partner B)',
+        'schedule', jsonb_build_object('Montag', 'Fußball spielen', 'Dienstag', 'lesen', 'Mittwoch', '? (frag Partner B)', 'Donnerstag', 'Musik hören', 'Freitag', 'schwimmen', 'Samstag', '? (frag Partner B)', 'Sonntag', 'nichts -- ich bleibe zu Hause'),
+        'extra', 'Du magst Fußball nicht so gern, aber du spielst es trotzdem jede Woche mit Freunden.'
+      ),
+      'partnerB', jsonb_build_object(
+        'label', 'Partner B''s schedule (fill in Montag and Donnerstag by asking Partner A)',
+        'schedule', jsonb_build_object('Montag', '? (frag Partner A)', 'Dienstag', 'wandern', 'Mittwoch', 'kochen', 'Donnerstag', '? (frag Partner A)', 'Freitag', 'Sport treiben', 'Samstag', 'schwimmen', 'Sonntag', 'lesen'),
+        'extra', 'Dein Lieblingshobby ist Schwimmen, und du schwimmst am liebsten samstags.'
+      ),
+      'sharedGoal', 'Find one day this week where you could realistically do the same activity together, and say which one and why, using "lieber" or "am liebsten".',
+      'modelDialogue', E'A: Was machst du am Mittwoch?\nB: Am Mittwoch koche ich. Und am Montag -- was machst du?\nA: Am Montag spiele ich Fußball, aber nicht so gern. Magst du Fußball?\nB: Nein, nicht so gern. Ich schwimme lieber. Am Samstag schwimme ich am liebsten.\nA: Ich schwimme auch am Freitag! Vielleicht können wir am Samstag zusammen schwimmen.',
+      'modelDialogueEn', E'A: What do you do on Wednesday?\nB: On Wednesday I cook. And on Monday -- what do you do?\nA: On Monday I play football, but not that gladly. Do you like football?\nB: No, not really. I''d rather swim. On Saturday swimming is my favorite.\nA: I swim on Friday too! Maybe we could swim together on Saturday.',
+      'rubric', jsonb_build_array('Asks at least two genuine information-seeking questions rather than guessing or revealing the card', 'Uses "mögen" and at least one of "gern"/"lieber"/"am liebsten" during the exchange', 'Correctly fills in the missing days from the partner''s answers, not from assumption', 'States a shared activity and gives a reason using "lieber" or "am liebsten"')
+    ), null, 'Designed as a true two-sided information gap: each partner''s card is deliberately incomplete, so the task only works by actually asking in German, not by reading both halves. Full per-partner UI delivery is a planned, not-yet-built, enhancement -- see docs/EDUCATIONAL_ARCHITECTURE.md''s partner-assessment roadmap item; for now both halves are visible in this prompt and the partners are trusted to keep their own half genuinely hidden.', 15, 10, 'published'),
+
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 4-5 Sätze: deine Hobbys und Vorlieben.', 'Write 4-5 sentences: your hobbies and preferences.',
+    jsonb_build_object(
+      'instructions', 'Write 4-5 sentences about your free time: name at least two hobbies, say which you like more using "lieber", and say your overall favorite using "am liebsten" or "Lieblingshobby".',
+      'referenceAnswer', 'In meiner Freizeit lese ich gern und ich schwimme auch gern. Ich spiele lieber Tennis als Fußball. Am Wochenende wandere ich am liebsten. Mein Lieblingshobby ist eindeutig das Wandern.',
+      'rubric', jsonb_build_array('Names at least two different hobbies', 'Uses "lieber" to compare two things', 'Uses "am liebsten" or a "Lieblings-" compound for an overall favorite', 'At least 4 complete sentences')
+    ), null, null, 15, 11, 'published'),
+
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Rollenspiel: Tauscht Vorlieben aus.', 'Roleplay: exchange likes and dislikes.',
+    jsonb_build_object(
+      'instructions', 'With a partner (or alone, speaking aloud): have a short informal conversation about free time. Each person should use "mögen" at least once, and at least one of "gern"/"lieber"/"am liebsten", and should express at least one genuine dislike as well as a like.',
+      'modelDialogue', E'A: Magst du Sport?\nB: Ja, aber ich mag Fußball nicht so gern. Ich schwimme lieber.\nA: Interessant! Ich schwimme auch gern. Was ist dein Lieblingshobby?\nB: Am liebsten lese ich Krimis. Und du?\nA: Ich höre am liebsten Musik.',
+      'modelDialogueEn', E'A: Do you like sports?\nB: Yes, but I don''t like football that much. I prefer swimming.\nA: Interesting! I like swimming too. What is your favorite hobby?\nB: Reading thrillers is my favorite. And you?\nA: Listening to music is my favorite.',
+      'rubric', jsonb_build_array('Uses "mögen" at least once', 'Uses at least one of "gern"/"lieber"/"am liebsten"', 'Expresses at least one genuine dislike, not only likes', 'Correct rounded "ö" pronunciation in "schön"/"mögen"-type words')
+    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 12, 'published');
+
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Freizeit und Hobbys', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner course covering free-time vocabulary and conversation.', 'video'),
+  (v_lesson, 'Goethe-Institut A1 start German course overview', 'https://www.goethe.de/en/spr/kur/stu.html', 'Goethe-Institut', 'Official course and exam information for A1.', 'external_link');
+
   -- -------------------------------------------------------------------
   -- An A1 Level Review ("exam" type -- see docs/CURRICULUM.md's assessment
   -- taxonomy) sampling grammar/vocabulary from across the whole 16-week
@@ -1876,13 +2121,16 @@ begin
   -- evidence-bearing exercise above with the competencies its week
   -- anchors, per docs/A1_SYLLABUS.md Section 2 (adapted to this course's
   -- original week order -- see the mapping comment above v_week_titles).
-  -- This is a re-tagging of existing content, not new content: it makes
-  -- competency_progress computable for a learner using today's weeks
-  -- 1-16, without rewriting a single lesson/exercise row. The genuinely
-  -- new competency this course cannot yet evidence -- SI9 "express and
-  -- ask about likes/dislikes" -- has no week to tag, by design: no
-  -- existing week teaches it (docs/A1_SYLLABUS.md's new unit 6, "Free
-  -- time, hobbies & preferences," is still unwritten net-new content).
+  -- For weeks 1-16 this is a re-tagging of existing content; week 17
+  -- ("Free time, hobbies and preferences") is the net-new unit authored
+  -- to close the one gap Phase D's original audit found -- SI9 "express
+  -- and ask about likes/dislikes" had no existing week to tag at all.
+  -- That gap is now closed: week 17 gives SI9 real, dedicated content
+  -- (vocabulary, teach/demonstrate, guided practice, reading/listening
+  -- comprehension, a genuine two-role information-gap partner task, and
+  -- self-assessed writing/speaking production) rather than a retroactive
+  -- tag on unrelated material. Week 1's SI7 ("repair strategies") gap was
+  -- closed the same way, with a second lesson under week 1's own module.
   --
   -- A mode-matching exercise type (a listening_comprehension exercise,
   -- for a listening competency) is tagged as that competency's primary
@@ -1911,7 +2159,8 @@ begin
     (13, 'SP4'), (13, 'SI2'),
     (14, 'W3'), (14, 'R2'), (14, 'SI8'),
     (15, 'SP5'), (15, 'W4'),
-    (16, 'SI7'), (16, 'SI8'), (16, 'SP5'), (16, 'W4');
+    (16, 'SI7'), (16, 'SI8'), (16, 'SP5'), (16, 'W4'),
+    (17, 'SI9'), (17, 'W2'), (17, 'L4'), (17, 'R3');
 
   create temporary table tmp_mode_primary_type (mode text, primary_type text) on commit drop;
   insert into tmp_mode_primary_type (mode, primary_type) values
