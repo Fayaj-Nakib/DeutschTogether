@@ -30,3 +30,34 @@ export async function getCompetencyOverview(supabase, userId) {
     status: statusByCompetency.get(c.id) ?? "not_started",
   }));
 }
+
+// Phase 6 of the redesign brief: a real partner-assessment submission
+// surface for record_partner_assessment() (00035), not just the RPC in
+// isolation. Scoped to spoken_interaction/spoken_production competencies --
+// what a partner can actually observe directly in a shared practice
+// session, as opposed to reading/writing/listening, which the app already
+// grades or self-assesses elsewhere. `description` is returned so the UI
+// can show the competency's own CEFR can-do wording as the rubric a
+// partner is judging against -- a transparent, pre-existing criterion,
+// not an invented one.
+export async function getSpeakingCompetencies(supabase) {
+  const { data, error } = await supabase
+    .from("competencies")
+    .select("id, code, mode, title, description")
+    .in("mode", ["spoken_interaction", "spoken_production"])
+    .order("sort_order");
+  if (error) throw error;
+  return data;
+}
+
+export async function recordPartnerAssessment(supabase, { subjectUserId, competencyId, practiceSessionId, succeeded, notes }) {
+  const { data, error } = await supabase.rpc("record_partner_assessment", {
+    p_subject_user_id: subjectUserId,
+    p_competency_id: competencyId,
+    p_practice_session_id: practiceSessionId,
+    p_succeeded: succeeded,
+    p_notes: notes || null,
+  });
+  if (error) throw error;
+  return data;
+}

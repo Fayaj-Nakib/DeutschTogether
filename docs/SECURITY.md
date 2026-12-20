@@ -823,6 +823,44 @@ be covered by the existing RLS/wiring tests, which already exercise `exercise_co
 `competency_progress` generically). `npx eslint .` -- clean. `npm run build` -- succeeds. Nothing
 applied to the hosted project.
 
+## Partner-assessment UI (2026-12-20)
+
+Phase 6 of the redesign brief: `record_partner_assessment()` (00035) and its authorization rules
+(assessor != subject, both must be real `session_participants` of the named practice session) have
+been fully tested at the database layer since that migration, but no UI ever called it -- it was a
+backend capability with no front door. This closes that gap on the groups page
+(`src/app/(app)/groups/page.js`): a past practice session now shows an "Assess a partner" action
+alongside the existing "Leave feedback" one, offered only when at least one other participant
+actually RSVP'd "going" to that specific session -- the UI never offers an action the database
+would reject anyway, since it mirrors the RPC's own `session_participants` check.
+
+The dialog (`PartnerAssessmentDialog`) has the learner pick which fellow participant they are
+assessing, which spoken competency (`getSpeakingCompetencies()`, scoped to
+`spoken_interaction`/`spoken_production` -- what a partner can actually observe directly in a
+shared session, unlike reading/writing/listening, which this app already grades or self-assesses
+elsewhere), shows that competency's own CEFR can-do `description` inline as the rubric being judged
+against (an existing, pre-written criterion, not an invented one), a yes/not-yet toggle, and an
+optional notes field. Submission calls `record_partner_assessment()` via a new
+`recordPartnerAssessment()` wrapper in `src/lib/queries/competencies.js`.
+
+**Honest scope limits**: the notes field is currently write-only from the UI's perspective -- `competency_evidence.notes`
+is stored and the subject's own RLS policy already lets them `select` it (owner-or-admin select,
+unchanged from 00035), but no screen displays "notes a partner left about you" yet. The dialog's
+copy says "stored with this assessment," not "visible to [x]," specifically so it does not claim a
+delivery path that does not exist yet. Authorization and privacy are enforced entirely by the
+existing, already-tested RPC and RLS -- this UI adds no new authorization logic, only a front end
+for logic that was already correct.
+
+**Testing**: `tests/integration/partner-assessment-wiring.test.js` (new, 3 tests) exercises the
+real query-layer functions end to end against a genuine two-user practice session (two real test
+users, a real `study_groups`/`practice_sessions`/`session_participants` setup, not a mock):
+`getSpeakingCompetencies` returns only the two spoken modes with a non-empty rubric description on
+every row; `recordPartnerAssessment` records real `partner_assessed` evidence and updates the
+subject's `competency_progress`; assessing someone who is not a participant of that session is
+rejected, same as the raw RPC already was. Full suite after this pass: `npx vitest run` -- 18
+files, **122/122** passing. `npx eslint .` -- clean. `npm run build` -- succeeds. Nothing applied
+to the hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

@@ -18,6 +18,8 @@ import {
   blockUser,
 } from "@/lib/queries/groups";
 import { createGroupSchema, inviteMemberSchema, createSessionSchema, sessionFeedbackSchema, reportSchema } from "@/lib/validation/schemas";
+import { getSpeakingCompetencies, recordPartnerAssessment } from "@/lib/queries/competencies";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -325,7 +327,7 @@ function GroupDetail({ groupId }) {
           {sessions.length === 0 ? (
             <p className="text-sm text-muted-foreground">No sessions yet.</p>
           ) : (
-            sessions.map((s) => <SessionRow key={s.id} session={s} userId={user.id} supabase={supabase} onChange={refresh} />)
+            sessions.map((s) => <SessionRow key={s.id} session={s} userId={user.id} members={members} supabase={supabase} onChange={refresh} />)
           )}
         </CardContent>
       </Card>
@@ -333,7 +335,7 @@ function GroupDetail({ groupId }) {
   );
 }
 
-function SessionRow({ session, userId, supabase, onChange }) {
+function SessionRow({ session, userId, members, supabase, onChange }) {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedback, setFeedback] = useState({ rating: 5, comments: "" });
   const myRsvp = session.session_participants?.find((p) => p.user_id === userId)?.rsvp_status ?? "pending";
@@ -356,6 +358,13 @@ function SessionRow({ session, userId, supabase, onChange }) {
     toast.success("Thanks for the feedback");
   }
 
+  // Only a fellow RSVP'd-"going" participant can be assessed -- this
+  // mirrors record_partner_assessment()'s own session_participants check,
+  // so the UI never offers an action the database would reject anyway.
+  const goingPartners = (session.session_participants ?? [])
+    .filter((sp) => sp.rsvp_status === "going" && sp.user_id !== userId)
+    .map((sp) => ({ userId: sp.user_id, name: members.find((m) => m.user_id === sp.user_id)?.profiles?.display_name || "Partner" }));
+
   return (
     <div className="rounded-md border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -371,23 +380,28 @@ function SessionRow({ session, userId, supabase, onChange }) {
             <Button size="sm" variant={myRsvp === "not_going" ? "default" : "outline"} onClick={() => rsvp("not_going")}>Can&apos;t make it</Button>
           </div>
         ) : (
-          <Dialog open={feedbackOpen} onOpenChange={setFeedbackOpen}>
-            <DialogTrigger asChild><Button size="sm" variant="outline">Leave feedback</Button></DialogTrigger>
-            <DialogContent>
-              <DialogHeader><DialogTitle>Session feedback (private to you)</DialogTitle></DialogHeader>
-              <form onSubmit={handleFeedback} className="space-y-3">
-                <div className="flex gap-1">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <Button key={n} type="button" size="sm" variant={feedback.rating === n ? "default" : "outline"} onClick={() => setFeedback((f) => ({ ...f, rating: n }))}>
-                      {n}
-                    </Button>
-                  ))}
-                </div>
-                <Textarea aria-label="Session feedback notes" placeholder="Notes for yourself..." value={feedback.comments} onChange={(e) => setFeedback((f) => ({ ...f, comments: e.target.value }))} />
-                <DialogFooter><Button type="submit">Save</Button></DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
+          <div className="flex gap-1">
+            <Dialog open={feedbackOpen} onOpenChange={setFeedbackOpen}>
+              <DialogTrigger asChild><Button size="sm" variant="outline">Leave feedback</Button></DialogTrigger>
+              <DialogContent>
+                <DialogHeader><DialogTitle>Session feedback (private to you)</DialogTitle></DialogHeader>
+                <form onSubmit={handleFeedback} className="space-y-3">
+                  <div className="flex gap-1">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <Button key={n} type="button" size="sm" variant={feedback.rating === n ? "default" : "outline"} onClick={() => setFeedback((f) => ({ ...f, rating: n }))}>
+                        {n}
+                      </Button>
+                    ))}
+                  </div>
+                  <Textarea aria-label="Session feedback notes" placeholder="Notes for yourself..." value={feedback.comments} onChange={(e) => setFeedback((f) => ({ ...f, comments: e.target.value }))} />
+                  <DialogFooter><Button type="submit">Save</Button></DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
+            {goingPartners.length > 0 && (
+              <PartnerAssessmentDialog sessionId={session.id} partners={goingPartners} supabase={supabase} />
+            )}
+          </div>
         )}
       </div>
       {session.structure && (
@@ -398,6 +412,101 @@ function SessionRow({ session, userId, supabase, onChange }) {
         </div>
       )}
     </div>
+  );
+}
+
+// Phase 6 of the redesign brief: a real submission surface for
+// record_partner_assessment() -- only offered for a session a learner
+// actually attended with a specific partner, against that competency's
+// own CEFR can-do description shown as the rubric, not an invented one.
+function PartnerAssessmentDialog({ sessionId, partners, supabase }) {
+  const [open, setOpen] = useState(false);
+  const [competencies, setCompetencies] = useState(null);
+  const [form, setForm] = useState({ subjectUserId: "", competencyId: "", succeeded: true, notes: "" });
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleOpenChange(next) {
+    setOpen(next);
+    if (next && !competencies) {
+      try {
+        setCompetencies(await getSpeakingCompetencies(supabase));
+      } catch {
+        toast.error("Could not load competencies to assess.");
+      }
+    }
+  }
+
+  const selectedCompetency = competencies?.find((c) => c.id === form.competencyId);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (!form.subjectUserId || !form.competencyId) {
+      toast.error("Choose a partner and a competency.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await recordPartnerAssessment(supabase, {
+        subjectUserId: form.subjectUserId,
+        competencyId: form.competencyId,
+        practiceSessionId: sessionId,
+        succeeded: form.succeeded,
+        notes: form.notes,
+      });
+      toast.success("Assessment recorded");
+      setOpen(false);
+      setForm({ subjectUserId: "", competencyId: "", succeeded: true, notes: "" });
+    } catch (err) {
+      toast.error(err.message || "Could not record the assessment -- are you both still participants of this session?");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild><Button size="sm" variant="outline">Assess a partner</Button></DialogTrigger>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Assess a partner&apos;s performance</DialogTitle></DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div className="space-y-1">
+            <Label>Who are you assessing?</Label>
+            <Select value={form.subjectUserId} onValueChange={(v) => setForm((f) => ({ ...f, subjectUserId: v }))}>
+              <SelectTrigger><SelectValue placeholder="Choose a partner from this session" /></SelectTrigger>
+              <SelectContent>
+                {partners.map((p) => <SelectItem key={p.userId} value={p.userId}>{p.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label>Which competency?</Label>
+            <Select value={form.competencyId} onValueChange={(v) => setForm((f) => ({ ...f, competencyId: v }))}>
+              <SelectTrigger><SelectValue placeholder="Choose a spoken competency" /></SelectTrigger>
+              <SelectContent>
+                {(competencies ?? []).map((c) => <SelectItem key={c.id} value={c.id}>{c.code}: {c.title}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {selectedCompetency && (
+              <p className="text-xs text-muted-foreground rounded-md border bg-muted/30 p-2 mt-1">
+                Rubric: {selectedCompetency.description}
+              </p>
+            )}
+          </div>
+          <div className="space-y-1">
+            <Label>Did they demonstrate this successfully?</Label>
+            <div className="flex gap-2">
+              <Button type="button" size="sm" variant={form.succeeded ? "default" : "outline"} onClick={() => setForm((f) => ({ ...f, succeeded: true }))}>Yes</Button>
+              <Button type="button" size="sm" variant={!form.succeeded ? "default" : "outline"} onClick={() => setForm((f) => ({ ...f, succeeded: false }))}>Not yet</Button>
+            </div>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="partner-assessment-notes">Notes (optional, stored with this assessment)</Label>
+            <Textarea id="partner-assessment-notes" placeholder="What went well, or what to practice next..." value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
+          </div>
+          <DialogFooter><Button type="submit" disabled={submitting}>Submit assessment</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

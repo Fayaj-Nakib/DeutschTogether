@@ -418,10 +418,12 @@ This document is Phase A. The phases that follow, each a separate, reviewable un
   distinct demonstrations rather than repeated identical submissions: `00038` counts distinct
   `exercise_id`/`practice_session_id` toward the `'demonstrated'`/`'verified'` thresholds, so
   retrying the same exercise twice no longer counts as two independent pieces of evidence -- see
-  `docs/SECURITY.md`'s "Genuinely independent evidence" section. Still ahead: wiring
-  `record_partner_assessment` into an actual partner-practice UI (none exists yet), and replacing
-  `lesson_progress`'s single-lesson-score mastery gate itself with the competency-coverage model,
-  rather than computing both in parallel.
+  `docs/SECURITY.md`'s "Genuinely independent evidence" section. `record_partner_assessment` now
+  has a real UI front door -- the groups page's "Assess a partner" dialog, scoped to spoken
+  competencies with their CEFR description shown as the rubric -- see `docs/SECURITY.md`'s
+  "Partner-assessment UI" section. Still ahead: replacing `lesson_progress`'s single-lesson-score
+  mastery gate itself with the competency-coverage model, rather than computing both in parallel,
+  and surfacing partner-assessment notes back to the subject.
 - **Phase F -- UI propagation.** Carry the new model through the planner, dashboard, learn page,
   landing page, and mobile experience, so a learner sees competency progress, not just a lesson
   list, and the planner recommends by competency gap, not only by the next unopened lesson.

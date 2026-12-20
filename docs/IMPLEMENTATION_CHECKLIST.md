@@ -131,11 +131,15 @@ a "competency-based learning session," or should be split into smaller, more foc
 - [~] **One genuine two-role information-gap task exists** ("Der Wochenplan", week 17). Partner
       roles are honor-system (both halves are in one `instructions` text block with explicit
       "cover the other one" framing), not UI-enforced per-role delivery -- there is no
-      role-aware UI, no "Role A/Role B" screen split, no role-switching mechanic, and no
-      **partner-assessment submission interface** at all, even though the `record_partner_assessment`
-      RPC and its authorization rules are fully built and tested at the database layer. This is a
-      concrete, scoped front-end gap, not a vague one: build a screen where a logged-in partner in
-      a shared `practice_session` can see the rubric and call that RPC.
+      role-aware UI, no "Role A/Role B" screen split, no role-switching mechanic.
+- [x] **Partner-assessment submission interface built** (`src/app/(app)/groups/page.js`'s
+      `PartnerAssessmentDialog`, on a past practice session, offered only to a fellow RSVP'd
+      "going" participant): pick a partner, pick a spoken competency, see its CEFR can-do
+      description as the transparent rubric, record yes/not-yet + optional notes, via
+      `record_partner_assessment()`. Tested end to end against a real two-user session
+      (`tests/integration/partner-assessment-wiring.test.js`). Not done: no screen yet shows a
+      learner the notes a partner left about *them* (the data is stored and already readable per
+      RLS, just not surfaced in any UI).
 - [ ] Individual (no-partner) alternative exists only as a side note in `instructions` text
       ("Alone: simulate both sides aloud"), not a distinct guided flow.
 
