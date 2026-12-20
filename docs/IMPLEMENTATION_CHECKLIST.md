@@ -7,7 +7,7 @@ work this file marks done; re-verify it instead if something seems off.
 Status markers: `[x]` done and verified, `[~]` partially done (see note), `[ ]` not started,
 `[blocked]` needs something outside this session's authority (hosted DB, DNS, real email, etc.).
 
-Last updated: 2026-12-20, mid-session, after commits through `addffc9`.
+Last updated: 2026-12-20, mid-session, after commits through `fdb8ace`.
 
 ## Baseline (section 3 of the brief)
 
@@ -237,9 +237,20 @@ a "competency-based learning session," or should be split into smaller, more foc
       algorithm does not yet route a learner into targeted remediation content, because no
       remediation-specific lesson/exercise concept exists in the schema to route them to.
       Not changed this session.
-- [ ] "Available time" (session length 15-45 min, pause/resume) is not a planner input yet --
-      `daily_assignments` hands out one whole lesson's exercise list regardless of a learner's
-      stated available time.
+- [~] **"Available time" is now a real planner input on the dashboard.** A "How much time do you
+      have right now?" picker (~15/30/45/60 min) compares the choice against the assigned
+      lesson's `estimated_minutes` and recommends finishing now, reviewing due flashcards instead,
+      or pausing mid-lesson (reusing this session's pause/resume feature) -- using
+      `localStorage`, not a new DB column, since this is same-device decision support, not a
+      durable fact the app needs elsewhere. Still `[~]`, not `[x]`: `daily_assignments` itself
+      still hands out one whole lesson regardless of stated time -- there's no content-level unit
+      smaller than a lesson to re-scope the actual assignment to, so this gives an honest answer
+      to "can I finish now?" rather than changing what gets assigned. See docs/SECURITY.md's
+      "'Available time' is now a real planner input on the dashboard" section. No automated test
+      written for this page -- recorded honestly as unverified-by-test, not claimed otherwise;
+      verified instead by lint (confirms the render-time-derivation hook-order fix) and a
+      successful build (confirms the `window`-guard prevents an SSR crash while prerendering
+      `/dashboard`).
 
 ## Phase 8 -- product and interface redesign
 
@@ -393,3 +404,16 @@ a "competency-based learning session," or should be split into smaller, more foc
   (4 of 18 weeks now, not every week), not a claim the brief's "throughout the curriculum" goal is
   fully met. Verified: fresh `npx supabase db reset`, 22 files/142/142 tests, lint clean, build
   succeeds. See docs/SECURITY.md's "Broadened pronunciation and partner-task coverage" section.
+- 2026-12-20: Added "available time" as a real planner input on the dashboard -- a picker
+  (~15/30/45/60 min) compared against the assigned lesson's `estimated_minutes` that recommends
+  finishing now, reviewing due flashcards, or pausing mid-lesson. Stored in `localStorage`, not a
+  new DB column, since it's same-device decision support, not a durable fact. First attempt
+  synced `localStorage` into state via `useEffect` + `setState`, which `react-hooks/
+  set-state-in-effect` flagged as an error (same lint rule as the earlier pause/resume fix);
+  fixed the same way, by deriving the value at render time instead of inside an effect. Honestly
+  left `[~]`: `daily_assignments` still hands out one whole lesson regardless of stated time, since
+  there's no smaller content unit to re-scope it to. No automated test written (no existing
+  dashboard-page test to extend; stated as unverified-by-test rather than claimed otherwise).
+  Verified: lint clean, build succeeds (including `/dashboard` prerendering, confirming the
+  `window`-guard holds under SSR). See docs/SECURITY.md's "'Available time' is now a real planner
+  input" section.

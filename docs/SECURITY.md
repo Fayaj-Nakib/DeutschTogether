@@ -1239,6 +1239,47 @@ needed or written for the new exercises themselves; the existing `InformationGap
 already exercise the new exercise's data shape generically), `npx eslint .` -- clean, `npm run
 build` -- succeeds. Nothing applied to the hosted project.
 
+## "Available time" is now a real planner input on the dashboard, not ignored
+
+Phase 7's checklist had an explicit open item: "'Available time' (session length 15-45 min,
+pause/resume) is not a planner input yet -- `daily_assignments` hands out one whole lesson's
+exercise list regardless of a learner's stated available time."
+
+**What this does and does not do**: a session is one whole lesson (20-40 minutes by design, per
+Phase 3), and there is no content-level unit smaller than a lesson to swap in for a shorter
+session -- so this does not re-scope *what* `daily_assignments`/the planner assigns. What it adds
+is an honest answer to "can I actually finish this right now?", using data already on the
+dashboard (the assigned lesson's `estimated_minutes`, due flashcard count, and the pause/resume
+feature from earlier this session).
+
+**What changed**: the dashboard (`src/app/(app)/dashboard/page.js`) now shows "How much time do
+you have right now?" with four buttons (~15/30/45/60 min) under today's assignment. Picking one
+compares it against the assigned lesson's `estimated_minutes` and shows a plain-language
+recommendation: enough time to finish in one sitting; or, if short, either "review your N due
+flashcards instead" (when any are due) or a reassurance that pausing mid-lesson is fine and it
+remembers exactly where the learner left off. The choice is stored in `localStorage` keyed by
+user id, not a new database column -- a same-device, zero-backend-cost preference, deliberately
+not a durable per-user fact requiring a migration, RLS policy, and grant for what is genuinely
+just decision support, not data the app needs to reason about anywhere else.
+
+The value is derived at render time from `localStorage` plus an in-session override state
+(`overrideMinutes ?? readStoredAvailableMinutes(user?.id)`), the same fix pattern as the lesson
+pause/resume feature: an initial attempt synced `localStorage` into state via a `useEffect` +
+`setState`, which `react-hooks/set-state-in-effect` correctly flagged as an error; reading it
+directly at render time (guarded for the server-rendered static-export shell, where `window` is
+undefined) needed no effect at all.
+
+**Testing**: no new automated test was written for this specific page -- the project has no
+existing dashboard-page component test to extend (unlike `exercise-runner.jsx`, which already had
+one), and standing one up (mocking `useAuth`, the Supabase client, and `loadDashboardData`) for a
+single client-only, non-grading UI affordance was judged not worth the infrastructure it would
+require. This is recorded honestly rather than claimed as tested: verified instead by `npx eslint
+.` -- clean (confirms the hook-order fix is correct) and `npm run build` -- succeeds, including
+prerendering `/dashboard` itself (confirms the `typeof window === "undefined"` guard actually
+prevents a server-render crash, not just that the logic looks right). Full suite unaffected: `npx
+vitest run` -- 22 files, **142/142** passing (unchanged, since nothing here touches
+tested query/grading logic). Nothing applied to the hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

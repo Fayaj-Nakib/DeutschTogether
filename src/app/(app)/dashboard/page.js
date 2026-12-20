@@ -31,12 +31,40 @@ const SKILL_LABELS = {
   pronunciation: "Pronunciation",
 };
 
+const TIME_OPTIONS = [15, 30, 45, 60];
+
+function readStoredAvailableMinutes(userId) {
+  if (typeof window === "undefined" || !userId) return null;
+  const stored = window.localStorage.getItem(`dt_available_minutes_${userId}`);
+  return stored ? Number(stored) : null;
+}
+
 export default function DashboardPage() {
   const { user, profile } = useAuth();
   const supabase = getSupabaseBrowserClient();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  // Phase 7 "available time" planner input: a session is one whole lesson
+  // (20-40 min), so there's no content-level unit to swap in for a
+  // shorter session yet -- this doesn't re-scope what's assigned, it
+  // gives the learner an honest answer to "can I finish this right now?"
+  // using data already on this page (estimated_minutes, due flashcards,
+  // and pause/resume). Stored in localStorage, not a DB column: it's a
+  // same-device-only, zero-backend-cost preference, not a durable
+  // per-user fact. Derived at render time (merged with an explicit
+  // in-session override via Math.max-style precedence) rather than
+  // synced via a useEffect + setState, the same fix as the lesson
+  // pause/resume feature used for the same lint rule.
+  const [overrideMinutes, setOverrideMinutes] = useState(null);
+  const availableMinutes = overrideMinutes ?? readStoredAvailableMinutes(user?.id);
+
+  function chooseAvailableMinutes(minutes) {
+    setOverrideMinutes(minutes);
+    if (user?.id && typeof window !== "undefined") {
+      window.localStorage.setItem(`dt_available_minutes_${user.id}`, String(minutes));
+    }
+  }
 
   useEffect(() => {
     if (!user) return;
@@ -64,6 +92,15 @@ export default function DashboardPage() {
 
   const levelLabel = data.enrollment?.courses?.cefr_levels?.code;
   const courseTitle = data.enrollment?.courses?.title;
+  const lessonMinutes = data.assignment?.lesson?.estimated_minutes ?? null;
+  const timeRecommendation =
+    availableMinutes != null && lessonMinutes != null
+      ? availableMinutes >= lessonMinutes
+        ? `You have enough time to finish today's lesson (~${lessonMinutes} min) in one sitting.`
+        : data.dueFlashcardsCount > 0
+          ? `That's less than today's lesson usually takes (~${lessonMinutes} min). Short on time? Review your ${data.dueFlashcardsCount} due flashcard${data.dueFlashcardsCount === 1 ? "" : "s"} instead, and come back to the full lesson later -- it remembers exactly where you left off.`
+          : `That's less than today's lesson usually takes (~${lessonMinutes} min). No problem -- start it now and pause whenever you need to; it remembers exactly where you left off.`
+      : null;
 
   return (
     <div className="space-y-6">
@@ -143,6 +180,24 @@ export default function DashboardPage() {
               <Button asChild size="sm" variant="secondary">
                 <Link href="/practice">Review now</Link>
               </Button>
+            </div>
+          )}
+          {data.assignment?.lesson && (
+            <div className="mt-4 border-t pt-4">
+              <p className="text-sm text-muted-foreground mb-2">How much time do you have right now?</p>
+              <div className="flex flex-wrap gap-2">
+                {TIME_OPTIONS.map((m) => (
+                  <Button
+                    key={m}
+                    size="sm"
+                    variant={availableMinutes === m ? "default" : "outline"}
+                    onClick={() => chooseAvailableMinutes(m)}
+                  >
+                    ~{m} min
+                  </Button>
+                ))}
+              </div>
+              {timeRecommendation && <p className="text-sm mt-3">{timeRecommendation}</p>}
             </div>
           )}
         </CardContent>
