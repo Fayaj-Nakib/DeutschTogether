@@ -31,10 +31,23 @@ function shuffled(array) {
  * switches on the exercise's English instructional framing
  * (`exercise.prompt_en`) above the German prompt -- never a translation of
  * the target-language answer content itself. See docs/CURRICULUM.md.
+ *
+ * `previousResponse`, when set, renders this exercise already in its
+ * submitted/feedback state on mount instead of a blank form -- how a
+ * resumed lesson (src/app/(app)/learn/page.js) shows exercises the
+ * learner already answered in an earlier visit, reconstructed by
+ * re-grading their stored response rather than storing anything new.
  */
-export function ExerciseRunner({ exercise, onComplete, showEnglish = false }) {
-  const [submitted, setSubmitted] = useState(false);
-  const [result, setResult] = useState(null);
+export function ExerciseRunner({ exercise, onComplete, showEnglish = false, previousResponse = null }) {
+  // Phase 3 resume support: grading is a pure function of (exercise,
+  // response), so a previously-recorded response can be re-graded here to
+  // reconstruct the exact feedback the learner already saw, without
+  // storing anything new or calling onComplete again (which would
+  // re-persist an attempt that's already in exercise_attempts).
+  const [submitted, setSubmitted] = useState(() => previousResponse != null);
+  const [result, setResult] = useState(() =>
+    previousResponse != null ? { response: previousResponse, ...gradeExercise(exercise, previousResponse) } : null
+  );
 
   function handleSubmit(response) {
     const graded = gradeExercise(exercise, response);

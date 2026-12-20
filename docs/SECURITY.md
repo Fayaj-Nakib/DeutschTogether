@@ -1080,6 +1080,48 @@ a navigation-gate change only, never a mastery rewrite. Full suite: `npx vitest 
 **130/130** passing, `npx eslint .` -- clean, `npm run build` -- succeeds. Nothing applied to the
 hosted project.
 
+## Lesson pause/resume was never actually implemented, despite being named in the methodology brief (2026-12-20, later the same day)
+
+Phase 3's checklist named "15-45 minute session sizing, pause/resume" as an explicit acceptance
+criterion, and it had never been verified against the real app. On inspection it wasn't just
+unverified -- it genuinely didn't work. `LessonDetail` (`src/app/(app)/learn/page.js`) always
+mounted with `index`/`doneCount` at `0`: a learner who answered 3 of 10 exercises, closed the tab,
+and came back later saw every exercise presented as blank again from the first one, including the
+three they'd already answered (though the underlying `exercise_attempts` rows were never lost --
+only the UI's notion of "where you are" was).
+
+**What changed**: `getLessonDetail()` (`src/lib/queries/curriculum.js`) now embeds each exercise's
+own `exercise_attempts` and attaches the latest one's `response` as `previousResponse` (RLS already
+scopes this to the caller's own rows; a client-side `user_id` filter is a safety net for callers
+that bypass RLS, not the real enforcement). `ExerciseRunner`
+(`src/components/exercises/exercise-runner.jsx`) accepts an optional `previousResponse` prop and,
+when set, re-grades it on mount via the existing pure `gradeExercise()` function to reconstruct the
+exact feedback the learner already saw, instead of a blank form -- no new data is stored, and
+`onComplete` is never called for a reconstructed exercise (it already has a real attempt row; this
+must never create a duplicate or re-run mistake-logging/competency-evidence side effects).
+`LessonDetail` derives a `resumeIndex` at render time (counting leading exercises with a
+`previousResponse`) and merges it with the session's own live `index`/`doneCount` via `Math.max`,
+so resuming only ever raises the starting point forward, never overrides progress made within the
+current session. A retry passes `previousResponse: null` regardless of what's in the database
+(until the next reload), so "Retry lesson" still means a genuinely blank attempt, exactly as before.
+
+**Why not an effect + setState**: the first implementation computed `resumeIndex` inside a
+`useEffect` and called `setIndex`/`setDoneCount` from it. The project's lint config flags that
+(`react-hooks/set-state-in-effect`) because it causes an avoidable extra render pass -- deriving the
+value at render time via `Math.max` instead removes the effect entirely and is simpler.
+
+**Testing**: two new unit tests in `tests/unit/exercise-runner.test.js` confirm `ExerciseRunner`
+given a `previousResponse` renders directly in feedback state (both the correct and incorrect case,
+including the exact "Correct answer: ..." text) without calling `onComplete` or showing the
+answerable form. A new integration test file, `tests/integration/lesson-detail-resume.test.js` (3
+tests), confirms `getLessonDetail()` against a real local Supabase instance: `previousResponse` is
+`null` for every exercise before any attempt; it reflects the recorded response for exactly the
+attempted exercise once one is recorded, leaving the rest `null`; and it reflects the *latest*
+attempt, not the first one, when an exercise was answered more than once. Full suite after this
+pass: `npx supabase db reset` clean, `npx vitest run` -- 22 files, **135/135** passing, `npx eslint
+.` -- clean, `npm run build` -- succeeds, all 19 static routes generated. Nothing applied to the
+hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

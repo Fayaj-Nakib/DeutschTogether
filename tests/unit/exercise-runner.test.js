@@ -84,6 +84,26 @@ describe("ExerciseRunner multiple_choice", () => {
 
     expect(screen.getByText(/Correct answer:/)).toHaveTextContent("Correct answer: Hallo");
   });
+
+  // Phase 3 pause/resume (src/app/(app)/learn/page.js): a previously
+  // recorded response is re-graded on mount so a resumed lesson shows the
+  // learner's real prior answer instead of silently re-presenting a blank
+  // form for an exercise they already did.
+  it("renders already in the submitted/feedback state when given previousResponse, without calling onComplete", () => {
+    const onComplete = vi.fn();
+    renderRunner(multipleChoiceExercise, { onComplete, previousResponse: { index: 0 } });
+
+    expect(screen.getByText("Correct!")).toBeInTheDocument();
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("re-grades a previously-recorded wrong response faithfully, not as a blank/fresh attempt", () => {
+    renderRunner(multipleChoiceExercise, { onComplete: () => {}, previousResponse: { index: 1 } });
+
+    expect(screen.getByText("Not quite.")).toBeInTheDocument();
+    expect(screen.getByText(/Correct answer:/)).toHaveTextContent("Correct answer: Hallo");
+  });
 });
 
 describe("ExerciseRunner reading_comprehension", () => {

@@ -84,10 +84,16 @@ a "competency-based learning session," or should be split into smaller, more foc
       taxonomy already exists (`00021`) and is used by all exercises, including the new ones.
 - [x] English explanations by default; German vocabulary/expressions taught before being
       required in instructions (existing pattern, followed in new content).
-- [ ] No dedicated verification pass has been run specifically against this phase's checklist
-      (diagnostic-vs-graded labeling, translation availability without answer leakage, 15-45
-      minute session sizing, pause/resume). The underlying mechanisms mostly predate this
-      session; they have not been re-verified against this specific phase's acceptance criteria.
+- [x] 15-45 minute session sizing: verified by inspection -- every lesson's estimated_minutes
+      across all 18 seeded lessons falls in 20-40 minutes.
+- [x] **Pause/resume: did not actually exist, and now does.** Reopening a lesson always
+      restarted every exercise from the first one, even ones already answered and recorded --
+      checked, found broken, and fixed, not just verified. See docs/SECURITY.md's "Lesson
+      pause/resume was never actually implemented" section (2026-12-20), 2 new unit tests in
+      `tests/unit/exercise-runner.test.js`, and the new
+      `tests/integration/lesson-detail-resume.test.js` (3 tests).
+- [ ] Diagnostic-vs-graded labeling and translation-availability-without-answer-leakage: not
+      re-verified this session.
 
 ## Phase 4 -- competency-based assessment and progression
 
@@ -303,3 +309,11 @@ a "competency-based learning session," or should be split into smaller, more foc
   40%-scored lesson now unblocks "Next lesson" once its tagged competency independently reaches
   `'demonstrated'`, while `is_mastered`/`score` in the database stay exactly what they really are.
   See docs/SECURITY.md's correction section.
+- 2026-12-20: Reassessed Phase 3 against its own acceptance criteria instead of trusting the
+  earlier "mostly predates this session" note. Found pause/resume genuinely did not work --
+  reopening a lesson always restarted every exercise from the first one. Fixed: getLessonDetail()
+  now reports each exercise's previousResponse; ExerciseRunner re-grades it on mount to show the
+  real prior answer; LessonDetail derives the resume point at render time (no setState-in-effect,
+  no new data stored, no duplicate attempts). Verified session sizing (15-45 min) by inspection:
+  all 18 seeded lessons fall in 20-40 minutes. See docs/SECURITY.md's "Lesson pause/resume"
+  section.

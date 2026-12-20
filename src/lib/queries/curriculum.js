@@ -69,9 +69,18 @@ export async function enrollInCourse(supabase, userId, courseId) {
 export async function getLessonDetail(supabase, lessonId, userId) {
   const [lessonRes, exercisesRes, resourcesRes, progressRes] = await Promise.all([
     supabase.from("lessons").select("*, modules(title, week_number, course_id)").eq("id", lessonId).single(),
+    // Phase 3: "pause/resume" was never actually implemented -- reopening
+    // a lesson always restarted every exercise from the first one, even
+    // ones already answered and recorded. exercise_attempts(...) is
+    // embedded here so getLessonDetail can tell the UI which exercises
+    // this learner already has a recorded response for, without a second
+    // round trip. RLS already scopes exercise_attempts to its own owner;
+    // the user_id is still selected and filtered client-side below as a
+    // safety net for callers that bypass RLS (e.g. service-role tests),
+    // not as the real enforcement.
     supabase
       .from("exercises")
-      .select("*, exercise_competencies(competency_id, is_primary)")
+      .select("*, exercise_competencies(competency_id, is_primary), exercise_attempts(response, attempted_at, user_id)")
       .eq("lesson_id", lessonId)
       .eq("status", "published")
       .order("sort_order"),
@@ -87,9 +96,17 @@ export async function getLessonDetail(supabase, lessonId, userId) {
   if (exercisesRes.error) throw exercisesRes.error;
   if (resourcesRes.error) throw resourcesRes.error;
   if (progressRes.error) throw progressRes.error;
+
+  const exercises = (exercisesRes.data ?? []).map((ex) => {
+    const ownAttempts = (ex.exercise_attempts ?? []).filter((a) => a.user_id === userId);
+    const latest = ownAttempts.sort((a, b) => new Date(b.attempted_at) - new Date(a.attempted_at))[0] ?? null;
+    const { exercise_attempts, ...rest } = ex;
+    return { ...rest, previousResponse: latest?.response ?? null };
+  });
+
   return {
     lesson: lessonRes.data ?? null,
-    exercises: exercisesRes.data ?? [],
+    exercises,
     resources: resourcesRes.data ?? [],
     progress: progressRes.data ?? null,
   };

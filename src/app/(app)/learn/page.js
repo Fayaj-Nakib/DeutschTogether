@@ -241,6 +241,27 @@ function LessonDetail({ lessonId }) {
 
   const isCompleted = detail?.progress?.status === "completed" && !retrying;
 
+  // Phase 3 pause/resume: skip ahead to the first exercise with no
+  // recorded response yet, instead of always restarting at exercise 0,
+  // which is what reopening a lesson did before this fix. The UI only
+  // ever unlocks exercises in order, so counting leading exercises with a
+  // previousResponse exactly reconstructs where the learner left off.
+  // Derived at render time, not via an effect calling setState (which
+  // would just cause an extra render pass for no benefit), and merged
+  // with the session's own live progress via Math.max so it only ever
+  // raises the starting point, never overrides forward progress already
+  // made this session. A retry uses 0 instead, since previousResponse
+  // still reflects the pre-retry attempt until the next reload.
+  let resumeIndex = 0;
+  if (!retrying) {
+    for (const ex of detail?.exercises ?? []) {
+      if (ex.previousResponse == null) break;
+      resumeIndex += 1;
+    }
+  }
+  const effectiveIndex = Math.max(index, resumeIndex);
+  const effectiveDoneCount = Math.max(doneCount, resumeIndex);
+
   useEffect(() => {
     // Never reset a completed lesson back to in_progress just by opening
     // it again -- only mark in_progress while it genuinely isn't done yet.
@@ -338,7 +359,7 @@ function LessonDetail({ lessonId }) {
     );
   }
 
-  const allDone = exercises.length > 0 && doneCount >= exercises.length;
+  const allDone = exercises.length > 0 && effectiveDoneCount >= exercises.length;
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -353,11 +374,12 @@ function LessonDetail({ lessonId }) {
 
       <div className="space-y-6">
         {exercises.map((ex, i) => (
-          <Card key={`${ex.id}-${retryVersion}`} className={i > index ? "opacity-50 pointer-events-none" : ""}>
+          <Card key={`${ex.id}-${retryVersion}`} className={i > effectiveIndex ? "opacity-50 pointer-events-none" : ""}>
             <CardContent className="pt-6">
               <ExerciseRunner
                 exercise={ex}
                 showEnglish={showEnglish}
+                previousResponse={retrying ? null : ex.previousResponse}
                 onComplete={(result) => {
                   handleComplete(ex, result);
                   setIndex((idx) => Math.max(idx, i + 1));
