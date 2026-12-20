@@ -124,19 +124,32 @@ begin
   -- makes the whole file safe to run more than once.
   if exists (
     select 1 from public.courses
-    where cefr_level_id = v_a1_id and title = 'A1 Foundations - 16-Week Plan'
+    where cefr_level_id = v_a1_id and title = 'A1 Foundations'
   ) then
-    raise notice 'Seed already applied: "A1 Foundations - 16-Week Plan" exists for A1 -- skipping curriculum/vocabulary/exercise/assessment seeding to avoid duplicating it. Language and CEFR level rows above were still safely upserted.';
+    raise notice 'Seed already applied: "A1 Foundations" exists for A1 -- skipping curriculum/vocabulary/exercise/assessment seeding to avoid duplicating it. Language and CEFR level rows above were still safely upserted.';
     return;
   end if;
 
   -- -------------------------------------------------------------------
-  -- Course + 16 weekly modules (structural roadmap). This curriculum is
-  -- original planning content, not an official CEFR certification path.
+  -- Course + 16 thematic modules (structural roadmap; a 17th, SI9's
+  -- "Free time, hobbies and preferences" unit, is added further below).
+  -- This curriculum is original planning content, not an official CEFR
+  -- certification path.
+  --
+  -- Deliberately NOT titled/described as a "16-week plan": per
+  -- docs/EDUCATIONAL_ARCHITECTURE.md Section 10 and
+  -- `00036_retention_and_curriculum_versioning.sql`'s own comment on
+  -- `modules.week_number` ("a course's thematic units are no longer
+  -- calendar-bound ... not a literal week"), these are a content-driven
+  -- sequence of units, not a rigid one-per-calendar-week schedule --
+  -- learning is self-paced and mastery-gated, not deadline-gated. The
+  -- `week_number` column name and value are kept (for internal
+  -- ordering and the week-driven exercise_competencies backfill below)
+  -- but no learner-facing title or description implies a calendar pace.
   -- -------------------------------------------------------------------
   insert into public.courses (cefr_level_id, title, description, sort_order, status)
-    values (v_a1_id, 'A1 Foundations - 16-Week Plan',
-      'A 16-week original study plan covering practical A1 German for everyday communication. Completing it is a planning milestone, not an official CEFR certificate.',
+    values (v_a1_id, 'A1 Foundations',
+      'An original study plan covering practical A1 German for everyday communication, organized into thematic units you work through at your own pace. Completing it is a planning milestone, not an official CEFR certificate.',
       1, 'published')
     returning id into v_course_id;
 
@@ -144,8 +157,8 @@ begin
     insert into public.modules (course_id, title, description, week_number, sort_order, status)
     values (
       v_course_id,
-      format('Week %s: %s', i, v_week_titles[i]),
-      format('Week %s of the A1 plan: %s.', i, v_week_titles[i]),
+      v_week_titles[i],
+      format('An A1 unit on %s: vocabulary, grammar, reading, listening, writing and speaking.', lower(v_week_titles[i])),
       i, i,
       case when i <= 16 then 'published' else 'planned' end
     );
@@ -2076,7 +2089,7 @@ begin
   -- plan, recommended after completing Week 16's revision lesson.
   -- -------------------------------------------------------------------
   insert into public.assessments (cefr_level_id, title, week_number, status, assessment_type, recommended_after_week)
-  values (v_a1_id, 'A1 Level Review: Weeks 1-16', 16, 'published', 'exam', 16)
+  values (v_a1_id, 'A1 Level Review: Units 1-16', 16, 'published', 'exam', 16)
   returning id into v_ex;
 
   insert into public.assessment_questions (assessment_id, skill, prompt, prompt_en, content, correct_answer, max_score, grading_mode, rubric, sort_order)
@@ -2101,7 +2114,7 @@ begin
   -- assessment system (question bank + scoring weights from the PRD).
   -- -------------------------------------------------------------------
   insert into public.assessments (cefr_level_id, title, week_number, status, assessment_type, recommended_after_week)
-  values (v_a1_id, 'Week 1-4 Checkpoint: Greetings, Origins, Numbers, Food', 4, 'published', 'checkpoint', 4)
+  values (v_a1_id, 'Units 1-4 Checkpoint: Greetings, Origins, Numbers, Food', 4, 'published', 'checkpoint', 4)
   returning id into v_ex; -- reuse v_ex as assessment id holder
 
   insert into public.assessment_questions (assessment_id, skill, prompt, prompt_en, content, correct_answer, max_score, grading_mode, rubric, sort_order)

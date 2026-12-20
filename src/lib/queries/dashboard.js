@@ -103,7 +103,13 @@ export async function loadDashboardData(supabase, userId, timezone) {
     return rateA - rateB;
   })[0];
 
-  const currentWeek = assignment?.lesson?.modules?.week_number ?? null;
+  // Named currentUnit, not currentWeek: modules.week_number is a plain
+  // sequence/unit-order number, not a literal calendar week, per
+  // 00036_retention_and_curriculum_versioning.sql's own comment on that
+  // column -- learning here is self-paced and mastery-gated, not
+  // deadline-gated, so nothing in the UI should imply "you should be on
+  // week N by now."
+  const currentUnit = assignment?.lesson?.modules?.week_number ?? null;
 
   return {
     preferences: preferencesRes.data ?? null,
@@ -113,7 +119,7 @@ export async function loadDashboardData(supabase, userId, timezone) {
       alreadyCoveredElsewhere: assignment?.lesson?.id ? alreadyCoveredIds.has(assignment.lesson.id) : false,
     },
     enrollment: enrollmentRes.data ?? null,
-    currentWeek,
+    currentUnit,
     masteredLessonsCount: masteredLessons.length,
     // Separate from masteredLessonsCount on purpose: that stat means
     // "passed this lesson's own exercises" (is_mastered), honest and

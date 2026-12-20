@@ -60,7 +60,7 @@ export default function LandingPage() {
           <FeatureCard
             icon={<BookOpen className="size-5" />}
             title="Structured curriculum"
-            description="A 16-week A1 roadmap with real, original lessons for speaking, listening, reading, writing, grammar and vocabulary."
+            description="A self-paced A1 roadmap with real, original lessons for speaking, listening, reading, writing, grammar and vocabulary."
           />
           <FeatureCard
             icon={<Repeat2 className="size-5" />}

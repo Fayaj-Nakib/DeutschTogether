@@ -154,7 +154,7 @@ real `on conflict ... do update` -- the course, its 16 modules, and every lesson
 vocabulary/resource/assessment row had no natural unique key to put one on, so re-running
 `seed.sql` against a database that already had them would have inserted a second, fully duplicate
 copy of the entire curriculum every time, silently. `seed.sql` now checks once, right after the
-language/CEFR rows, whether its one course ("A1 Foundations - 16-Week Plan") already exists for A1
+language/CEFR rows, whether its one course ("A1 Foundations") already exists for A1
 -- if so, it logs a notice and returns immediately, before creating anything else. Verified by
 hand: reset the local database once (seed applies normally), then piped `seed.sql` into the same
 database a second time directly -- course/module/lesson/exercise/vocabulary counts were identical

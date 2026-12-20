@@ -7,7 +7,7 @@ work this file marks done; re-verify it instead if something seems off.
 Status markers: `[x]` done and verified, `[~]` partially done (see note), `[ ]` not started,
 `[blocked]` needs something outside this session's authority (hosted DB, DNS, real email, etc.).
 
-Last updated: 2026-12-20, mid-session, after commits through `fdb8ace`.
+Last updated: 2026-12-20, mid-session, after commits through `bda0579`.
 
 ## Baseline (section 3 of the brief)
 
@@ -260,11 +260,27 @@ a "competency-based learning session," or should be split into smaller, more foc
       state in the Learn tab's curriculum browser (Phase 4/8 competency-coverage work above) -- but
       this is a display-accuracy fix riding along with that work, not a redesign of either screen's
       layout, information architecture, or any of this phase's other specific requirements.
-- [ ] Learning path, lesson interface, onboarding, landing page, vocabulary/grammar/practice/
-      assessments/partner/resources/settings sections: **not touched this session** beyond what
-      already existed before the redesign began. None of this phase's specific requirements (German
-      special-character keyboard, resume functionality, de-emphasizing calendar-week framing, etc.)
-      have been verified or implemented against the new architecture.
+- [x] **German special-character keyboard**: checked, not assumed -- `GermanCharKeys` is wired
+      into both free-text input exercise types (`FillBlank`, `WritingPrompt` in
+      `exercise-runner.jsx`). No other exercise type takes free German text input, so no gap here.
+- [x] **Resume functionality**: done earlier this session (Phase 3's pause/resume fix) -- this
+      item isn't separately re-verified again here, just cross-referenced so Phase 8's checklist
+      doesn't independently re-flag it as missing.
+- [x] **De-emphasizing calendar-week framing**: the schema already said this was the intent
+      (`00036`'s comment on `modules.week_number`: "no longer calendar-bound ... reused as a plain
+      sequence/unit-order number, not a literal week"), but the course title ("...16-Week Plan"),
+      every module title ("Week N: Topic"), the dashboard header, two assessment titles, and the
+      landing page copy all still said the opposite. Retitled all of them (course, 16 module
+      titles/descriptions, 2 assessment titles, 1 section heading, the dashboard header and its
+      underlying `currentWeek` -> `currentUnit` field, the landing page's curriculum blurb) to
+      drop calendar-week language in favor of thematic/sequential framing, without touching the
+      `week_number` column itself (still used internally for ordering). Also fixed two Playwright
+      specs that asserted on the old title text, and `docs/DEPLOYMENT.md`'s now-stale course-title
+      reference. See docs/SECURITY.md's "De-emphasizing calendar-week framing" section.
+- [ ] Learning path, lesson interface, onboarding, vocabulary/grammar/practice/partner/resources/
+      settings sections: still **not touched** beyond what already existed before the redesign
+      began -- no broader layout/information-architecture redesign of these screens has been done
+      or verified against the new architecture. This remains the bulk of Phase 8's scope.
 
 ## Phase 9 -- mobile access, authentication, invitations
 
@@ -417,3 +433,15 @@ a "competency-based learning session," or should be split into smaller, more foc
   Verified: lint clean, build succeeds (including `/dashboard` prerendering, confirming the
   `window`-guard holds under SSR). See docs/SECURITY.md's "'Available time' is now a real planner
   input" section.
+- 2026-12-20: Closed Phase 8's "de-emphasizing calendar-week framing" item. The schema already
+  documented the intent (`00036`'s comment on `modules.week_number`), but the course title ("...
+  16-Week Plan", also now literally wrong at 17 modules), every module title ("Week N: Topic"),
+  the dashboard header, two assessment titles, a section heading, and the landing page copy all
+  still said the opposite. Retitled all of them without touching `week_number` itself. Also
+  verified two other Phase 8 items were actually already satisfied rather than leaving them
+  blanket-unverified: the German special-character keyboard (`GermanCharKeys`, wired into both
+  free-text exercise types) and resume functionality (done in Phase 3 earlier this session).
+  Fixed two Playwright specs and one stale doc reference that depended on the old title text.
+  Verified: fresh `npx supabase db reset` + direct query confirming the new titles, 22
+  files/142/142 tests, lint clean, build succeeds. See docs/SECURITY.md's "De-emphasizing
+  calendar-week framing" section.

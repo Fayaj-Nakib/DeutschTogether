@@ -5,7 +5,7 @@ import { signUpAndOnboard, freshEmail, openNavIfMobile } from "./helpers";
 // weighted scoring from the PRD, auto-grading for objective questions, and
 // self-assessment for subjective ones, culminating in a real persisted
 // score shown both on the assessment page and on Progress.
-test("taking the Week 1-4 checkpoint assessment auto-grades objective answers and records a score", async ({ page }) => {
+test("taking the Units 1-4 checkpoint assessment auto-grades objective answers and records a score", async ({ page }) => {
   const email = freshEmail("assess");
   await signUpAndOnboard(page, { displayName: "Assessment Tester", email });
 
@@ -14,10 +14,10 @@ test("taking the Week 1-4 checkpoint assessment auto-grades objective answers an
   await page.waitForURL("**/assessments");
 
   // A "Practice" assessment also exists now (see migration 00022 /
-  // seed.sql), scoped separately from this "Weekly checkpoints" one --
-  // scope the click to this specific card so it isn't ambiguous with the
-  // practice assessment's own "Start" button.
-  const checkpointCard = page.locator('[data-slot="card"]', { hasText: "Week 1-4 Checkpoint" });
+  // seed.sql), scoped separately from this "Checkpoints" one -- scope the
+  // click to this specific card so it isn't ambiguous with the practice
+  // assessment's own "Start" button.
+  const checkpointCard = page.locator('[data-slot="card"]', { hasText: "Units 1-4 Checkpoint" });
   await expect(checkpointCard).toBeVisible();
   await checkpointCard.getByRole("button", { name: "Start" }).click();
   await page.waitForURL("**/assessments?assessment=*");
@@ -54,6 +54,6 @@ test("taking the Week 1-4 checkpoint assessment auto-grades objective answers an
   await openNavIfMobile(page);
   await page.getByRole("link", { name: "Progress" }).click();
   await page.waitForURL("**/progress");
-  await expect(page.getByText("Week 1-4 Checkpoint", { exact: false })).toBeVisible();
+  await expect(page.getByText("Units 1-4 Checkpoint", { exact: false })).toBeVisible();
   await expect(page.getByText("35/35")).toBeVisible();
 });

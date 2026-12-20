@@ -1280,6 +1280,69 @@ prevents a server-render crash, not just that the logic looks right). Full suite
 vitest run` -- 22 files, **142/142** passing (unchanged, since nothing here touches
 tested query/grading logic). Nothing applied to the hosted project.
 
+## De-emphasizing calendar-week framing, per Phase 8's explicit requirement and the schema's own stated intent
+
+Phase 8's checklist listed "de-emphasizing calendar-week framing" among its specific requirements,
+not yet implemented. It turned out the architecture had already quietly committed to this and the
+UI/content just hadn't caught up: `00036_retention_and_curriculum_versioning.sql`'s own comment on
+`modules.week_number` already says "a course's thematic units are no longer calendar-bound ...
+this column is reused as a plain sequence/unit-order number (1..N within the course), not a
+literal week" -- but the actual course title ("A1 Foundations - 16-Week Plan"), every module title
+("Week N: Topic"), the dashboard header ("Week N"), two assessment titles ("A1 Level Review: Weeks
+1-16", "Week 1-4 Checkpoint: ..."), an assessments-page section heading ("Weekly checkpoints"), and
+the landing page's own description ("A 16-week A1 roadmap...") all still told the learner the
+opposite: that this is a rigid, deadline-paced, calendar-week program. That directly works against
+everything else built this session -- mastery-gated progression, competency-based "already
+demonstrated" credit, pause/resume, and the new "available time" picker all assume a learner moves
+at their own pace, not strictly one unit per calendar week. (It was also simply inaccurate by this
+point: the course now has 17 modules, not 16, since week 17's SI9 unit was added earlier this
+session.)
+
+**What changed** (titles/labels only -- no schema, RLS, or grading logic touched):
+- Course title: `'A1 Foundations - 16-Week Plan'` -> `'A1 Foundations'`; its description dropped
+  "16-week" phrasing in favor of "organized into thematic units you work through at your own
+  pace."
+- Every module's title: `format('Week %s: %s', i, topic)` -> just the topic text (`v_week_titles[i]`
+  directly), matching the precedent week 17's module already set (it was never given a "Week 17:"
+  prefix). Description changed from `'Week %s of the A1 plan: %s.'` to a genuinely descriptive
+  `'An A1 unit on %s: vocabulary, grammar, reading, listening, writing and speaking.'`. The
+  `week_number` column itself is untouched -- still used internally for ordering and the
+  week-number-driven `exercise_competencies` backfill -- only the learner-facing text changed.
+- Two assessment titles: `'A1 Level Review: Weeks 1-16'` -> `'A1 Level Review: Units 1-16'`;
+  `'Week 1-4 Checkpoint: ...'` -> `'Units 1-4 Checkpoint: ...'`.
+- The assessments page's section heading: `"Weekly checkpoints"` -> `"Checkpoints"`
+  (`src/app/(app)/assessments/page.js`), description reworded from "a few weeks of material" to
+  "a few units of material."
+- The dashboard header: `` `Week ${data.currentWeek}` `` -> `` `Unit ${data.currentUnit}` ``.
+  The underlying query field (`src/lib/queries/dashboard.js`) was renamed from `currentWeek` to
+  `currentUnit` to match -- it was always just `assignment.lesson.modules.week_number`, the same
+  reused sequence number, under a name that implied something it no longer means.
+- The landing page's curriculum feature description: dropped "16-week," now "a self-paced A1
+  roadmap..." (`src/app/page.js`).
+- `docs/DEPLOYMENT.md`'s seed-idempotency writeup updated to reference the new course title so it
+  stays accurate as an operational doc, not a historical record.
+- Two Playwright specs (not run this session -- no browser tool available, same as every other
+  Playwright spec) updated to match, so they don't silently start failing against the new titles
+  next time someone does run them: `tests/e2e/admin.spec.js`'s module-row locator (was `"Week 7:"`,
+  now the week 7 topic text itself) and `tests/e2e/assessments.spec.js`'s three references to the
+  checkpoint's old title/heading text.
+
+**Deliberately left alone**: `modules.week_number`, `assessments.week_number`/
+`recommended_after_week` (the column names and values) -- renaming a column requires a new
+migration and touches `exercise_competencies`' own week-number-driven backfill query for no
+behavioral benefit, since the comment in `00036` already documents the column's reused meaning.
+Historical/narrative docs (`docs/ARCHITECTURE.md`, `docs/BETA_READINESS_REPORT.md`, `docs/PRD.md`,
+`docs/CURRICULUM.md`) that describe a past state or snapshot were not rewritten -- `docs/
+CURRICULUM.md` in particular is already explicitly superseded by `docs/EDUCATIONAL_ARCHITECTURE.md`
+per that document's own opening section, so editing its historical wording would not change
+anything live.
+
+**Testing**: fresh `npx supabase db reset`, confirmed by direct query that the course, all 16
+module titles/descriptions, and all three assessment titles now read as described above. Full
+suite: `npx vitest run` -- 22 files, **142/142** passing (unaffected -- no test asserted on this
+title text), `npx eslint .` -- clean, `npm run build` -- succeeds (19 routes). Nothing applied to
+the hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

@@ -111,7 +111,7 @@ export default function DashboardPage() {
             <>
               {courseTitle}
               {levelLabel ? ` · ${levelLabel}` : ""}
-              {data.currentWeek ? ` · Week ${data.currentWeek}` : ""}
+              {data.currentUnit ? ` · Unit ${data.currentUnit}` : ""}
             </>
           ) : (
             "No active course yet -- visit Learn to get started."

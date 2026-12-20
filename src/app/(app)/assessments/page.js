@@ -56,7 +56,7 @@ function AssessmentList() {
 
   const groups = [
     { type: "practice", title: "Practice", description: "Low-stakes, for trying out what you just learned." },
-    { type: "checkpoint", title: "Weekly checkpoints", description: "Covers a few weeks of material together." },
+    { type: "checkpoint", title: "Checkpoints", description: "Covers a few units of material together." },
     { type: "exam", title: "Formal exams", description: "Exam-style, covering a full level." },
   ];
 

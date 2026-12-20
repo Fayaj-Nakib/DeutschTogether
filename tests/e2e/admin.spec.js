@@ -51,7 +51,10 @@ test("an admin can view metrics, publish content, and manage resources", async (
   // run more than once against the same shared local database (e.g. once
   // per Playwright project) and must not depend on being first.
   await page.getByRole("tab", { name: "Content" }).click();
-  const week7Row = page.locator("div.rounded-md.border.p-2", { hasText: "Week 7:" });
+  // Module titles no longer carry a "Week N:" prefix (see
+  // docs/SECURITY.md's "de-emphasizing calendar-week framing" section) --
+  // week 7's topic title identifies this row instead.
+  const week7Row = page.locator("div.rounded-md.border.p-2", { hasText: "Directions and city navigation" });
   const CYCLE = ["planned", "draft", "published"];
   const statusButton = week7Row.getByRole("button").first();
   const current = (await statusButton.textContent()).trim();
