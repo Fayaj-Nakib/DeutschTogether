@@ -116,7 +116,10 @@ spoken exchange on a familiar topic (greetings, shopping, ordering, transport, a
 **Reading (R).** R1 understand familiar names, words and very simple sentences, e.g. on notices,
 signs, menus and timetables. R2 understand short, simple personal messages (a text message, a
 short email, a postcard). R3 pick out specific information (a time, a price, a place) from a short
-practical text.
+practical text. R4 follow short, simple written instructions or directions (e.g. to go from X to
+Y, or for using a device, a simple recipe, or a safety/dosage notice) -- CEFR's "Reading
+Instructions" scale, distinct from R1/R3: it is about acting correctly on a sequence of written
+steps, not just locating a fact.
 
 **Spoken interaction (SI).** SI1 introduce self and others; greet and take leave appropriately for
 formality. SI2 ask and answer simple personal questions (name, origin, age, where one lives,
@@ -125,7 +128,11 @@ money/quantities. SI4 ask for and understand simple directions. SI5 make, confir
 simple appointment. SI6 handle a simple transactional exchange in a shop, café, pharmacy, or on
 public transport. SI7 use basic repair strategies when communication breaks down ("Wie bitte?",
 "Können Sie das bitte wiederholen?", "Ich verstehe das nicht", "Können Sie das buchstabieren?").
-SI8 use the correct formality register (du/Sie) for the social situation.
+SI8 use the correct formality register (du/Sie) for the social situation. SI9 express and ask
+about likes and dislikes (food, sports, free-time activities) in a short informal exchange --
+CEFR's "Informal discussion" scale ("can exchange likes and dislikes for sports, foods, etc.,
+using a limited repertoire of expressions"); this is ordinary, frequent social small talk that the
+original list omitted entirely.
 
 **Spoken production (SP).** SP1 describe where one lives and one's home in a few simple sentences.
 SP2 describe people one knows (family, friends) in simple terms. SP3 describe one's daily routine.
@@ -137,14 +144,54 @@ experience using basic past-tense forms. SP6 describe how one feels and simple h
 an appointment, a brief job application) using correct opening/closing conventions. W4 write a few
 connected sentences about a routine, a person, or a past event, using at least one connector.
 
-This list (28 items) is deliberately the unit of tracked progress. Grammar points, vocabulary sets
-and the existing thematic topics (greetings, family, housing, transport, health, work, past
-experiences...) remain in the design -- they are *how* a competency gets taught, and most of them
-already map cleanly onto one or more of the 28 items above -- but they stop being the top-level
-organizing structure. A dedicated syllabus table mapping every one of these 28 competencies to the
-specific grammar, vocabulary and content needed to reach it is the next concrete planning artifact
-(see "Implementation roadmap"), produced once this architecture is agreed, not invented ad hoc
-while writing database rows.
+This list (27 items: L1-4, R1-4, SI1-9, SP1-6, W1-4) is deliberately the unit of tracked progress.
+Grammar points, vocabulary sets and the existing thematic topics (greetings, family, housing,
+transport, health, work, past experiences...) remain in the design -- they are *how* a competency
+gets taught, and most of them already map cleanly onto one or more of the items above -- but they
+stop being the top-level organizing structure. A dedicated syllabus table mapping every one of
+these competencies to the specific grammar, vocabulary and content needed to reach it is the next
+concrete planning artifact (see "Implementation roadmap"), produced once this architecture is
+agreed, not invented ad hoc while writing database rows.
+
+### 2a. Competency count audit (2026-12-20)
+
+This document originally stated "28 items" while actually enumerating 25 (L1-4, R1-3, SI1-8,
+SP1-6, W1-4 = 4+3+8+6+4). That was a plain arithmetic error at authoring time, not a deliberate
+placeholder -- raised directly, it was worth checking properly rather than silently correcting the
+number down to 25 or padding the list back up to 28 for its own sake.
+
+The check: re-derive the list from the CEFR Companion Volume's actual illustrative descriptor
+scales rather than from memory of the summary above. Verified directly (quoted from the CEFR
+Descriptor Scheme, fetched and read in full for the oral scales) and cross-checked against two
+independent secondary sources for the reading/writing scales (the official Council of Europe PDF
+itself returned HTTP 403 to automated fetches, so reading/writing wording below is corroborated,
+not verbatim-quoted from the primary source -- flagged honestly rather than presented as a direct
+quote):
+
+- **Two genuine gaps found and added**: **R4** (CEFR's "Reading Instructions" scale -- "can follow
+  short, simple written directions, e.g. to go from X to Y" -- distinct from Reading for
+  Orientation/R1 and R3) and **SI9** (CEFR's "Informal discussion (with friends)" scale at A1 --
+  verified verbatim: *"Can exchange likes and dislikes for sports, foods, etc., using a limited
+  repertoire of expressions"* -- ordinary social small talk, entirely absent from the original 25).
+  These are not padding to hit a round number; they were found by checking actual CEFR scale
+  coverage, and would have been added whether the running total needed two more or not.
+- **Scales deliberately left out, with reasons, not just omitted silently**: CEFR's "Using
+  Telecommunications" and "Formal Discussion (Meetings)" scales have no A1 descriptor at all
+  (first appear at A2) and so cannot be A1 competencies. "Addressing Audiences" (A1: deliver a
+  short rehearsed statement, e.g. a toast or formal introduction) and "Sustained Monologue: Giving
+  Information" (A1, verified verbatim: "can name an object and indicate its shape and colour while
+  showing it to others") exist at A1 but describe a narrow, low-frequency skill (public
+  toasts/introductions; holding up a physical object) that does not fit this app's text/audio
+  medium or its learners' most likely real needs, so they were not added as standalone tracked
+  competencies -- naming an object's colour is already incidentally covered inside SP1/SP2's
+  descriptive vocabulary rather than tracked as its own line. "Understanding Conversation Between
+  Other People" (overhearing a third party, e.g. on a guided tour) and "Understanding Audio Media"
+  were judged to be adequately subsumed by L4 rather than needing their own line, since this app's
+  audio content is always either direct address or a short recording, not literal eavesdropping.
+- **Corrected total: 27**, not 28 and not the originally-enumerated 25. The number itself is not
+  the point -- per the standing instruction governing this whole redesign, it is reported here only
+  because accuracy was asked for directly, not as a target the rest of this document or
+  `docs/A1_SYLLABUS.md` should be shaped to hit.
 
 ## 3. Sequencing principles
 
@@ -177,7 +224,7 @@ grammar point, 10+ vocabulary items, and all four skills at once is harder to fo
 schedule into a busy day, and harder to space-repeat sensibly than 3-5 shorter (12-20 minute)
 micro-lessons covering the same ground.
 
-The resulting structure: the 28 competencies above group into roughly **12-15 thematic units**
+The resulting structure: the 27 competencies above group into roughly **12-16 thematic units**
 (largely, but not rigidly, following the existing topic sequence -- greetings, origins, numbers,
 food, shopping, routines, directions, transport, family, housing, appointments, health,
 work/study, employment, the past), each built from **several short micro-lessons** -- typically one
@@ -250,7 +297,7 @@ The existing model -- one `lesson_progress` row, one `objective_score`, one `is_
 gated at a single global 80% threshold -- is replaced conceptually by **competency-level evidence**,
 gathered continuously rather than decided in one sitting:
 
-- A **competency** (one of the 28 items in Section 2, or a finer-grained grammar/vocabulary skill
+- A **competency** (one of the 27 items in Section 2, or a finer-grained grammar/vocabulary skill
   feeding into one) is considered demonstrated once a learner has succeeded at it across **more
   than one varied performance** -- e.g. correctly handling "asking for directions" in both a
   controlled fill-blank exercise and a later structured-communicative roleplay -- not from a single
@@ -307,7 +354,7 @@ moment, so the requirement never blocks someone studying alone.
 This document is pedagogy, not a migration plan, but it has concrete, foreseeable consequences for
 the data model that are worth naming now so the next phase isn't a surprise:
 
-- A first-class representation of the **28 competencies** (or a finer-grained breakdown feeding
+- A first-class representation of the **27 competencies** (or a finer-grained breakdown feeding
   them), separate from "lesson," so progress can be tracked per competency and evidenced from
   multiple exercises/lessons, not only computed per lesson.
 - **Finer-grained content units** ("micro-lessons") below the current one-lesson-per-module
@@ -330,8 +377,10 @@ the data model that are worth naming now so the next phase isn't a surprise:
 This document is Phase A. The phases that follow, each a separate, reviewable unit of work:
 
 - **Phase B -- detailed syllabus table. Done -- see `docs/A1_SYLLABUS.md`.** Maps every one of the
-  28 competencies in Section 2 to the specific grammar points, vocabulary, and thematic unit that
-  teaches it (15 thematic units, replacing the old 16-calendar-week list), plus the cross-cutting
+  27 competencies in Section 2 (originally miscounted as 28 while enumerating 25; corrected and
+  extended to 27 per Section 2a's audit) to the specific grammar points, vocabulary, and thematic
+  unit that teaches it (16 thematic units, replacing the old 16-calendar-week list with a
+  content-driven one of the same size by coincidence, not by target), plus the cross-cutting
   strands (pronunciation, repair strategies, formality, interleaved review, partner practice) that
   deliberately don't belong to a single unit. This is the concrete content plan
   `docs/CURRICULUM.md` will be rewritten to reflect once Phases C-D give it real schema and
