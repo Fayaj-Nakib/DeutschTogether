@@ -52,6 +52,44 @@ test("exporting data downloads a real JSON file with the user's own rows", async
   await expect(page.getByText("Export downloaded")).toBeVisible();
 });
 
+test("changing the password in Settings actually takes effect -- old password stops working, new one logs in", async ({ page }) => {
+  test.setTimeout(60000);
+
+  const email = freshEmail("changepw");
+  const oldPassword = "Test-password-123!";
+  const newPassword = "New-password-456!";
+  await signUpAndOnboard(page, { displayName: "Change Password Tester", email, password: oldPassword });
+
+  await openNavIfMobile(page);
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.waitForURL("**/settings");
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible({ timeout: 20000 });
+
+  await page.getByLabel("Current password").fill(oldPassword);
+  await page.getByLabel("New password", { exact: true }).fill(newPassword);
+  await page.getByLabel("Confirm new password").fill(newPassword);
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByText("Password changed")).toBeVisible();
+
+  // Re-verifying with the current password signs the browser back in under
+  // that same account -- sign out explicitly afterward so the old-password
+  // check below starts from a clean, signed-out state, the same as a real
+  // user closing their browser and coming back later. "Log out" lives in
+  // the account dropdown, so open it first.
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Log out" }).click();
+  await page.waitForURL("**/login");
+
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(oldPassword);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByText("Incorrect email or password.")).toBeVisible();
+
+  await page.getByLabel("Password").fill(newPassword);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await page.waitForURL("**/dashboard");
+});
+
 test("deleting an account removes it for real -- login afterward fails", async ({ page }) => {
   // This test chains THREE dev-mode route compiles in a row on their first
   // visit this run (/settings, then / via the hard window.location.href

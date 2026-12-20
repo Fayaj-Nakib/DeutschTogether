@@ -1723,6 +1723,43 @@ span every week range (2, 4, 8, 12, 15, 16, 17) with no gap; `npx vitest run` --
 **159/159** passing, `npx eslint .` -- clean, `npm run build` -- succeeds. Nothing applied to the
 hosted project.
 
+## Browser-driven E2E verification actually ran this session, and found a real regression (2026-12-20, later the same day)
+
+**What changed**: item 8 of the redesign brief's governing continuation message asked to "perform
+browser-based testing using the repository's existing Playwright tooling where the execution
+environment permits." Every prior pass this session recorded this as not attempted; this pass
+actually ran `npm run test:e2e` (the full suite, both `chromium-desktop` and `mobile-viewport`
+projects, 46 tests) against a freshly reset local Supabase instance.
+
+**Result, first run**: 45/46 passed. The one failure was a genuine regression introduced by this
+session's own lesson-granularity split (see that section above): `tests/e2e/admin.spec.js`'s
+content-publishing test asserted that a status-cycling click produced text matching the row's
+*whole* module block, but week 7's module now has two lessons instead of one, both independently
+"published" from seed -- so the assertion's locator matched two lesson-status badges at once
+(a Playwright strict-mode violation) instead of the module's own single status button it meant to
+check. Fixed by scoping the assertion to the module's own status button directly rather than
+anywhere in the row. Not a product bug: the publish/unpublish feature itself worked correctly in
+every run; only the test's own locator became ambiguous once a second lesson existed.
+
+**Also added**: a genuine gap found while reviewing item 7 (remaining authentication
+requirements) -- a signed-in learner had no way to change their password without signing out,
+requesting a reset email, and clicking the link (`/settings` had profile/preferences/export/
+delete, but no password change). Added a "Password" card to Settings
+(`src/app/(app)/settings/page.js`) with a `changePasswordSchema` (`src/lib/validation/schemas.js`)
+requiring the current password, re-verified via `supabase.auth.signInWithPassword()` before
+calling `supabase.auth.updateUser({ password })` -- so a signed-in but unattended device can't have
+its password changed by whoever is sitting at it without knowing the current one. A stable
+`aria-label="Account menu"` was added to the account dropdown trigger in
+`src/components/nav/app-shell.jsx` so "Log out" (previously only reachable by clicking visible
+display-name text, hidden on narrow viewports) is reliably testable on both desktop and mobile.
+
+**Verification**: new `tests/e2e/settings-account.spec.js` test ("changing the password in
+Settings actually takes effect") confirms the old password stops working and the new one logs in,
+on both `chromium-desktop` and `mobile-viewport`. Full re-run of `npm run test:e2e` after both
+fixes: **46/46 passing** on both projects (now 48 tests with the new one, all passing). Full suite
+otherwise: fresh `npx supabase db reset`, `npx vitest run` -- 26 files, 159/159 passing,
+`npx eslint .` -- clean, `npm run build` -- succeeds. Nothing applied to the hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

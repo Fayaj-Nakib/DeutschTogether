@@ -92,7 +92,7 @@ export function AppShell({ children }) {
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="flex items-center gap-2 px-2">
+                <Button variant="ghost" className="flex items-center gap-2 px-2" aria-label="Account menu">
                   <Avatar className="size-7">
                     <AvatarFallback>{(profile?.display_name || "?").slice(0, 1).toUpperCase()}</AvatarFallback>
                   </Avatar>

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { profileSettingsSchema, preferencesSchema, CEFR_LEVELS, EXPLANATION_LANGUAGES } from "@/lib/validation/schemas";
+import { profileSettingsSchema, preferencesSchema, changePasswordSchema, CEFR_LEVELS, EXPLANATION_LANGUAGES } from "@/lib/validation/schemas";
 import { exportUserData, downloadJson, deleteAccount } from "@/lib/queries/account";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,9 @@ export default function SettingsPage() {
   const [prefsForm, setPrefsForm] = useState(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [passwordForm, setPasswordForm] = useState({ currentPassword: "", newPassword: "", confirmNewPassword: "" });
+  const [passwordErrors, setPasswordErrors] = useState({});
+  const [changingPassword, setChangingPassword] = useState(false);
   const timezones = useMemo(() => {
     try {
       return Intl.supportedValuesOf("timeZone");
@@ -123,6 +126,42 @@ export default function SettingsPage() {
       .eq("user_id", user.id);
     if (error) toast.error(error.message);
     else toast.success("Preferences updated");
+  }
+
+  async function handleChangePassword(e) {
+    e.preventDefault();
+    const result = changePasswordSchema.safeParse(passwordForm);
+    if (!result.success) {
+      const fieldErrors = {};
+      for (const issue of result.error.issues) fieldErrors[issue.path[0]] = issue.message;
+      setPasswordErrors(fieldErrors);
+      return;
+    }
+    setPasswordErrors({});
+    setChangingPassword(true);
+
+    // Re-verify the current password before applying a new one, even
+    // though the session is already authenticated -- a signed-in but
+    // unattended device should not let anyone with access to it change
+    // the password without knowing the current one.
+    const { error: reauthError } = await supabase.auth.signInWithPassword({
+      email: user.email,
+      password: result.data.currentPassword,
+    });
+    if (reauthError) {
+      setChangingPassword(false);
+      setPasswordErrors({ currentPassword: "Current password is incorrect." });
+      return;
+    }
+
+    const { error: updateError } = await supabase.auth.updateUser({ password: result.data.newPassword });
+    setChangingPassword(false);
+    if (updateError) {
+      toast.error(updateError.message);
+      return;
+    }
+    setPasswordForm({ currentPassword: "", newPassword: "", confirmNewPassword: "" });
+    toast.success("Password changed");
   }
 
   async function handleExport() {
@@ -246,6 +285,53 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Password</CardTitle>
+          <CardDescription>Change your password without signing out.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleChangePassword} className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="settings-current-password">Current password</Label>
+              <Input
+                id="settings-current-password"
+                type="password"
+                autoComplete="current-password"
+                value={passwordForm.currentPassword}
+                onChange={(e) => setPasswordForm((f) => ({ ...f, currentPassword: e.target.value }))}
+              />
+              {passwordErrors.currentPassword && <p className="text-sm text-destructive">{passwordErrors.currentPassword}</p>}
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="settings-new-password">New password</Label>
+              <Input
+                id="settings-new-password"
+                type="password"
+                autoComplete="new-password"
+                value={passwordForm.newPassword}
+                onChange={(e) => setPasswordForm((f) => ({ ...f, newPassword: e.target.value }))}
+              />
+              {passwordErrors.newPassword && <p className="text-sm text-destructive">{passwordErrors.newPassword}</p>}
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="settings-confirm-new-password">Confirm new password</Label>
+              <Input
+                id="settings-confirm-new-password"
+                type="password"
+                autoComplete="new-password"
+                value={passwordForm.confirmNewPassword}
+                onChange={(e) => setPasswordForm((f) => ({ ...f, confirmNewPassword: e.target.value }))}
+              />
+              {passwordErrors.confirmNewPassword && <p className="text-sm text-destructive">{passwordErrors.confirmNewPassword}</p>}
+            </div>
+            <Button type="submit" disabled={changingPassword}>
+              {changingPassword ? "Changing..." : "Change password"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

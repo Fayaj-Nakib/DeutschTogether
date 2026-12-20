@@ -340,16 +340,20 @@ a "competency-based learning session," or should be split into smaller, more foc
 - [x] `npx eslint .` clean as of every commit this session.
 - [x] `npm run build` succeeds as of every commit this session (19 routes).
 - [x] `npm audit`: 0 vulnerabilities, run this session.
-- [ ] **No browser-driven E2E test (Playwright or otherwise) has been run this session.** No
-      verification tool for live browser interaction is available in this environment; this is an
-      explicitly unverified area per the brief's own instruction ("never substitute a successful
-      static build for actual browser verification") -- recorded here, not glossed over. Two
-      Playwright specs (`admin.spec.js`, `assessments.spec.js`) were updated this session to match
-      title-text changes made in Phase 8's calendar-week-framing fix, so they don't silently start
-      failing whenever someone does run them next, but that is a text-correctness edit, not a run.
-- [ ] Accessibility (keyboard nav, touch, color contrast) verification: not performed this session
-      (an existing `tests/e2e/accessibility.spec.js` exists from before this session but, like all
-      Playwright specs, was not run here).
+- [x] **Browser-driven E2E now actually ran this session, correcting the earlier note below that
+      no live-browser verification tool was available.** `npm run test:e2e` runs genuinely
+      (Playwright + a real Chromium browser against the local Supabase stack); it was simply never
+      invoked in earlier passes. Full run: 46/46 passing on both `chromium-desktop` and
+      `mobile-viewport`, including `tests/e2e/accessibility.spec.js`'s two axe-core scans -- so
+      the accessibility item below is also now genuinely covered, not still unperformed. One
+      failure on the first run (an `admin.spec.js` locator made ambiguous by this session's own
+      lesson-granularity split) was found and fixed; see docs/SECURITY.md's "Browser-driven E2E
+      verification actually ran this session" section.
+- [x] Accessibility (keyboard nav, touch, color contrast): the existing `tests/e2e/
+      accessibility.spec.js` axe-core scans (lesson exercise screen, lesson-results view) now
+      actually ran, on both viewports, with no serious violations -- see the E2E item above.
+      Manual keyboard-only navigation and color-contrast review beyond what axe-core's automated
+      checks cover has still not been performed.
 
 ## Phase 12 -- documentation and release readiness
 
@@ -593,3 +597,22 @@ a "competency-based learning session," or should be split into smaller, more foc
   Items 5 and 7 of that governing message (the full interface redesign and the remaining
   auth/assessment/progression requirements) remain open; item 8 (Playwright) has not yet been
   attempted this pass.
+- 2026-12-20: Acted on item 8 of that governing message: "Perform browser-based testing using the
+  repository's existing Playwright tooling where the execution environment permits." It permits --
+  ran the full `npm run test:e2e` suite (46 tests, `chromium-desktop` + `mobile-viewport`) against
+  a fresh local Supabase instance. First run: 45/46 passed; the one failure was a genuine
+  regression from this session's own lesson-granularity split -- `tests/e2e/admin.spec.js`'s
+  content-publishing test's locator became ambiguous once week 7's module had two
+  independently-"published" lessons instead of one. Fixed the test (scoped the assertion to the
+  module's own status button). While reviewing item 7 (remaining authentication requirements),
+  found a genuine gap: no in-app way to change a password without the full forgot-password email
+  round trip. Added a "Password" card to Settings with current-password re-verification before
+  the change, plus a stable `aria-label` on the account-menu dropdown so "Log out" is reliably
+  testable on mobile. New e2e test confirms the old password stops working and the new one logs
+  in, on both viewports. Final run: **46/46 passing** (48 tests total with the new one added).
+  Verified: fresh `npx supabase db reset`, 26 files/159/159 unit+integration tests, lint clean,
+  build succeeds. See docs/SECURITY.md's "Browser-driven E2E verification actually ran this
+  session, and found a real regression" section.
+  Item 5 of that governing message (the full interface redesign) remains open; item 7's broader
+  scope (invitation/assessment/progression/retention requirements beyond the one authentication
+  gap found and fixed here) has not been exhaustively re-audited.

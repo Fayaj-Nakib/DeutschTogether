@@ -56,11 +56,18 @@ test("an admin can view metrics, publish content, and manage resources", async (
   // week 7's topic title identifies this row instead.
   const week7Row = page.locator("div.rounded-md.border.p-2", { hasText: "Directions and city navigation" });
   const CYCLE = ["planned", "draft", "published"];
+  // The module's own status button is the first button in the row, before
+  // any of its lessons' own status buttons. Since the lesson-granularity
+  // split (see docs/SECURITY.md's "Lesson granularity" section) this
+  // module now has two lessons, each independently "published" -- so
+  // asserting on text found *anywhere* in the row is no longer unique
+  // (both lessons' badges can read "published" at once). Assert on the
+  // module's own status button directly instead.
   const statusButton = week7Row.getByRole("button").first();
   const current = (await statusButton.textContent()).trim();
   const next = CYCLE[(CYCLE.indexOf(current) + 1) % CYCLE.length];
   await statusButton.click();
-  await expect(week7Row.getByText(next, { exact: true })).toBeVisible();
+  await expect(statusButton.getByText(next, { exact: true })).toBeVisible();
 
   // Resources: create then delete one.
   await page.getByRole("tab", { name: "Resources" }).click();
