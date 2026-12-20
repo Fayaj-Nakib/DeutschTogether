@@ -408,9 +408,14 @@ This document is Phase A. The phases that follow, each a separate, reviewable un
   path now feeds every exercise attempt into the competency evidence ledger
   (`src/lib/queries/curriculum.js`'s `syncCompetencyEvidenceForAttempt`), not just the database RPCs
   in isolation -- see `docs/SECURITY.md`'s "Competency evidence wiring" section, including a real
-  bug this found and fixed (`00037`). Still ahead: wiring `record_partner_assessment` into an actual
-  partner-practice UI (none exists yet), and replacing `lesson_progress`'s single-lesson-score
-  mastery gate itself with the competency-coverage model, rather than computing both in parallel.
+  bug this found and fixed (`00037`). "Independent evidence" was then tightened to mean genuinely
+  distinct demonstrations rather than repeated identical submissions: `00038` counts distinct
+  `exercise_id`/`practice_session_id` toward the `'demonstrated'`/`'verified'` thresholds, so
+  retrying the same exercise twice no longer counts as two independent pieces of evidence -- see
+  `docs/SECURITY.md`'s "Genuinely independent evidence" section. Still ahead: wiring
+  `record_partner_assessment` into an actual partner-practice UI (none exists yet), and replacing
+  `lesson_progress`'s single-lesson-score mastery gate itself with the competency-coverage model,
+  rather than computing both in parallel.
 - **Phase F -- UI propagation.** Carry the new model through the planner, dashboard, learn page,
   landing page, and mobile experience, so a learner sees competency progress, not just a lesson
   list, and the planner recommends by competency gap, not only by the next unopened lesson.

@@ -19,7 +19,7 @@ describe.skipIf(skip)("Competency framework (evidence ledger + derived progress)
   let a1LevelId;
   let courseId, lessonId;
   let compObjective, compSelfOnly, compMix, compVerify, compUngraded;
-  let exCorrect, exMix, exUngraded;
+  let exCorrect, exCorrect2, exMix, exUngraded;
   let groupId, sessionId;
 
   beforeAll(async () => {
@@ -99,6 +99,25 @@ describe.skipIf(skip)("Competency framework (evidence ledger + derived progress)
     if (exError) throw exError;
     exCorrect = ex.id;
 
+    const { data: ex2, error: ex2Error } = await admin
+      .from("exercises")
+      .insert({
+        lesson_id: lessonId,
+        skill: "grammar",
+        type: "multiple_choice",
+        stage: "guided_practice",
+        prompt: "Test prompt (second, distinct exercise for the same competency)",
+        content: { question: "Test 2?", options: ["a", "b"] },
+        correct_answer: { index: 0 },
+        points: 10,
+        sort_order: 4,
+        status: "published",
+      })
+      .select()
+      .single();
+    if (ex2Error) throw ex2Error;
+    exCorrect2 = ex2.id;
+
     const { data: exM, error: exMError } = await admin
       .from("exercises")
       .insert({
@@ -138,6 +157,7 @@ describe.skipIf(skip)("Competency framework (evidence ledger + derived progress)
 
     await admin.from("exercise_competencies").insert([
       { exercise_id: exCorrect, competency_id: compObjective },
+      { exercise_id: exCorrect2, competency_id: compObjective },
       { exercise_id: exMix, competency_id: compMix },
       { exercise_id: exUngraded, competency_id: compUngraded },
     ]);
@@ -199,7 +219,7 @@ describe.skipIf(skip)("Competency framework (evidence ledger + derived progress)
     expect(tagWriteError).toBeTruthy();
   });
 
-  it("sync_objective_evidence derives one evidence row per attempt and reaches 'demonstrated' only after two independent successes", async () => {
+  it("sync_objective_evidence derives one evidence row per attempt, but two successes on the SAME exercise never reach 'demonstrated'", async () => {
     const attempt1 = await submitCorrectAttempt(userA.client, exCorrect, 0);
     const { data: rows1, error: err1 } = await userA.client.rpc("sync_objective_evidence", { p_exercise_attempt_id: attempt1.id });
     expect(err1).toBeNull();
@@ -207,12 +227,24 @@ describe.skipIf(skip)("Competency framework (evidence ledger + derived progress)
     expect(progress1.status).toBe("practiced");
     expect(progress1.objective_evidence_count).toBe(1);
 
+    // A retry of the exact same exercise: a second successful row exists,
+    // but it is not a genuinely different demonstration, so the
+    // competency must still be capped at 'practiced', not 'demonstrated'.
     const attempt2 = await submitCorrectAttempt(userA.client, exCorrect, 0);
     const { data: rows2, error: err2 } = await userA.client.rpc("sync_objective_evidence", { p_exercise_attempt_id: attempt2.id });
     expect(err2).toBeNull();
     const progress2 = rows2.find((r) => r.competency_id === compObjective);
-    expect(progress2.status).toBe("demonstrated");
+    expect(progress2.status).toBe("practiced");
     expect(progress2.objective_evidence_count).toBe(2);
+  });
+
+  it("reaches 'demonstrated' once a SECOND, genuinely different tagged exercise is also answered correctly", async () => {
+    const attempt3 = await submitCorrectAttempt(userA.client, exCorrect2, 0);
+    const { data: rows3, error: err3 } = await userA.client.rpc("sync_objective_evidence", { p_exercise_attempt_id: attempt3.id });
+    expect(err3).toBeNull();
+    const progress3 = rows3.find((r) => r.competency_id === compObjective);
+    expect(progress3.status).toBe("demonstrated");
+    expect(progress3.objective_evidence_count).toBe(3); // two on exCorrect + one on exCorrect2
   });
 
   it("produces no evidence for an ungraded (subjective) exercise attempt, without erroring", async () => {

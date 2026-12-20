@@ -725,6 +725,38 @@ as a non-success yet still correctly reaches `'practiced'` (the bug above, confi
 suite after this pass: `npx vitest run` -- 17 files, **118/118** passing (114 before this pass).
 `npx eslint .` -- clean. `npm run build` succeeds. Nothing applied to the hosted project.
 
+## Genuinely independent evidence (2026-12-20)
+
+User instruction, not a self-found bug: "independent evidence" must mean genuinely different,
+meaningful demonstrations, not repeated submissions of the identical exercise. Before this fix,
+`recompute_competency_progress()`/`_for()` counted *evidence rows*, not distinct *sources*: a
+learner who retried the same multiple-choice exercise twice and got it right both times produced
+two `competency_evidence` rows and reached `'demonstrated'` (the two-or-more-independent-successes
+threshold) without ever doing anything different. That is not independent evidence by any
+reasonable reading of the term, and it defeats the point of requiring multiple demonstrations.
+
+`00038_genuinely_independent_evidence.sql` fixes this:
+- `competency_evidence` gains a nullable `exercise_id` column (backfilled from the linked
+  `exercise_attempts` row for existing objective evidence), so independence can be judged by
+  *which exercise* produced the evidence, not just how many rows exist.
+- `recompute_competency_progress()`/`_for()` now count `count(distinct exercise_id)` for
+  successful `objective` evidence and `count(distinct practice_session_id)` for successful
+  `partner_assessed` evidence, and sum those (plus `professionally_assessed`, which already only
+  needs one) for the `'demonstrated'`/`'verified'` threshold. Retrying the same exercise, or being
+  assessed twice in the same practice session, no longer inflates the count. The plain
+  `*_evidence_count` display columns (total submissions, for the learner's own information) are
+  unchanged -- only the status-ladder threshold now requires distinctness.
+- `sync_objective_evidence()` populates the new `exercise_id` column on every insert going forward.
+
+**Testing**: both `tests/integration/competency-framework.test.js` and
+`tests/integration/competency-evidence-wiring.test.js` were updated to add a second, genuinely
+distinct tagged exercise fixture and assert the corrected behavior -- two attempts at the *same*
+exercise now correctly stay at `'practiced'`, and a *second distinct* exercise is required to reach
+`'demonstrated'`. (Before this fix those tests had asserted the old, incorrect behavior; they were
+wrong in the same way the code was.) `npx supabase db reset` -- clean. Full suite: `npx vitest run`
+-- 17 files, **119/119** passing. `npx eslint .` -- clean. `npm run build` -- succeeds, exit 0.
+Nothing applied to the hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

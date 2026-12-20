@@ -21,7 +21,7 @@ describe.skipIf(skip)("Competency evidence wiring (src/lib/queries/curriculum.js
   const admin = adminClient();
   let userA;
   let courseId, lessonId, compObjective, compSubjective;
-  let exObjective, exSubjective;
+  let exObjective, exObjective2, exSubjective;
 
   beforeAll(async () => {
     userA = await createSignedInUser(admin, { displayName: "Evidence Wiring Tester" });
@@ -83,6 +83,25 @@ describe.skipIf(skip)("Competency evidence wiring (src/lib/queries/curriculum.js
     if (exOError) throw exOError;
     exObjective = exO.id;
 
+    const { data: exO2, error: exO2Error } = await admin
+      .from("exercises")
+      .insert({
+        lesson_id: lessonId,
+        skill: "grammar",
+        type: "multiple_choice",
+        stage: "guided_practice",
+        prompt: "Test prompt (second, distinct exercise)",
+        content: { question: "Test 2?", options: ["a", "b"] },
+        correct_answer: { index: 0 },
+        points: 10,
+        sort_order: 3,
+        status: "published",
+      })
+      .select()
+      .single();
+    if (exO2Error) throw exO2Error;
+    exObjective2 = exO2.id;
+
     const { data: exS, error: exSError } = await admin
       .from("exercises")
       .insert({
@@ -103,6 +122,7 @@ describe.skipIf(skip)("Competency evidence wiring (src/lib/queries/curriculum.js
 
     await admin.from("exercise_competencies").insert([
       { exercise_id: exObjective, competency_id: compObjective },
+      { exercise_id: exObjective2, competency_id: compObjective },
       { exercise_id: exSubjective, competency_id: compSubjective },
     ]);
   }, 30000);
@@ -128,10 +148,16 @@ describe.skipIf(skip)("Competency evidence wiring (src/lib/queries/curriculum.js
     expect(exercise.exercise_competencies.map((t) => t.competency_id)).toEqual([compObjective]);
   });
 
-  it("an auto-graded exercise attempt reaches 'demonstrated' after two correct submissions through the real query-layer path", async () => {
+  it("stays 'practiced' after retrying the SAME exercise, and only reaches 'demonstrated' once a second, distinct exercise is also correct", async () => {
     const detail = await getLessonDetail(userA.client, lessonId, userA.userId);
-    const exercise = detail.exercises.find((e) => e.id === exObjective);
+    const exercise1 = detail.exercises.find((e) => e.id === exObjective);
+    const exercise2 = detail.exercises.find((e) => e.id === exObjective2);
+    const result = { gradable: true, isCorrect: true, score: 10, maxScore: 10, assessmentMethod: "auto" };
 
+    // Two correct submissions of the exact same exercise -- not a
+    // genuinely different demonstration, per the explicit requirement
+    // that independent evidence means different performances, not
+    // repeated submissions of an identical exercise.
     for (let i = 0; i < 2; i += 1) {
       const attempt = await recordAttempt(userA.client, {
         userId: userA.userId,
@@ -141,10 +167,19 @@ describe.skipIf(skip)("Competency evidence wiring (src/lib/queries/curriculum.js
         score: 10,
         gradedBy: "auto",
       });
-      const result = { gradable: true, isCorrect: true, score: 10, maxScore: 10, assessmentMethod: "auto" };
-      await syncCompetencyEvidenceForAttempt(userA.client, { exercise, attempt, result });
+      await syncCompetencyEvidenceForAttempt(userA.client, { exercise: exercise1, attempt, result });
     }
+    expect(await competencyStatus(compObjective)).toBe("practiced");
 
+    const attempt2 = await recordAttempt(userA.client, {
+      userId: userA.userId,
+      exerciseId: exObjective2,
+      response: { index: 0 },
+      isCorrect: true,
+      score: 10,
+      gradedBy: "auto",
+    });
+    await syncCompetencyEvidenceForAttempt(userA.client, { exercise: exercise2, attempt: attempt2, result });
     expect(await competencyStatus(compObjective)).toBe("demonstrated");
   });
 
