@@ -7,7 +7,7 @@ work this file marks done; re-verify it instead if something seems off.
 Status markers: `[x]` done and verified, `[~]` partially done (see note), `[ ]` not started,
 `[blocked]` needs something outside this session's authority (hosted DB, DNS, real email, etc.).
 
-Last updated: 2026-12-20, mid-session, after commits through `15326d2`.
+Last updated: 2026-12-20, mid-session, after commits through `6dca05e`.
 
 ## Baseline (section 3 of the brief)
 
@@ -304,16 +304,23 @@ a "competency-based learning session," or should be split into smaller, more foc
 
 ## Phase 11 -- comprehensive end-to-end verification
 
-- [x] `npx supabase db reset` clean on every schema change this session.
-- [x] Full unit+integration suite: 119/119 passing as of `85d6b4c`.
-- [x] `npx eslint .` clean.
-- [x] `npm run build` succeeds.
+- [x] `npx supabase db reset` clean on every schema/content change this session.
+- [x] Full unit+integration suite: 23 files, **144/144** passing as of `6dca05e` (re-run twice to
+      confirm stability after fixing a flaky parallel-worker test-email collision -- see Phase 5
+      above).
+- [x] `npx eslint .` clean as of every commit this session.
+- [x] `npm run build` succeeds as of every commit this session (19 routes).
+- [x] `npm audit`: 0 vulnerabilities, run this session.
 - [ ] **No browser-driven E2E test (Playwright or otherwise) has been run this session.** No
       verification tool for live browser interaction is available in this environment; this is an
       explicitly unverified area per the brief's own instruction ("never substitute a successful
-      static build for actual browser verification") -- recorded here, not glossed over.
-- [ ] Accessibility (keyboard nav, touch, color contrast) verification: not performed.
-- [ ] Dependency audit (`npm audit` or equivalent): not run this session.
+      static build for actual browser verification") -- recorded here, not glossed over. Two
+      Playwright specs (`admin.spec.js`, `assessments.spec.js`) were updated this session to match
+      title-text changes made in Phase 8's calendar-week-framing fix, so they don't silently start
+      failing whenever someone does run them next, but that is a text-correctness edit, not a run.
+- [ ] Accessibility (keyboard nav, touch, color contrast) verification: not performed this session
+      (an existing `tests/e2e/accessibility.spec.js` exists from before this session but, like all
+      Playwright specs, was not run here).
 
 ## Phase 12 -- documentation and release readiness
 
