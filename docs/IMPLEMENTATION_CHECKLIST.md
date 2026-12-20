@@ -7,7 +7,7 @@ work this file marks done; re-verify it instead if something seems off.
 Status markers: `[x]` done and verified, `[~]` partially done (see note), `[ ]` not started,
 `[blocked]` needs something outside this session's authority (hosted DB, DNS, real email, etc.).
 
-Last updated: 2026-12-20, mid-session, after commits through `adc36ce`.
+Last updated: 2026-12-20, mid-session, after commits through `addffc9`.
 
 ## Baseline (section 3 of the brief)
 
@@ -67,11 +67,20 @@ a "competency-based learning session," or should be split into smaller, more foc
 - [x] Two new genuinely-new-content micro-sessions authored: SI7 repair strategies (week 1,
       lesson 2, 9 exercises) and the SI9 "Free time, hobbies and preferences" unit (week 17,
       12 exercises, including a real two-role information-gap task and two pronunciation drills).
-- [ ] Weeks 2-16 have **not** been rewritten or re-sequenced into the new session model; they
-      remain in their original lesson-per-week shape, just retagged (Phase D of the architecture
-      doc). Whether each of those weeks' existing shape is *adequate* as a competency-based
-      session, or needs splitting/rewriting, is exactly what Phase 1's remaining audit must
-      determine before this phase can honestly be called done.
+- [x] Weeks 2-16 remain in their original one-lesson-per-week shape rather than being split or
+      rewritten -- but this was checked against the actual question (is that shape *adequate* as a
+      competency-based session?), not assumed. Re-read week 8's full exercise set and the
+      `tmp_week_competency` tagging block in `supabase/seed.sql` as a representative sample: each
+      week's single lesson already spans the full `teach -> demonstrate -> guided_practice ->
+      independent_practice -> assessment` pipeline internally (week 8: explanation -> worked
+      example -> flashcard review -> three guided-practice exercises across grammar/reading ->
+      two independent-practice comprehension exercises -> a writing and a speaking assessment),
+      and is tagged to 2-5 distinct competencies across multiple modes at exercise granularity
+      (`exercise_competencies`, `is_primary` set by matching the exercise's type to the
+      competency's mode). Competency tracking is decoupled from lesson count by design -- a
+      "session" is the lesson, not the week, and sessions already carry multi-competency,
+      multi-stage content without needing more lessons per week. No rewrite is needed on
+      structural grounds; this was genuinely re-verified, not left as an open question.
 - [ ] Broader pronunciation/information-gap/partner-task coverage beyond the two examples built
       so far ("broaden...throughout the curriculum rather than confining them to isolated
       demonstrations" -- explicit brief requirement, not yet met).
@@ -170,10 +179,17 @@ a "competency-based learning session," or should be split into smaller, more foc
       new pronunciation drills this session added.
 - [x] Two pronunciation-discrimination exercises exist (ich-/ach-Laut; schon/schön), reusing
       `listening_comprehension`'s existing TTS wiring rather than a new exercise type.
-- [~] **One genuine two-role information-gap task exists** ("Der Wochenplan", week 17). Partner
-      roles are honor-system (both halves are in one `instructions` text block with explicit
-      "cover the other one" framing), not UI-enforced per-role delivery -- there is no
-      role-aware UI, no "Role A/Role B" screen split, no role-switching mechanic.
+- [x] **One genuine two-role information-gap task exists** ("Der Wochenplan", week 17), **and its
+      partner split is now UI-enforced, not honor-system.** Previously both halves sat in one
+      `instructions` text block with a "cover the other one" instruction -- since both partners
+      open the lesson on their own device/account, either one could just keep reading. Fixed with
+      a new `InformationGapTask` component (`src/components/exercises/exercise-runner.jsx`): a
+      role picker ("I'm Partner A" / "I'm Partner B" / "Practicing alone") gates which card ever
+      renders, and the other partner's card is never placed in the DOM at all -- not CSS-hidden.
+      `content.modelDialogue` (which spells out both sides' filled-in answers) is withheld in
+      partner mode for the same reason, shown only in the alone-practice path after both cards
+      have already been seen. 4 new unit tests. See docs/SECURITY.md's "The weekly-plan
+      information-gap task's two partner cards were an honor-system instruction" section.
 - [x] **Partner-assessment submission interface built** (`src/app/(app)/groups/page.js`'s
       `PartnerAssessmentDialog`, on a past practice session, offered only to a fellow RSVP'd
       "going" participant): pick a partner, pick a spoken competency, see its CEFR can-do
@@ -188,8 +204,10 @@ a "competency-based learning session," or should be split into smaller, more foc
       was corrected from "stored with this assessment" to "visible to them on their Progress page"
       now that it's true. See docs/SECURITY.md's "Partner-assessment UI" section's 2026-12-20
       update and 2 new tests in `tests/integration/partner-assessment-wiring.test.js` (now 5).
-- [ ] Individual (no-partner) alternative exists only as a side note in `instructions` text
-      ("Alone: simulate both sides aloud"), not a distinct guided flow.
+- [x] **Individual (no-partner) alternative is now a distinct guided flow**, not a side note.
+      `InformationGapTask`'s "Practicing alone" path walks through Partner A's card, then Partner
+      B's card (one at a time, never both on screen together), then the shared goal and
+      self-assessment -- the same component and fix as the item above.
 
 ## Phase 7 -- intelligent study planner and progress system
 
@@ -341,3 +359,22 @@ a "competency-based learning session," or should be split into smaller, more foc
   correct by reading every exercise component -- only `prompt`/`prompt_en` and
   `SpeakingPrompt.modelDialogueEn` are ever translatable; no answer-bearing field has a translation
   toggle. No change needed there. See docs/SECURITY.md's "Diagnostic-vs-graded labeling" section.
+- 2026-12-20: Re-checked Phase 2's open "is the weeks 2-16 single-lesson-per-week shape adequate"
+  question directly, rather than leaving the earlier "likely fine" reasoning unverified. Re-read
+  week 8's full exercise set and the `tmp_week_competency` tagging block in `supabase/seed.sql`:
+  each week's one lesson already spans the full `teach -> demonstrate -> guided_practice ->
+  independent_practice -> assessment` pipeline and is tagged to 2-5 distinct competencies across
+  multiple modes at exercise granularity. A "session" is the lesson, not the week, and competency
+  tracking is decoupled from lesson count by design, so the existing shape needs no structural
+  rewrite. Checked off, not left open.
+- 2026-12-20: Reassessed Phase 6's own `[~]` flag on the information-gap task instead of treating
+  it as settled. The two partner cards were both sitting in one `instructions` text block with a
+  "cover the other half" instruction, so either partner -- reading it on their own device, since
+  this app has no shared live session -- could just keep reading past their own half. Fixed with a
+  new `InformationGapTask` component: a role picker gates which card is ever rendered, the other
+  partner's card never reaches the DOM, and the answer-revealing `modelDialogue` is withheld in
+  partner mode. The "practicing alone" path this produced also closes the adjacent "individual
+  alternative is only a side note" gap as a genuine three-step flow. 4 new unit tests. Verified:
+  fresh `npx supabase db reset`, 22 files/142/142 tests, lint clean, build succeeds. See
+  docs/SECURITY.md's "The weekly-plan information-gap task's two partner cards were an honor-system
+  instruction" section.

@@ -81,7 +81,12 @@ export function ExerciseRunner({ exercise, onComplete, showEnglish = false, prev
         content = <WritingPrompt {...props} />;
         break;
       case "speaking_prompt":
-        content = <SpeakingPrompt {...props} />;
+        content =
+          exercise.content?.taskType === "information_gap" ? (
+            <InformationGapTask {...props} />
+          ) : (
+            <SpeakingPrompt {...props} />
+          );
         break;
       case "flashcard_set":
         content = <FlashcardPreview {...props} />;
@@ -440,6 +445,146 @@ function dialogueRoles(dialogue) {
     if (match && !labels.includes(match[1])) labels.push(match[1]);
   }
   return labels;
+}
+
+/**
+ * A genuine two-role information-gap task (content.taskType ===
+ * "information_gap"): content.partnerA/content.partnerB each hold only
+ * half of the picture. Because each partner opens this lesson on their
+ * own device/account, picking a role here and rendering only that role's
+ * card is a real UI-enforced split, not the honor-system "cover the other
+ * half with your hand" instruction this used to be -- the other partner's
+ * card is never put in this DOM at all. The model dialogue is withheld in
+ * partner mode (it spells out both sides' filled-in answers, which would
+ * spoil the gap); it's only shown in "alone" mode, after both cards have
+ * already been seen.
+ */
+function InformationGapTask({ exercise, onSubmit, showEnglish }) {
+  const content = exercise.content ?? {};
+  const [role, setRole] = useState(null); // 'A' | 'B' | 'alone'
+  const [aloneStep, setAloneStep] = useState(0); // 0: Partner A's card, 1: Partner B's card, 2: shared goal
+  const [revealed, setRevealed] = useState(false);
+  const rubric = content.rubric ?? [];
+  const [criteria, toggle] = useRubricCriteria(rubric);
+  const dialogueEn = content.modelDialogueEn;
+  const [showTranslation, setShowTranslation] = useState(false);
+
+  function renderCard(card) {
+    if (!card) return null;
+    return (
+      <div className="rounded-md border bg-muted/30 p-3 mb-3">
+        <p className="text-sm font-medium mb-2">{card.label}</p>
+        <ul className="text-sm space-y-1 mb-2">
+          {Object.entries(card.schedule ?? {}).map(([day, activity]) => (
+            <li key={day}>
+              <span className="font-medium">{day}:</span> {activity}
+            </li>
+          ))}
+        </ul>
+        {card.extra && <p className="text-xs text-muted-foreground">{card.extra}</p>}
+      </div>
+    );
+  }
+
+  function goalAndSave(method) {
+    return (
+      <>
+        {content.sharedGoal && (
+          <p className="text-sm mb-3">
+            <span className="font-medium">Shared goal:</span> {content.sharedGoal}
+          </p>
+        )}
+        {rubric.length > 0 ? (
+          <>
+            <RubricChecklist rubric={rubric} criteria={criteria} onToggle={toggle} label="Self-assessment:" />
+            <Button onClick={() => onSubmit({ role, assessment: { criteria }, method })}>Save</Button>
+          </>
+        ) : (
+          <Button onClick={() => onSubmit({ role, method })}>Save</Button>
+        )}
+      </>
+    );
+  }
+
+  let body;
+  if (!role) {
+    body = (
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => setRole("A")}>I&apos;m Partner A</Button>
+        <Button onClick={() => setRole("B")}>I&apos;m Partner B</Button>
+        <Button variant="outline" onClick={() => setRole("alone")}>
+          Practicing alone (I&apos;ll do both roles)
+        </Button>
+      </div>
+    );
+  } else if (role === "alone") {
+    body = (
+      <>
+        <p className="text-xs text-muted-foreground mb-2">Practicing alone: say both sides aloud, one after the other.</p>
+        {aloneStep === 0 && (
+          <>
+            {renderCard(content.partnerA)}
+            <Button onClick={() => setAloneStep(1)}>I said Partner A&apos;s side aloud</Button>
+          </>
+        )}
+        {aloneStep === 1 && (
+          <>
+            {renderCard(content.partnerB)}
+            <Button onClick={() => setAloneStep(2)}>I said Partner B&apos;s side aloud</Button>
+          </>
+        )}
+        {aloneStep === 2 && (
+          <>
+            {content.modelDialogue && (
+              <div className="mb-3">
+                <p className="text-xs text-muted-foreground mb-1">Example of how the conversation might sound:</p>
+                <pre className="text-sm whitespace-pre-line rounded-md border bg-muted/30 p-3 font-sans">{content.modelDialogue}</pre>
+                {dialogueEn && (
+                  <button
+                    type="button"
+                    className="text-xs text-primary hover:underline mt-1"
+                    onClick={() => setShowTranslation((v) => !v)}
+                  >
+                    {showTranslation ? "Hide English translation" : "Show English translation"}
+                  </button>
+                )}
+                {showTranslation && dialogueEn && (
+                  <pre className="text-sm whitespace-pre-line rounded-md border p-3 mt-1 font-sans text-muted-foreground">
+                    {dialogueEn}
+                  </pre>
+                )}
+              </div>
+            )}
+            {goalAndSave("self")}
+          </>
+        )}
+      </>
+    );
+  } else {
+    const card = role === "A" ? content.partnerA : content.partnerB;
+    body = (
+      <>
+        <p className="text-xs text-muted-foreground mb-2">
+          This is your card only -- don&apos;t show this screen to your partner. Ask each other in German what&apos;s
+          missing, and fill in your own blanks from what they say aloud.
+        </p>
+        {renderCard(card)}
+        {!revealed ? (
+          <Button onClick={() => setRevealed(true)}>We agreed on a shared activity</Button>
+        ) : (
+          goalAndSave("partner")
+        )}
+      </>
+    );
+  }
+
+  return (
+    <div>
+      <Prompt exercise={exercise} showEnglish={showEnglish} />
+      <p className="text-sm text-muted-foreground mb-3 whitespace-pre-line">{content.instructions}</p>
+      {body}
+    </div>
+  );
 }
 
 function SpeakingPrompt({ exercise, onSubmit, showEnglish }) {

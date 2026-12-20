@@ -264,3 +264,98 @@ describe('ExerciseRunner grading badge', () => {
     expect(screen.queryByText('Graded')).not.toBeInTheDocument();
   });
 });
+
+// Phase 6: a genuine two-role information-gap task used to put both
+// partners' secret cards in the same instructions text, trusting the two
+// people reading it on their own screens to "cover" the half that wasn't
+// theirs. These tests pin down that picking a role now renders only that
+// role's own card, that the other role's card never reaches the DOM at
+// all (not just hidden by CSS), and that the "practicing alone" path
+// still reaches both cards sequentially.
+describe("ExerciseRunner information-gap task", () => {
+  const infoGapExercise = {
+    id: "ex-infogap",
+    type: "speaking_prompt",
+    skill: "speaking",
+    points: 15,
+    prompt: "Partneraufgabe: der Wochenplan.",
+    content: {
+      instructions: "Ask each other about your missing days.",
+      taskType: "information_gap",
+      partnerA: {
+        label: "Partner A's schedule",
+        schedule: { Montag: "Fußball spielen", Mittwoch: "? (frag Partner B)" },
+        extra: "Du magst Fußball nicht so gern.",
+      },
+      partnerB: {
+        label: "Partner B's schedule",
+        schedule: { Montag: "? (frag Partner A)", Mittwoch: "kochen" },
+        extra: "Dein Lieblingshobby ist Schwimmen.",
+      },
+      sharedGoal: "Find one day you could do the same activity together.",
+      modelDialogue: "A: Was machst du am Mittwoch?\nB: Am Mittwoch koche ich.",
+      rubric: ["Asks at least two genuine questions"],
+    },
+  };
+
+  it("shows a role choice first, with neither partner's card rendered yet", () => {
+    renderRunner(infoGapExercise, { onComplete: () => {} });
+    expect(screen.getByRole("button", { name: "I'm Partner A" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "I'm Partner B" })).toBeInTheDocument();
+    expect(screen.queryByText("Partner A's schedule")).not.toBeInTheDocument();
+    expect(screen.queryByText("Partner B's schedule")).not.toBeInTheDocument();
+  });
+
+  it("choosing Partner A renders only Partner A's card -- Partner B's card never reaches the DOM", async () => {
+    const user = userEvent.setup();
+    renderRunner(infoGapExercise, { onComplete: () => {} });
+
+    await user.click(screen.getByRole("button", { name: "I'm Partner A" }));
+
+    expect(screen.getByText("Partner A's schedule")).toBeInTheDocument();
+    expect(screen.getByText("Fußball spielen")).toBeInTheDocument();
+    expect(screen.queryByText("Partner B's schedule")).not.toBeInTheDocument();
+    expect(screen.queryByText("kochen")).not.toBeInTheDocument();
+    // The model dialogue spells out both sides' filled-in answers, so it
+    // must not appear in partner mode -- only in the "practicing alone" path.
+    expect(screen.queryByText(/Am Mittwoch koche ich/)).not.toBeInTheDocument();
+  });
+
+  it("choosing Partner B renders only Partner B's card, and Save submits the role and a partner assessment", async () => {
+    const user = userEvent.setup();
+    const onComplete = vi.fn();
+    renderRunner(infoGapExercise, { onComplete });
+
+    await user.click(screen.getByRole("button", { name: "I'm Partner B" }));
+    expect(screen.getByText("Partner B's schedule")).toBeInTheDocument();
+    expect(screen.queryByText("Partner A's schedule")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "We agreed on a shared activity" }));
+    expect(screen.getByText(/Find one day you could do the same activity together/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    const result = onComplete.mock.calls[0][0];
+    expect(result.response.role).toBe("B");
+    expect(result.assessmentMethod).toBe("partner");
+  });
+
+  it("practicing alone walks through both cards in sequence before reaching the shared goal", async () => {
+    const user = userEvent.setup();
+    renderRunner(infoGapExercise, { onComplete: () => {} });
+
+    await user.click(screen.getByRole("button", { name: "Practicing alone (I'll do both roles)" }));
+    expect(screen.getByText("Partner A's schedule")).toBeInTheDocument();
+    expect(screen.queryByText("Partner B's schedule")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "I said Partner A's side aloud" }));
+    expect(screen.getByText("Partner B's schedule")).toBeInTheDocument();
+    expect(screen.queryByText("Partner A's schedule")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "I said Partner B's side aloud" }));
+    // Both cards have now genuinely been seen, so the model dialogue is safe to show.
+    expect(screen.getByText(/Am Mittwoch koche ich/)).toBeInTheDocument();
+  });
+});

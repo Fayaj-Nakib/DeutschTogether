@@ -1147,6 +1147,57 @@ for `flashcard_set` (and not "Graded"). Full suite: `npx vitest run` -- 22 files
 passing, `npx eslint .` -- clean, `npm run build` -- succeeds. Nothing applied to the hosted
 project.
 
+## The weekly-plan information-gap task's two partner cards were an honor-system instruction, not a UI-enforced split
+
+Continuing the same "reassess, don't just trust an earlier note" pass: Phase 6's checklist item
+already flagged this as `[~]`, not `[x]` -- "Partner roles are honor-system... not UI-enforced
+per-role delivery" -- so it was picked up rather than left alone.
+
+**What was actually wrong**: the week-17 "Der Wochenplan" information-gap exercise
+(`speaking_prompt`, `content.taskType = 'information_gap'`) already stored each partner's secret
+schedule separately in `content.partnerA`/`content.partnerB`, but the exercise's `instructions`
+text dumped *both* cards into one block, with a "--- PARTNER A (cover this if you are Partner B)
+---" header asking the two people reading it to voluntarily not read the other half. Since both
+partners open the same lesson (on their own devices/accounts -- this app has no shared live
+session), whichever role either of them picked, the other partner's full card was still sitting
+in the same paragraph on their own screen. A learner curious enough to keep reading would see the
+"gap" collapse instantly; nothing in the UI actually withheld it.
+
+**What changed**: added `InformationGapTask`, a dedicated component in
+`src/components/exercises/exercise-runner.jsx`, used instead of the generic `SpeakingPrompt` UI
+whenever `content.taskType === "information_gap"`. It asks the learner to pick "I'm Partner A",
+"I'm Partner B", or "Practicing alone (I'll do both roles)" *before* rendering any card content,
+then renders only the chosen partner's `content.partnerA` or `content.partnerB` object -- the
+other partner's card is never placed in that learner's DOM at all, not merely hidden by CSS, so
+there is nothing to inspect or un-hide. `content.instructions` was rewritten to drop the embedded
+per-partner text blocks (now redundant and newly impossible to safely show both of in one place)
+and explain the role picker instead. The exercise's own `explanation` field (a private author
+note, not learner-facing) was updated from "a planned, not-yet-built enhancement... partners are
+trusted to keep their own half genuinely hidden" to describe what is now actually true.
+
+`content.modelDialogue` spells out both sides' filled-in answers (it is a worked example of the
+*finished* exchange), so showing it during partner mode would hand a curious learner the other
+partner's secret schedule through the back door. It is now only shown in the "practicing alone"
+path, and only after both cards have already been shown in sequence -- never in Partner A or
+Partner B mode.
+
+This also closes the adjacent Phase 6 gap ("individual (no-partner) alternative exists only as a
+side note in `instructions` text... not a distinct guided flow"): "Practicing alone" is now a real
+three-step flow (Partner A's card -> Partner B's card -> shared goal and self-assessment), not a
+parenthetical instruction to simulate both sides unaided.
+
+**Testing**: 4 new unit tests in `tests/unit/exercise-runner.test.js` (`describe("ExerciseRunner
+information-gap task", ...)`) confirm: neither card is rendered before a role is chosen; choosing
+Partner A renders only Partner A's card and never puts Partner B's card or the model dialogue in
+the DOM; choosing Partner B renders only Partner B's card and `Save` submits `response.role` plus
+a `"partner"` `assessmentMethod`; and the "practicing alone" path reaches Partner A's card, then
+Partner B's card (with the other never present at the same time), then finally reveals the model
+dialogue once both have genuinely been seen. Full suite after a fresh `npx supabase db reset`:
+`npx vitest run` -- 22 files, **142/142** passing, `npx eslint .` -- clean, `npm run build` --
+succeeds (19 routes). Nothing applied to the hosted project; `supabase/seed.sql` is local seed
+content, not an applied migration, so editing it directly is not a violation of the append-only
+migrations rule.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of
