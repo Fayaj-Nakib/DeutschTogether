@@ -20,27 +20,45 @@ Last updated: 2026-12-20, mid-session, after commits through `85d6b4c`.
 
 - [x] Competency count reconciled: 27 (not 28 or 25) -- `EDUCATIONAL_ARCHITECTURE.md` Section 2a,
       verified against CEFR Companion Volume descriptor scales via live lookup, not memory.
-- [~] **Per-competency coverage audit.** Done in full only for week 1 (both lessons) and the new
-      week 17. Found and fixed: SI9 had zero content anywhere (now has a full lesson); SI7 was
-      tagged onto week 1 but never actually taught (now has a full lesson). Spot-checked SI8
-      (formality register) across weeks 1/4/5/7 -- genuinely taught, not a false tag. **Weeks
-      2-3, 5-16 have not yet been read exercise-by-exercise for the full checklist this phase
-      requires** (explicit teaching, examples, prerequisites, guided practice, independent
-      application, assessment evidence, delayed reinforcement, A1-appropriate difficulty,
-      comprehensible instructions). This is the single largest remaining piece of Phase 1.
-- [ ] **Linguistic accuracy audit** (articles, plurals, conjugation, word order, natural
-      expression, translation accuracy, register, ambiguous questions, wrong answer keys) across
-      all ~175 exercises and ~190 vocabulary rows. Not systematically done; only incidentally
-      checked for the two new lessons (self-authored, so presumed correct, not independently
-      re-checked by a second pass).
-- [ ] Duplicate/low-value exercise identification across weeks 2-16.
-- [ ] Gap matrix document (competency x week x evidence-type coverage table). Not yet written as
-      a standalone artifact; `EDUCATIONAL_ARCHITECTURE.md` Section 2a and this file are the
-      closest approximations so far.
+- [x] **Per-competency coverage audit, read exercise-by-exercise across all 16 original weeks
+      plus the new week 17.** Found and fixed four concrete issues:
+      - SI9 had zero content anywhere (now has a full lesson, week 17).
+      - SI7 was tagged onto week 1 but never actually taught (now has a full lesson, week 1).
+      - SI8 (formality register) spot-checked across weeks 1/4/5/7 -- genuinely taught, no fix
+        needed.
+      - **W4** ("write connected sentences using a connector") was tagged to weeks 6 and 15, but
+        the connector words (zuerst/dann/danach/zuletzt) were not actually taught until week 16 --
+        a genuine prerequisite-sequencing gap (the competency's required skill wasn't taught
+        before it was evidenced). `docs/A1_SYLLABUS.md` had always specified these connectors
+        for the daily-routine unit; `seed.sql` just hadn't caught up. Fixed by adding the four
+        connector words to week 6's vocabulary, weaving them through its teach/demonstrate
+        content, adding one new guided-practice exercise, and requiring one in week 6's and
+        week 15's writing/speaking rubrics -- not a full rewrite, a bounded, additive fix. Week
+        16's revision content is now genuinely revision (reinforcing week 6/15) rather than a
+        first introduction mislabeled as review.
+      - No other grammar, article, conjugation, word-order, translation, or answer-key errors
+        found across weeks 2-16's ~150 exercises and ~150 vocabulary rows in this read-through.
+        This was a careful read, not a mechanical check (no per-sentence native-speaker
+        re-verification tool exists in this environment) -- treat as a strong first pass, not an
+        absolute guarantee of zero remaining errors.
+- [x] **Linguistic accuracy audit** (articles, plurals, conjugation, word order, natural
+      expression, translation accuracy, register, ambiguous questions, wrong answer keys) --
+      read through all 16 original weeks plus week 17 this session. No errors found beyond the
+      W4 sequencing gap above. Not a substitute for qualified-teacher review (see
+      `docs/IMPLEMENTATION_CHECKLIST.md`'s Phase 12 note on that) -- a careful AI read-through,
+      not a certified linguistic audit.
+- [x] Duplicate/low-value exercise check: no outright duplicate or low-value exercises found in
+      this read-through (weeks 2-16 each have a consistent 10-11 exercise shape: teach,
+      demonstrate, flashcard_set, 3 guided-practice, reading/listening comprehension, writing,
+      speaking, occasionally a second independent speaking task -- no filler identified).
+- [ ] Gap matrix document (competency x week x evidence-type coverage table) as a standalone
+      artifact. Not written separately; this file plus `EDUCATIONAL_ARCHITECTURE.md` Section 2a
+      and the `exercise_competencies` table itself (queryable directly) serve this purpose today.
 
-**Next action for Phase 1**: read weeks 2-16 systematically (seed.sql content + any exercises
-added since), building the gap matrix as it goes, fixing concrete errors found rather than just
-cataloguing them.
+**Phase 1 is now substantially done** for the original 16-week curriculum plus week 17. What
+remains is lower-value at this point: a standalone gap-matrix document, and the structural
+question Phase 2 must answer -- whether each week's existing single-lesson shape is adequate as
+a "competency-based learning session," or should be split into smaller, more focused sessions.
 
 ## Phase 2 -- final curriculum architecture and content transition
 
@@ -185,3 +203,11 @@ cataloguing them.
   toward `'practiced'`, contradicting its own documented definition. Fixed in `00037`.
 - 2026-12-20: Two attempts at the identical exercise counted as two *independent* pieces of
   evidence toward `'demonstrated'`. Fixed in `00038`.
+- 2026-12-20: Full read-through of weeks 2-16's existing content (previously only week 1 and the
+  new week 17 had been read). Found W4 ("write connected sentences using a connector") tagged to
+  weeks 6 and 15, but the connector words (zuerst/dann/danach/zuletzt) weren't actually taught
+  until week 16 -- a prerequisite-sequencing gap. `docs/A1_SYLLABUS.md` had always specified these
+  connectors for the daily-routine unit; `seed.sql` hadn't caught up. Fixed by moving the
+  connectors' first introduction to week 6, reinforcing in week 15, with week 16 now genuine
+  revision instead of a disguised first introduction. No other grammar/accuracy errors found in
+  this pass across weeks 2-16.

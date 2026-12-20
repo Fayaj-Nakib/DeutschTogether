@@ -803,27 +803,31 @@ begin
     (v_lang_id, 'abends', null, null, 'in the evening', 'Abends lese ich gern.', 'In the evening I like to read.', v_a1_id, v_lesson),
     (v_lang_id, 'der Tag', null, 'die Tage', 'day', 'Heute ist ein schöner Tag.', 'Today is a nice day.', v_a1_id, v_lesson),
     (v_lang_id, 'die Woche', null, 'die Wochen', 'week', 'Die Woche hat sieben Tage.', 'The week has seven days.', v_a1_id, v_lesson),
-    (v_lang_id, 'das Wochenende', null, 'die Wochenenden', 'weekend', 'Am Wochenende schlafe ich lange.', 'On the weekend I sleep in.', v_a1_id, v_lesson);
+    (v_lang_id, 'das Wochenende', null, 'die Wochenenden', 'weekend', 'Am Wochenende schlafe ich lange.', 'On the weekend I sleep in.', v_a1_id, v_lesson),
+    (v_lang_id, 'zuerst', null, null, 'first (sequencing connector)', 'Zuerst stehe ich auf.', 'First I get up.', v_a1_id, v_lesson),
+    (v_lang_id, 'dann', null, null, 'then (sequencing connector)', 'Dann frühstücke ich.', 'Then I have breakfast.', v_a1_id, v_lesson),
+    (v_lang_id, 'danach', null, null, 'after that (sequencing connector)', 'Danach fahre ich zur Arbeit.', 'After that I drive to work.', v_a1_id, v_lesson),
+    (v_lang_id, 'zuletzt', null, null, 'finally / last (sequencing connector)', 'Zuletzt gehe ich schlafen.', 'Finally I go to sleep.', v_a1_id, v_lesson);
 
   insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
   values
-  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: separable verbs and telling the time', null,
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: separable verbs, telling the time, and sequencing a routine', null,
     jsonb_build_object(
-      'body', 'Separable verbs like "aufstehen" (to get up) split in a main clause: the prefix ("auf") detaches and moves to the very end of the sentence, while the core verb ("stehe") stays in position two -- "Ich stehe um sieben Uhr auf." Time of day is stated with "um ... Uhr" ("at ... o''clock"), and parts of the day use adverbs ending in "-s": morgens, mittags, abends.',
+      'body', 'Separable verbs like "aufstehen" (to get up) split in a main clause: the prefix ("auf") detaches and moves to the very end of the sentence, while the core verb ("stehe") stays in position two -- "Ich stehe um sieben Uhr auf." Time of day is stated with "um ... Uhr" ("at ... o''clock"), and parts of the day use adverbs ending in "-s": morgens, mittags, abends. To connect several steps of a routine into one flowing description rather than a list of disconnected sentences, German uses a small set of sequencing connectors: "zuerst" (first), "dann" (then), "danach" (after that), "zuletzt" (finally) -- each one, like other time expressions, can start the sentence and send the verb straight after it into position two: "Zuerst stehe ich auf. Dann frühstücke ich."',
       'examples', jsonb_build_array(
         jsonb_build_object('de', 'Ich stehe um sieben Uhr auf.', 'en', 'I get up at seven o''clock. ("auf" moves to the end)'),
-        jsonb_build_object('de', 'Wie spät ist es?', 'en', 'What time is it?'),
+        jsonb_build_object('de', 'Zuerst stehe ich auf. Dann frühstücke ich.', 'en', 'First I get up. Then I have breakfast. (connectors link the steps)'),
         jsonb_build_object('de', 'Abends lese ich gern.', 'en', 'In the evening I like to read.')
       )
     ), null, null, 0, 1, 'published'),
 
   (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: a daily routine', null,
     jsonb_build_object(
-      'worked_example', E'Mein Tag\nIch stehe um sieben Uhr auf. Morgens frühstücke ich und trinke Kaffee. Ich arbeite von neun bis fünf. Abends koche ich und lese ein bisschen. Ich gehe um elf Uhr schlafen.',
+      'worked_example', E'Mein Tag\nZuerst stehe ich um sieben Uhr auf. Dann frühstücke ich und trinke Kaffee. Danach arbeite ich von neun bis fünf. Abends koche ich und lese ein bisschen. Zuletzt gehe ich um elf Uhr schlafen.',
       'notes', jsonb_build_array(
         '"Ich stehe ... auf" and "Ich gehe ... schlafen" both show a verb part sent to the end of the clause.',
         '"von neun bis fünf" (from nine to five) is the pattern for a time range.',
-        'Each sentence anchors one part of the day: morgens, then the workday, then abends -- a simple chronological structure to reuse when writing your own.'
+        '"Zuerst", "Dann", "Danach" and "Zuletzt" open four of the five sentences and connect them into one sequence -- each sends the conjugated verb straight after it, the same position-two rule as any other sentence opener.'
       )
     ), null, null, 0, 2, 'published'),
 
@@ -843,39 +847,44 @@ begin
     jsonb_build_object('words', jsonb_build_array('Ich', 'frühstücke', 'um', 'acht', 'Uhr.')),
     jsonb_build_object('sentence', 'Ich frühstücke um acht Uhr.'), null, 10, 6, 'published'),
 
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: ___ stehe ich auf. ___ frühstücke ich. (zuerst, dann)', 'Complete: ___ I get up. ___ I have breakfast. (first, then)',
+    jsonb_build_object('sentence', '___ stehe ich auf. ___ frühstücke ich.', 'hint', 'zuerst ... dann'),
+    jsonb_build_object('accepted', jsonb_build_array('Zuerst ... Dann', 'zuerst ... dann', 'Zuerst ... dann', 'zuerst ... Dann')),
+    '"Zuerst" and "dann" are sequencing connectors: each opens its sentence and sends the conjugated verb straight after it into position two.', 10, 7, 'published'),
+
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Tagesablauf und beantworte die Fragen.', 'Read the daily routine and answer the questions.',
     jsonb_build_object(
-      'passage', E'Mein Tag\nIch stehe um sieben Uhr auf. Morgens frühstücke ich und trinke Kaffee. Ich arbeite von neun bis fünf. Abends koche ich und lese ein bisschen. Ich gehe um elf Uhr schlafen.',
+      'passage', E'Mein Tag\nZuerst stehe ich um sieben Uhr auf. Dann frühstücke ich und trinke Kaffee. Danach arbeite ich von neun bis fünf. Abends koche ich und lese ein bisschen. Zuletzt gehe ich um elf Uhr schlafen.',
       'questions', jsonb_build_array(
         jsonb_build_object('q', 'Um wie viel Uhr steht die Person auf?', 'options', jsonb_build_array('sieben Uhr', 'neun Uhr', 'elf Uhr'), 'answerIndex', 0),
-        jsonb_build_object('q', 'Was macht die Person abends?', 'options', jsonb_build_array('arbeiten', 'frühstücken', 'kochen und lesen'), 'answerIndex', 2)
+        jsonb_build_object('q', 'Was macht die Person zuletzt?', 'options', jsonb_build_array('arbeiten', 'frühstücken', 'schlafen gehen'), 'answerIndex', 2)
       )
-    ), null, null, 15, 7, 'published'),
+    ), null, null, 15, 8, 'published'),
 
   (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und beantworte die Fragen zum Tagesablauf.', 'Listen and answer the questions about the daily routine.',
     jsonb_build_object(
-      'transcript', 'Ich stehe jeden Tag um sechs Uhr auf. Mittags esse ich zu Hause. Am Wochenende schlafe ich länger, bis neun Uhr.',
+      'transcript', 'Zuerst stehe ich jeden Tag um sechs Uhr auf. Dann esse ich mittags zu Hause. Am Wochenende schlafe ich länger, bis neun Uhr.',
       'ttsLang', 'de-DE',
       'questions', jsonb_build_array(
         jsonb_build_object('q', 'Um wie viel Uhr steht die Person normalerweise auf?', 'options', jsonb_build_array('sechs Uhr', 'neun Uhr', 'acht Uhr'), 'answerIndex', 0),
         jsonb_build_object('q', 'Bis wann schläft sie am Wochenende?', 'options', jsonb_build_array('sechs Uhr', 'neun Uhr'), 'answerIndex', 1)
       )
-    ), null, null, 10, 8, 'published'),
+    ), null, null, 10, 9, 'published'),
 
   (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 4-5 Sätze über deinen Tagesablauf.', 'Write 4-5 sentences about your daily routine.',
     jsonb_build_object(
-      'instructions', 'Write 4-5 sentences describing your typical daily routine: when you get up, eat, work or study, and go to sleep.',
-      'referenceAnswer', 'Ich stehe um sieben Uhr auf. Morgens frühstücke ich. Ich lerne von neun bis zwölf Uhr Deutsch. Abends lese ich. Ich gehe um elf Uhr schlafen.',
-      'rubric', jsonb_build_array('Uses at least one separable verb (aufstehen/schlafen gehen)', 'Includes at least two specific times with "um ... Uhr"', 'At least 4 complete sentences')
-    ), null, null, 15, 9, 'published'),
+      'instructions', 'Write 4-5 sentences describing your typical daily routine: when you get up, eat, work or study, and go to sleep. Connect at least two of the sentences with a sequencing connector (zuerst/dann/danach/zuletzt).',
+      'referenceAnswer', 'Zuerst stehe ich um sieben Uhr auf. Dann frühstücke ich. Danach lerne ich von neun bis zwölf Uhr Deutsch. Zuletzt gehe ich um elf Uhr schlafen.',
+      'rubric', jsonb_build_array('Uses at least one separable verb (aufstehen/schlafen gehen)', 'Includes at least two specific times with "um ... Uhr"', 'Uses at least one connector word (zuerst/dann/danach/zuletzt)', 'At least 4 complete sentences')
+    ), null, null, 15, 10, 'published'),
 
   (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Sprich: Beschreibe deinen typischen Tag.', 'Speak: describe your typical day.',
     jsonb_build_object(
-      'instructions', 'Speak aloud (or with a partner): describe your typical day from morning to night, including at least three specific times.',
-      'modelDialogue', E'A: Wie sieht dein Tag aus?\nB: Ich stehe um ... Uhr auf. Dann ... . Abends ... .',
-      'modelDialogueEn', E'A: What does your day look like?\nB: I get up at ... o''clock. Then ... . In the evening ... .',
-      'rubric', jsonb_build_array('Uses separable verbs correctly (verb at the end)', 'States at least three specific times', 'Logical order: morning to evening')
-    ), null, null, 15, 10, 'published');
+      'instructions', 'Speak aloud (or with a partner): describe your typical day from morning to night, including at least three specific times and at least one sequencing connector (zuerst/dann/danach/zuletzt).',
+      'modelDialogue', E'A: Wie sieht dein Tag aus?\nB: Zuerst stehe ich um ... Uhr auf. Dann ... . Abends ... .',
+      'modelDialogueEn', E'A: What does your day look like?\nB: First I get up at ... o''clock. Then ... . In the evening ... .',
+      'rubric', jsonb_build_array('Uses separable verbs correctly (verb at the end)', 'States at least three specific times', 'Uses at least one connector word (zuerst/dann/danach/zuletzt)', 'Logical order: morning to evening')
+    ), null, null, 15, 11, 'published');
 
   insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
   (v_lesson, 'Nicos Weg A1 - Tagesablauf und Uhrzeit', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Related free episodes on daily routines and telling the time.', 'video'),
@@ -1726,11 +1735,11 @@ begin
 
   (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: describing yesterday', null,
     jsonb_build_object(
-      'worked_example', E'Gestern bin ich ins Kino gegangen. Ich habe einen Film gesehen und danach habe ich mit Freunden etwas gegessen. Wir haben viel gelacht. Es war ein schöner Abend.',
+      'worked_example', E'Gestern bin ich ins Kino gegangen. Zuerst habe ich einen Film gesehen. Danach habe ich mit Freunden etwas gegessen. Wir haben viel gelacht. Es war ein schöner Abend.',
       'notes', jsonb_build_array(
         '"bin ... gegangen" uses "sein" because "gehen" is a motion verb; every other Perfekt here uses "haben".',
         '"habe ... gesehen" and "haben ... gegessen" both split around the sentence, helper in position two, Partizip II at the end.',
-        '"Es war ein schöner Abend" uses the simple past of "sein" ("war") -- a common exception German speakers use even in conversation instead of a Perfekt form.'
+        '"Zuerst" and "Danach" are the same sequencing connectors from Week 6''s daily routine -- they work just as well for ordering a past story as they do for ordering a daily routine.'
       )
     ), null, null, 0, 2, 'published'),
 
@@ -1751,7 +1760,7 @@ begin
 
   (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Text und beantworte die Fragen.', 'Read the text and answer the questions.',
     jsonb_build_object(
-      'passage', E'Gestern bin ich ins Kino gegangen. Ich habe einen Film gesehen und danach habe ich mit Freunden etwas gegessen. Wir haben viel gelacht. Es war ein schöner Abend.',
+      'passage', E'Gestern bin ich ins Kino gegangen. Zuerst habe ich einen Film gesehen. Danach habe ich mit Freunden etwas gegessen. Wir haben viel gelacht. Es war ein schöner Abend.',
       'questions', jsonb_build_array(
         jsonb_build_object('q', 'Wohin ist die Person gestern gegangen?', 'options', jsonb_build_array('ins Kino', 'in die Schule', 'zur Arbeit'), 'answerIndex', 0),
         jsonb_build_object('q', 'Was hat die Person danach gemacht?', 'options', jsonb_build_array('geschlafen', 'mit Freunden gegessen', 'ein Buch gelesen'), 'answerIndex', 1)
@@ -1770,17 +1779,17 @@ begin
 
   (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 4-5 Sätze: Was hast du letztes Wochenende gemacht?', 'Write 4-5 sentences: what did you do last weekend?',
     jsonb_build_object(
-      'instructions', 'Write 4-5 sentences in the Perfekt tense describing what you did last weekend, using at least one "haben" verb and one "sein" verb.',
-      'referenceAnswer', 'Letztes Wochenende bin ich zu meiner Familie gefahren. Wir haben zusammen gegessen und viel gelacht. Ich habe auch ein bisschen gelernt. Es war ein schönes Wochenende.',
-      'rubric', jsonb_build_array('Uses at least one Perfekt form with "haben"', 'Uses at least one Perfekt form with "sein"', 'Uses a time expression (gestern/letzte Woche/am Wochenende)', 'At least 4 complete sentences')
+      'instructions', 'Write 4-5 sentences in the Perfekt tense describing what you did last weekend, using at least one "haben" verb, one "sein" verb, and at least one sequencing connector (zuerst/dann/danach/zuletzt) to link the events.',
+      'referenceAnswer', 'Letztes Wochenende bin ich zu meiner Familie gefahren. Zuerst haben wir zusammen gegessen. Danach haben wir viel gelacht. Zuletzt habe ich noch ein bisschen gelernt. Es war ein schönes Wochenende.',
+      'rubric', jsonb_build_array('Uses at least one Perfekt form with "haben"', 'Uses at least one Perfekt form with "sein"', 'Uses a time expression (gestern/letzte Woche/am Wochenende)', 'Uses at least one connector word (zuerst/dann/danach/zuletzt)', 'At least 4 complete sentences')
     ), null, null, 15, 9, 'published'),
 
   (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Sprich: Erzähl von einem besonderen Tag.', 'Speak: talk about a special day.',
     jsonb_build_object(
-      'instructions', 'Speak aloud (or with a partner): describe a special day or trip from your past, using the Perfekt tense throughout.',
-      'modelDialogue', E'A: Was hast du letztes Jahr gemacht?\nB: Ich bin nach ... gefahren. Ich habe ... gesehen und ... gegessen.\nA: Das klingt toll!',
-      'modelDialogueEn', E'A: What did you do last year?\nB: I went to ... . I saw ... and ate ... .\nA: That sounds great!',
-      'rubric', jsonb_build_array('Uses at least two Perfekt forms correctly (haben and sein)', 'Uses at least one time expression', 'Tells events in a logical order', 'Natural pronunciation of "ch" and "ü" sounds')
+      'instructions', 'Speak aloud (or with a partner): describe a special day or trip from your past, using the Perfekt tense throughout and at least one sequencing connector (zuerst/dann/danach/zuletzt).',
+      'modelDialogue', E'A: Was hast du letztes Jahr gemacht?\nB: Ich bin nach ... gefahren. Zuerst habe ich ... gesehen. Danach habe ich ... gegessen.\nA: Das klingt toll!',
+      'modelDialogueEn', E'A: What did you do last year?\nB: I went to ... . First I saw ... . Then I ate ... .\nA: That sounds great!',
+      'rubric', jsonb_build_array('Uses at least two Perfekt forms correctly (haben and sein)', 'Uses at least one time expression', 'Uses at least one connector word (zuerst/dann/danach/zuletzt)', 'Tells events in a logical order', 'Natural pronunciation of "ch" and "ü" sounds')
     ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
 
   insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
