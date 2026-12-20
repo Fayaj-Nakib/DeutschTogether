@@ -329,9 +329,13 @@ the data model that are worth naming now so the next phase isn't a surprise:
 
 This document is Phase A. The phases that follow, each a separate, reviewable unit of work:
 
-- **Phase B -- detailed syllabus table.** Map every one of the 28 competencies in Section 2 to the
-  specific grammar points, vocabulary, and thematic unit that teach it, producing the concrete
-  content plan the current `docs/CURRICULUM.md` topic list will be replaced by.
+- **Phase B -- detailed syllabus table. Done -- see `docs/A1_SYLLABUS.md`.** Maps every one of the
+  28 competencies in Section 2 to the specific grammar points, vocabulary, and thematic unit that
+  teaches it (15 thematic units, replacing the old 16-calendar-week list), plus the cross-cutting
+  strands (pronunciation, repair strategies, formality, interleaved review, partner practice) that
+  deliberately don't belong to a single unit. This is the concrete content plan
+  `docs/CURRICULUM.md` will be rewritten to reflect once Phases C-D give it real schema and
+  content to describe.
 - **Phase C -- schema design.** Translate Section 9's implications into concrete, additive
   migrations (new tables/columns, RLS policies, explicit grants per this project's own
   conventions), reviewed before being applied anywhere beyond the local stack.
