@@ -20,6 +20,7 @@ import {
   addVocabularyToFlashcards,
 } from "@/lib/queries/curriculum";
 import { scheduleCompetencyReview } from "@/lib/queries/competencies";
+import { getAlreadyCoveredLessonIds } from "@/lib/planner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -229,6 +230,14 @@ function LessonDetail({ lessonId }) {
     [lessonId, user?.id]
   );
   const { data: nextLessonId } = useAsyncData(() => getNextLessonId(supabase, lessonId), [lessonId]);
+  // Refetched on progress-status/retrying changes (not just user id) so a
+  // fresh completion -- which may have just pushed a competency to
+  // 'demonstrated' via this very attempt -- is reflected immediately when
+  // LessonResults renders, not left showing stale coverage.
+  const { data: alreadyCoveredIds } = useAsyncData(
+    () => (user ? getAlreadyCoveredLessonIds(supabase, user.id) : Promise.resolve(new Set())),
+    [user?.id, detail?.progress?.status, retrying]
+  );
 
   const isCompleted = detail?.progress?.status === "completed" && !retrying;
 
@@ -323,6 +332,7 @@ function LessonDetail({ lessonId }) {
         progress={progress}
         breakdown={breakdown}
         nextLessonId={nextLessonId}
+        alreadyCoveredElsewhere={!!alreadyCoveredIds?.has(lessonId)}
         onRetry={retryLesson}
       />
     );
@@ -384,8 +394,22 @@ function LessonDetail({ lessonId }) {
   );
 }
 
-function LessonResults({ lesson, progress, breakdown, nextLessonId, onRetry }) {
-  const passed = !!progress?.is_mastered;
+function LessonResults({ lesson, progress, breakdown, nextLessonId, alreadyCoveredElsewhere, onRetry }) {
+  // Phase 4: is_mastered alone used to be the only way past this gate --
+  // real required progression, not just a display label, since "Next
+  // lesson" was never offered otherwise. A learner who scored below this
+  // lesson's own threshold but has already genuinely demonstrated every
+  // competency it teaches (independent evidence elsewhere, or -- just as
+  // validly -- two independently-graded exercises within this lesson
+  // itself; see lessonsAlreadyCoveredElsewhere()'s doc comment in
+  // src/lib/planner.js for why "elsewhere" doesn't mean "a different
+  // lesson" specifically) is no longer forced to re-grind this lesson's
+  // exact exercise set before moving on. Mastery display itself is kept
+  // distinct from this (see displayStatus below): this never claims the
+  // learner passed exercises they didn't.
+  const displayStatus = getLessonDisplayStatus(progress, { alreadyCoveredElsewhere });
+  const passed =
+    displayStatus === LESSON_DISPLAY_STATUS.MASTERED || displayStatus === LESSON_DISPLAY_STATUS.ALREADY_DEMONSTRATED;
   const pct = progress?.score != null ? Math.round(progress.score) : null;
   // Display the actual configured per-lesson threshold everywhere, never
   // a hardcoded "80%" -- lessons.mastery_threshold is configurable
@@ -402,7 +426,13 @@ function LessonResults({ lesson, progress, breakdown, nextLessonId, onRetry }) {
         <CardHeader>
           <div className="flex items-center justify-between">
             <CardTitle>{lesson.title}</CardTitle>
-            <Badge variant={passed ? "default" : "secondary"}>{passed ? "Mastered" : "Not yet mastered"}</Badge>
+            <Badge variant={passed ? "default" : "secondary"}>
+              {displayStatus === LESSON_DISPLAY_STATUS.ALREADY_DEMONSTRATED
+                ? LESSON_STATUS_LABEL[LESSON_DISPLAY_STATUS.ALREADY_DEMONSTRATED]
+                : passed
+                  ? "Mastered"
+                  : "Not yet mastered"}
+            </Badge>
           </div>
           <CardDescription>
             {pct != null ? `Objective score: ${pct}%` : "No auto-graded exercises in this lesson."}
@@ -452,7 +482,15 @@ function LessonResults({ lesson, progress, breakdown, nextLessonId, onRetry }) {
         </CardContent>
       </Card>
 
-      {!passed && (
+      {displayStatus === LESSON_DISPLAY_STATUS.ALREADY_DEMONSTRATED && (
+        <p className="text-sm text-muted-foreground">
+          You scored below this lesson&apos;s own threshold, but you&apos;ve already independently
+          demonstrated everything it teaches. You can move on, or retry this lesson&apos;s own
+          exercises for more practice -- your choice either way.
+        </p>
+      )}
+
+      {displayStatus === LESSON_DISPLAY_STATUS.NEEDS_PRACTICE && (
         <p className="text-sm text-muted-foreground">
           Retry this lesson to reach the {thresholdPct}% mastery threshold before moving on -- retrying is
           unlimited and your writing/speaking work is kept.
@@ -460,10 +498,12 @@ function LessonResults({ lesson, progress, breakdown, nextLessonId, onRetry }) {
       )}
 
       <div className="flex flex-wrap gap-2">
-        {/* Required sequential progression stays locked until mastery: a
-            not-yet-passed lesson leads with Retry, not Next lesson, and
-            Next lesson isn't offered as an action at all here -- only once
-            the lesson is actually mastered. */}
+        {/* Required sequential progression stays locked until mastery --
+            but "mastery" here means either is_mastered on this lesson
+            itself, or the competency-coverage check (Phase 4) finding
+            every competency this lesson teaches already genuinely
+            demonstrated. A learner who has neither still leads with
+            Retry; Next lesson isn't offered to them at all. */}
         <Button variant={passed ? "outline" : "default"} onClick={onRetry}>Retry lesson</Button>
         <Button variant="outline" asChild>
           <a href="/progress">Review mistakes</a>

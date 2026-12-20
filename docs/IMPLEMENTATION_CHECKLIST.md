@@ -101,18 +101,26 @@ a "competency-based learning session," or should be split into smaller, more foc
       assessment, assessor != subject + shared-session check for partner assessment -- all
       covered by `tests/integration/competency-framework.test.js`.
 - [x] **`lesson_progress`/`complete_lesson()` is no longer the only signal the app reads for "has
-      this already been demonstrated."** The planner-specific fix (daily planner skipping a lesson
-      already covered by independent competency evidence) is extended to the two display surfaces
-      that were still reading `lesson_progress` alone: the Learn tab's curriculum browser (now
-      shows a distinct "Already demonstrated" state per lesson, via
-      `getAlreadyCoveredLessonIds()` in `src/lib/planner.js`) and the dashboard (new
-      `demonstratedElsewhereCount` stat, separate from `masteredLessonsCount` so the two kinds of
-      evidence are never conflated; today's assignment button label also respects it). See
-      docs/SECURITY.md's "The daily planner now considers competency evidence" (2026-12-20) and its
-      same-day follow-up "The same competency-coverage signal now reaches the curriculum browser and
-      the dashboard" sections, and `tests/integration/planner-competency-aware.test.js` (3 tests).
-      `is_mastered`/`complete_lesson()` remains the *only* way a lesson is ever marked passed --
-      this is purely a read-only display improvement, nothing here writes progress.
+      this already been demonstrated," including for required progression itself, not just
+      display.** First pass only fixed the planner's recommendation plus two display surfaces
+      (curriculum browser, dashboard stat) via `getAlreadyCoveredLessonIds()`
+      (`src/lib/planner.js`) -- on reassessment that was correctly flagged as insufficient, because
+      the actual *progression-blocking* gate, `LessonResults` in `src/app/(app)/learn/page.js`
+      (which decides whether "Next lesson" is offered after finishing a lesson, versus leaving the
+      learner stuck on "Retry lesson"), still read `is_mastered` alone. That gate now also accepts
+      `getLessonDisplayStatus(progress, { alreadyCoveredElsewhere })` -- the same function/signal
+      every other surface uses -- so a learner who scored below this lesson's own threshold but has
+      already independently demonstrated everything it teaches (including via two separately-graded
+      exercises within the very lesson they just failed, which is genuinely independent evidence,
+      not a loophole) can now move forward instead of being forced to re-grind. See
+      docs/SECURITY.md's "The daily planner now considers competency evidence" (2026-12-20), its
+      same-day "curriculum browser and dashboard" follow-up, and its same-day correction/fix for
+      this gate, plus `tests/integration/planner-competency-aware.test.js` (3 tests) and
+      `tests/integration/lesson-progression-competency-override.test.js` (new, 1 test, specifically
+      proving `is_mastered`/`score` stay untouched while the navigation gate unblocks).
+      `is_mastered`/`complete_lesson()` remains the *only* way a lesson's own exercises are ever
+      marked passed -- nothing here writes `lesson_progress` or `competency_progress`; this changes
+      what the app lets a learner do next, not what it claims they achieved.
 - [ ] No second curriculum version exists yet, so "mixing evidence from incompatible curriculum
       versions" has no real scenario to test against.
 
@@ -286,3 +294,12 @@ a "competency-based learning session," or should be split into smaller, more foc
   three call sites use the exact same lesson universe and mastery definition. Purely read-only --
   nothing here writes `lesson_progress` or `competency_progress`. See docs/SECURITY.md's follow-up
   section and the third test added to `tests/integration/planner-competency-aware.test.js`.
+- 2026-12-20: Reassessed (prompted by user feedback) the claim that the display-only fix above
+  resolved Phase 4's `lesson_progress`-primacy item. It didn't: `LessonResults`
+  (`src/app/(app)/learn/page.js`), the screen deciding whether a learner can reach "Next lesson"
+  after finishing one, is the actual required-progression gate, and it still read `is_mastered`
+  alone. Fixed by wiring the same `getAlreadyCoveredLessonIds()`/`getLessonDisplayStatus()` signal
+  into it. New test `tests/integration/lesson-progression-competency-override.test.js` proves a
+  40%-scored lesson now unblocks "Next lesson" once its tagged competency independently reaches
+  `'demonstrated'`, while `is_mastered`/`score` in the database stay exactly what they really are.
+  See docs/SECURITY.md's correction section.

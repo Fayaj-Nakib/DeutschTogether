@@ -1025,6 +1025,61 @@ suite: `npx supabase db reset` clean, `npx vitest run` -- 20 files, **129/129** 
 .` -- clean, `npm run build` -- succeeds, all 19 static routes generated. Nothing applied to the
 hosted project.
 
+## Correction: the section above was not the whole fix -- required progression itself still read lesson_progress alone (2026-12-20, later the same day)
+
+The two sections above closed the *display* half of the Phase 4 gap (a badge, a stat card) and were
+written up as if that closed Phase 4's `lesson_progress`-primacy item outright. On reassessment,
+that overstated it: shared display logic doesn't help if the thing that actually *blocks* a learner
+from moving forward is untouched, and one such gate was. `src/app/(app)/learn/page.js`'s
+`LessonResults` -- what a learner sees immediately after finishing a lesson -- only offered a "Next
+lesson" button when `progress.is_mastered` was true; otherwise the learner was left with "Retry
+lesson" and no way to move on from that screen, with its own code comment explicitly calling this
+"required sequential progression." That gate read `is_mastered` alone, same as the planner did
+before its own fix, and nothing in the display-only work above touched it.
+
+**What changed**: `LessonResults` now accepts an `alreadyCoveredElsewhere` flag (resolved in
+`LessonDetail` via the same `getAlreadyCoveredLessonIds()` used everywhere else) and computes its
+`passed` state via `getLessonDisplayStatus(progress, { alreadyCoveredElsewhere })` -- the identical
+function and composition used by the curriculum browser and dashboard. A learner who scored well
+below this lesson's own mastery threshold, but whose competency evidence already independently
+shows they can do everything it teaches, now gets "Next lesson" instead of being stuck on "Retry
+lesson," with a badge and message that say "Already demonstrated" rather than falsely claiming
+"Mastered." A learner with neither is_mastered nor independent coverage is completely unaffected --
+same Retry-only gate as before.
+
+One clarification on what "elsewhere" means here, worth being explicit about: the underlying
+`lessonsAlreadyCoveredElsewhere()` check (`src/lib/planner.js`) does not require the independent
+evidence to come from a *different* lesson -- it only requires genuinely independent evidence
+(distinct `exercise_id`s or `practice_session_id`s, per the `00038` fix), which two separately-graded
+exercises within the very lesson just attempted already satisfy. That is intentional, not a bug: if
+a lesson has, say, ten exercises and a learner answers the two that are tagged to a given competency
+correctly but several untagged ones wrong, pulling the whole-lesson score below threshold, they have
+still genuinely, independently demonstrated that specific competency -- being blocked from the next
+lesson over unrelated untagged content would be exactly the "unnecessary repetition" Phase 7 warns
+against. A lesson with no competency tags at all is never eligible for this -- it still requires
+real `is_mastered`, unchanged.
+
+**What this still deliberately does not do**: nothing here writes to `lesson_progress` or
+`competency_progress`, or changes what `is_mastered`/the mastery badge/the mastery % mean -- a
+learner who opens their own Progress page still sees the honest, unflattering truth (score 40%, not
+mastered). This only changes whether they're allowed to *move forward* while that's true, once
+independent evidence says the underlying skill is there. It also does not touch `complete_lesson()`
+itself, which remains the sole, server-side, evidence-recomputed writer of `is_mastered` -- this is
+purely a client-side navigation-gate change built on data `complete_lesson()` and the competency RPCs
+already produce.
+
+**Testing**: new `tests/integration/lesson-progression-competency-override.test.js` builds a lesson
+with two competency-tagged exercises (answered correctly) and three untagged filler exercises
+(answered incorrectly), drives the overall lesson score to 40% (well under the 80% threshold),
+confirms `complete_lesson()` genuinely returns `is_mastered: false`, confirms the tagged competency
+independently reaches `'demonstrated'`, then confirms `getAlreadyCoveredLessonIds()` includes this
+exact lesson and that `getLessonDisplayStatus()` -- the same function and composition
+`LessonResults` uses -- resolves to `ALREADY_DEMONSTRATED` with `passed: true`, and finally confirms
+`lesson_progress.is_mastered`/`score` in the database are untouched (`false`/`40`), proving this is
+a navigation-gate change only, never a mastery rewrite. Full suite: `npx vitest run` -- 21 files,
+**130/130** passing, `npx eslint .` -- clean, `npm run build` -- succeeds. Nothing applied to the
+hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of
