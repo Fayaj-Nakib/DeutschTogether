@@ -22,51 +22,69 @@ certification.** It is original self-study/practice content, not an accredited c
 
 ## The 16-week A1 plan
 
-Seeded in `supabase/seed.sql`. Weeks 1-6 are fully authored (vocabulary, exercises across every
-skill type, and resource links) and `published`. Weeks 7-16 exist as `modules` rows with the
-correct title and week number, marked `planned`, so the full roadmap is visible to a learner from
-day one -- but have no lesson content yet.
+Seeded in `supabase/seed.sql`. As of the comprehensive-overhaul brief's Phase 2 pass (2026-12-20),
+all 16 weeks are fully authored (vocabulary, exercises across every skill type, and resource links)
+and `published` -- the roadmap that used to dead-end after Week 6 is now navigable end to end.
 
-| Week | Topic | Status |
-|---|---|---|
-| 1 | Greetings and introductions | published |
-| 2 | Countries and languages | published |
-| 3 | Numbers and personal information | published |
-| 4 | Food, drinks and ordering | published |
-| 5 | Shopping and prices | published |
-| 6 | Daily routines and time | published |
-| 7 | Directions and city navigation | planned |
-| 8 | Public transportation | planned |
-| 9 | Family and social communication | planned |
-| 10 | Housing and accommodation | planned |
-| 11 | Appointments | planned |
-| 12 | Everyday needs and health-related vocabulary | planned |
-| 13 | Education and professions | planned |
-| 14 | Employment communication | planned |
-| 15 | Past experiences | planned |
-| 16 | Revision and assessment | planned |
+| Week | Topic | Status | New grammar point |
+|---|---|---|---|
+| 1 | Greetings and introductions | published | sein/heißen, greetings by time of day |
+| 2 | Countries and languages | published | kommen aus, sprechen |
+| 3 | Numbers and personal information | published | numbers 0-9, haben for age |
+| 4 | Food, drinks and ordering | published | möchten |
+| 5 | Shopping and prices | published | prices, demonstratives |
+| 6 | Daily routines and time | published | separable verbs, telling the time |
+| 7 | Directions and city navigation | published | formal imperative, zum/zur |
+| 8 | Public transportation | published | müssen + separable transport verbs |
+| 9 | Family and social communication | published | possessive articles, haben + accusative |
+| 10 | Housing and accommodation | published | es gibt, basic adjectives |
+| 11 | Appointments | published | können/wollen |
+| 12 | Everyday needs and health-related vocabulary | published | weh tun, reflexive sich fühlen |
+| 13 | Education and professions | published | professions with no article, studieren vs. lernen |
+| 14 | Employment communication | published | seit + time, formal letter structure |
+| 15 | Past experiences | published | Perfekt tense (haben/sein + Partizip II) |
+| 16 | Revision and assessment | published | sequencing connectors (zuerst/dann/danach/zuletzt), cumulative review |
 
-Each published week's lesson includes 8-13 vocabulary entries (word, meaning, article/plural where
-relevant, an example sentence) -- except Week 3, which has 17 (see the numbers-gap fix below: it
-needed the full 0-9 digit set plus one compound number, on top of its original personal-info
-vocabulary) -- and 10-11 exercises spanning, in order, a `teach` explanation, a `demonstrate`
-explanation, vocabulary (flashcard_set), guided grammar practice (multiple_choice / fill_blank /
-sentence_order), independent reading and listening comprehension, and a concluding writing and
-speaking prompt (each lesson's own `assessment`-stage exercises) -- i.e. every module touches every
-skill named in the brief, not just vocabulary, and follows the
-teach -> demonstrate -> guided practice -> independent practice -> assessment progression end to
-end (see "Lesson pedagogy stages" below). Each week also links 2 curated external resources (DW
-Nicos Weg, Goethe-Institut, VHS-Lernportal, Easy German, or Netzwerk neu -- official pages/chapter
-references only; nothing from these providers is copied into this app). A general,
-lesson-independent resource section additionally covers all of those providers plus LEO/PONS/DWDS
-dictionaries.
+Each published week's lesson includes 5-17 vocabulary entries (word, meaning, article/plural where
+relevant, an example sentence) -- most weeks have 10-14; Week 3 has 17 (see the numbers-gap fix
+below) and Week 16 (a grammar-free review week) has only the 5 new connector words, since its
+purpose is recombining earlier vocabulary rather than teaching new words -- and 10-11 exercises
+spanning, in order, a `teach` explanation, a `demonstrate` explanation, vocabulary (flashcard_set),
+guided grammar practice (multiple_choice / fill_blank / sentence_order), independent reading and
+listening comprehension, and a concluding writing and speaking prompt (each lesson's own
+`assessment`-stage exercises) -- i.e. every module touches every skill named in the brief, not just
+vocabulary, and follows the teach -> demonstrate -> guided practice -> independent practice ->
+assessment progression end to end (see "Lesson pedagogy stages" below). Each week also links 1-2
+curated external resources (DW Nicos Weg, Goethe-Institut, VHS-Lernportal, Easy German, or Netzwerk
+neu -- official pages/chapter references only; nothing from these providers is copied into this
+app). A general, lesson-independent resource section additionally covers all of those providers
+plus LEO/PONS/DWDS dictionaries. Week 16 also adds a third, cumulative `assessments` row -- "A1
+Level Review: Weeks 1-16" -- the first seeded `assessment_type = 'exam'` (previously documented as
+"none seeded yet"), sampling grammar and vocabulary across the whole plan.
 
-Extending weeks 7-16 (or adding A2+) means writing new `modules`/`lessons`/`exercises`/
+**Known limitation, carried forward honestly rather than overclaimed:** each week still has exactly
+one lesson (~35-40 minutes), not the four-sessions-per-week/64-total-session structure the original
+research brief described as its long-run target. Reaching that would mean adding 2-3 more lessons
+per week, which is a large, separate content-authoring pass, not attempted in this one. What this
+pass closes is the more severe prior gap: a learner could not progress past Week 6 at all. Also
+carried forward from the Week 1-6 audit below: **this curriculum (including the new weeks 7-16) has
+not been reviewed by a qualified German teacher or native speaker** -- see the audit note below for
+what an AI-assisted, non-native review can and cannot catch.
+
+Extending any week to 2-4 lessons, or adding A2+, means writing new `modules`/`lessons`/`exercises`/
 `vocabulary`/`curriculum_resources` rows following the schema below -- either by hand in
 `supabase/seed.sql`-style SQL, or via Supabase Studio against a running instance, or through the
 admin UI's course/module/lesson creation dialogs (`src/app/(app)/admin/page.js`) for structural
 rows. There is currently no in-app authoring UI for exercise JSON content itself (see
 docs/ROADMAP.md) -- that's added directly in Studio using the schema below.
+
+**Deploying weeks 7-16 to a hosted project that already has users:** `seed.sql` is only safe to
+re-run once per fresh database -- its own idempotency guard skips the whole block if the course
+already exists (see the comment above it), which is exactly what already happened on a hosted
+project seeded before this pass. Applying this new content there needs either a one-off
+INSERT-only migration mirroring just the new weeks (idempotent, checked against existing
+`lessons.title`), or Studio's SQL editor run by hand -- either way, reviewed and run only with
+explicit approval before touching a live database, per this repo's own agent constraints.
 
 ## Educational content audit (2026-12-19)
 
@@ -146,6 +164,46 @@ to the intended page.
 opening the beta beyond the people already involved in building it, specifically to catch anything
 a non-native, AI-assisted review would miss (register/formality nuances, regional variation,
 naturalness of the model dialogues).
+
+## Educational content audit: weeks 7-16 (2026-12-20)
+
+Weeks 7-16 were authored in this pass to close the most severe completeness gap in the curriculum
+-- a learner could not progress past Week 6 at all. Each week follows the same structure and depth
+as weeks 1-6 (grammar `teach`/`demonstrate` explanations, a `flashcard_set`, three `guided_practice`
+exercises, two `independent_practice` comprehension exercises, and a concluding `writing_prompt`/
+`speaking_prompt`), introduces one clear new grammar point building on what came before (formal
+imperative -> modals müssen/können/wollen -> possessives -> es gibt -> reflexive verbs -> no-article
+professions -> seit + formal register -> the Perfekt tense -> cumulative review), and was checked
+the same way weeks 1-6 were: **by the AI assistant, not a qualified German teacher or native
+speaker** -- the same recommendation below applies to this content too, and more so, since it has
+had no review pass at all yet beyond this one.
+
+**One real bug found and fixed before this content ever reached a test or a learner:** every new
+vocabulary row for weeks 7-14 set the `article` column explicitly (e.g. `article: 'die'`) *as well
+as* keeping the article inside `german_word` itself (e.g. `'die Straße'`) -- but
+`src/app/(app)/vocabulary/page.js` and `src/app/(app)/practice/page.js` both render
+`{article} {german_word}`, and the established convention from weeks 1-6 (confirmed by rereading
+their actual seed rows) is to always leave `article` `null` and put the article inside
+`german_word` directly. Left as originally written, every one of these ~40 new words would have
+displayed doubled, e.g. "die die Straße". Found by rereading the UI's rendering code against the
+data being written, before running any test against it; fixed by setting `article` back to `null`
+across every affected row. Verified afterward with a direct query against the reset local database
+confirming zero vocabulary rows (out of 183 total) have a non-null `article`.
+
+**Checked and found correct:** every new grammar explanation's rule statement against standard A1
+German grammar (formal imperative + separable-verb placement, müssen/können/wollen conjugation and
+verb-final word order, possessive article agreement and haben+accusative, es gibt, weh
+tun/reflexive sich fühlen, profession phrasing with no article, seit + dative duration, and Perfekt
+formation with the haben/sein split and ge-...-t/en participle patterns); every new exercise's
+`correct_answer` against its `content` (multiple-choice option order, fill-blank accepted forms,
+sentence-order target sentences, and every reading/listening `answerIndex`) by direct re-reading;
+and every new reading/listening comprehension question against what that lesson's own content
+actually teaches, following the Week 3 lesson documented above (no graded question should require
+vocabulary a learner was never taught to get the right answer).
+
+**Recommendation, same as above and not yet acted on:** have a qualified German teacher or native
+speaker review weeks 7-16 (ideally alongside weeks 1-6) before relying on this content with real
+beginners beyond those already involved in building it.
 
 ## Lesson pedagogy stages
 

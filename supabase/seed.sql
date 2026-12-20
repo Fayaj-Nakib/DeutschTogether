@@ -1,7 +1,7 @@
 -- DeutschTogether seed data: the 16-week A1 roadmap, with fully usable
--- original content for weeks 1-6 and clearly "planned" placeholders for
--- weeks 7-16 (per PRD section 6). All text here is original; external
--- providers are only linked, never scraped or reproduced (section 12).
+-- original content for all 16 weeks (per PRD section 6). All text here is
+-- original; external providers are only linked, never scraped or
+-- reproduced (section 12).
 --
 -- Exercise content/correct_answer JSON conventions are documented in
 -- docs/CURRICULUM.md. Summary:
@@ -105,7 +105,7 @@ begin
       format('Week %s: %s', i, v_week_titles[i]),
       format('Week %s of the A1 plan: %s.', i, v_week_titles[i]),
       i, i,
-      case when i <= 6 then 'published' else 'planned' end
+      case when i <= 16 then 'published' else 'planned' end
     );
   end loop;
 
@@ -744,6 +744,1032 @@ begin
   insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
   (v_lesson, 'Nicos Weg A1 - Tagesablauf und Uhrzeit', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Related free episodes on daily routines and telling the time.', 'video'),
   (v_lesson, 'Easy German - a day in the life', 'https://www.youtube.com/@EasyGerman', 'Easy German', 'Native speaker interviews about daily routines, with subtitles.', 'video');
+
+  -- =====================================================================
+  -- WEEK 7: Directions and city navigation
+  -- =====================================================================
+  select id into v_mod from public.modules where course_id = v_course_id and week_number = 7;
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Asking for and giving directions',
+      'Ask for and give directions around a town using the formal imperative, "zum/zur", and words for turning, straight ahead, and location.',
+      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    returning id into v_lesson;
+
+  insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
+    values
+    (v_lang_id, 'die Straße', null, 'die Straßen', 'street', 'Die Straße ist sehr lang.', 'The street is very long.', v_a1_id, v_lesson),
+    (v_lang_id, 'der Platz', null, 'die Plätze', 'square', 'Der Marktplatz ist in der Stadtmitte.', 'The market square is in the city centre.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Ampel', null, 'die Ampeln', 'traffic light', 'Die Ampel ist rot.', 'The traffic light is red.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Kreuzung', null, 'die Kreuzungen', 'intersection', 'An der Kreuzung links abbiegen.', 'Turn left at the intersection.', v_a1_id, v_lesson),
+    (v_lang_id, 'geradeaus', null, null, 'straight ahead', 'Gehen Sie geradeaus.', 'Go straight ahead.', v_a1_id, v_lesson),
+    (v_lang_id, 'links', null, null, 'left', 'Biegen Sie links ab.', 'Turn left.', v_a1_id, v_lesson),
+    (v_lang_id, 'rechts', null, null, 'right', 'Nehmen Sie die erste Straße rechts.', 'Take the first street on the right.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Ecke', null, 'die Ecken', 'corner', 'Die Bank ist an der Ecke.', 'The bank is on the corner.', v_a1_id, v_lesson),
+    (v_lang_id, 'gegenüber', null, null, 'opposite', 'Die Apotheke ist gegenüber vom Bahnhof.', 'The pharmacy is opposite the train station.', v_a1_id, v_lesson),
+    (v_lang_id, 'zwischen', null, null, 'between', 'Die Schule ist zwischen der Bank und dem Rathaus.', 'The school is between the bank and the city hall.', v_a1_id, v_lesson),
+    (v_lang_id, 'abbiegen', null, null, 'to turn', 'Biegen Sie rechts ab.', 'Turn right.', v_a1_id, v_lesson),
+    (v_lang_id, 'der Bahnhof', null, 'die Bahnhöfe', 'train station', 'Wie komme ich zum Bahnhof?', 'How do I get to the train station?', v_a1_id, v_lesson),
+    (v_lang_id, 'das Rathaus', null, 'die Rathäuser', 'city hall', 'Das Rathaus ist am Marktplatz.', 'The city hall is at the market square.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Bank', null, 'die Banken', 'bank', 'Wie komme ich zur Bank?', 'How do I get to the bank?', v_a1_id, v_lesson);
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: the formal imperative, and "zum"/"zur"', null,
+    jsonb_build_object(
+      'body', 'Giving directions politely uses the formal imperative: move the verb to the very front of the sentence and add "Sie" right after it -- "Gehen Sie geradeaus." A separable verb''s prefix still moves to the end, even in this command form: "Biegen Sie rechts ab." To ask "how do I get to...", German contracts "zu + dem" to "zum" for der/das nouns, and "zu + der" to "zur" for die nouns: "Wie komme ich zum Bahnhof?" (der Bahnhof) but "Wie komme ich zur Bank?" (die Bank). Directions also often use ordinal adjectives -- die erste Straße, die zweite Straße, die dritte Straße (the first/second/third street) -- worth recognizing now even before learning the full ordinal-number system.',
+      'examples', jsonb_build_array(
+        jsonb_build_object('de', 'Gehen Sie geradeaus.', 'en', 'Go straight ahead. (formal imperative)'),
+        jsonb_build_object('de', 'Biegen Sie an der Ampel links ab.', 'en', 'Turn left at the traffic light. ("ab" moves to the end)'),
+        jsonb_build_object('de', 'Wie komme ich zum Bahnhof? / Wie komme ich zur Bank?', 'en', 'How do I get to the train station? / How do I get to the bank? ("zum" for der/das, "zur" for die)')
+      )
+    ), null, null, 0, 1, 'published'),
+
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: asking for directions', null,
+    jsonb_build_object(
+      'worked_example', E'A: Entschuldigung, wie komme ich zum Bahnhof?\nB: Gehen Sie geradeaus bis zur Ampel. Biegen Sie dann rechts ab. Der Bahnhof ist gegenüber vom Rathaus.\nA: Vielen Dank!\nB: Bitte, gern geschehen.',
+      'notes', jsonb_build_array(
+        '"Wie komme ich zum Bahnhof?" uses "zum" because "der Bahnhof" is masculine.',
+        'Both of B''s instructions use the formal imperative with "Sie": "Gehen Sie ..." and "Biegen Sie ... ab."',
+        '"gegenüber vom Rathaus" is a fixed, commonly used way to say "opposite the city hall".'
+      )
+    ), null, null, 0, 2, 'published'),
+
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review directions vocabulary', null,
+    jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)), null, null, 5, 3, 'published'),
+
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Wie fragt man nach dem Weg zum Bahnhof?', 'How do you ask for the way to the train station?',
+    jsonb_build_object('question', 'Wie fragt man nach dem Weg zum Bahnhof?', 'options', jsonb_build_array('Wie komme ich zum Bahnhof?', 'Wie heißt du?', 'Was kostet das?', 'Wie spät ist es?')),
+    jsonb_build_object('index', 0), null, 10, 4, 'published'),
+
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Gehen Sie ___ bis zur Ampel.', 'Complete the sentence: Gehen Sie ___ bis zur Ampel. (straight ahead)',
+    jsonb_build_object('sentence', 'Gehen Sie ___ bis zur Ampel.', 'hint', 'straight ahead'),
+    jsonb_build_object('accepted', jsonb_build_array('geradeaus')), null, 10, 5, 'published'),
+
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
+    jsonb_build_object('words', jsonb_build_array('Biegen', 'Sie', 'rechts', 'ab.')),
+    jsonb_build_object('sentence', 'Biegen Sie rechts ab.'), 'The separable verb prefix "ab" moves to the end, even in a command.', 10, 6, 'published'),
+
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Dialog und beantworte die Fragen.', 'Read the dialogue and answer the questions.',
+    jsonb_build_object(
+      'passage', E'A: Entschuldigung, wie komme ich zum Bahnhof?\nB: Gehen Sie geradeaus bis zur Ampel. Biegen Sie dann rechts ab. Der Bahnhof ist gegenüber vom Rathaus.\nA: Vielen Dank!\nB: Bitte, gern geschehen.',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Wohin möchte Person A gehen?', 'options', jsonb_build_array('zum Bahnhof', 'zum Rathaus', 'zur Bank'), 'answerIndex', 0),
+        jsonb_build_object('q', 'In welche Richtung soll Person A an der Ampel abbiegen?', 'options', jsonb_build_array('links', 'rechts', 'geradeaus'), 'answerIndex', 1)
+      )
+    ), null, null, 15, 7, 'published'),
+
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und beantworte die Fragen.', 'Listen and answer the questions.',
+    jsonb_build_object(
+      'transcript', 'Gehen Sie geradeaus und nehmen Sie die zweite Straße links. Die Bank ist an der Ecke, gegenüber vom Bahnhof.',
+      'ttsLang', 'de-DE',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Welche Straße soll man nehmen?', 'options', jsonb_build_array('die erste', 'die zweite', 'die dritte'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Wo ist die Bank?', 'options', jsonb_build_array('geradeaus', 'an der Ecke', 'zwischen der Schule und dem Rathaus'), 'answerIndex', 1)
+      )
+    ), null, null, 10, 8, 'published'),
+
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib eine Wegbeschreibung (4-5 Sätze).', 'Write directions from your home to a place in your city (4-5 sentences).',
+    jsonb_build_object(
+      'instructions', 'Write 4-5 sentences giving directions from your home to somewhere in your city, using the formal imperative and at least one direction word.',
+      'referenceAnswer', 'Gehen Sie geradeaus bis zur Kreuzung. Biegen Sie dann links ab. Die Bank ist an der Ecke, gegenüber vom Rathaus. Vielen Dank!',
+      'rubric', jsonb_build_array('Uses the formal imperative (verb + Sie)', 'Includes at least one direction word (links/rechts/geradeaus)', 'Uses "zum" or "zur" correctly', 'At least 4 complete sentences')
+    ), null, null, 15, 9, 'published'),
+
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Rollenspiel: Frag nach dem Weg und gib Anweisungen.', 'Roleplay: ask for and give directions.',
+    jsonb_build_object(
+      'instructions', 'With a partner (or alone, speaking aloud), one person asks the way to a place in town, and the other gives directions using the formal imperative.',
+      'modelDialogue', E'A: Entschuldigung, wie komme ich zur Bank?\nB: Gehen Sie geradeaus und biegen Sie an der Ampel rechts ab. Die Bank ist gegenüber vom Rathaus.\nA: Vielen Dank!',
+      'modelDialogueEn', E'A: Excuse me, how do I get to the bank?\nB: Go straight ahead and turn right at the traffic light. The bank is opposite the city hall.\nA: Thank you very much!',
+      'rubric', jsonb_build_array('Correctly asks "Wie komme ich zum/zur ...?"', 'Uses the formal imperative to give directions', 'At least one direction word used correctly', 'Natural pronunciation of "ch" and "ü" sounds')
+    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
+
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Wegbeschreibung', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on asking for and giving directions.', 'video'),
+  (v_lesson, 'VHS-Lernportal - im Alltag unterwegs', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free practice unit on everyday navigation and directions.', 'external_link');
+
+  -- =====================================================================
+  -- WEEK 8: Public transportation
+  -- =====================================================================
+  select id into v_mod from public.modules where course_id = v_course_id and week_number = 8;
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Using buses, trains, and buying tickets',
+      'Talk about buses, trains, and trams using the modal verb "müssen" and separable verbs like "umsteigen", "abfahren", and "ankommen".',
+      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    returning id into v_lesson;
+
+  insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
+    values
+    (v_lang_id, 'der Bus', null, 'die Busse', 'bus', 'Der Bus fährt um 14:15 Uhr ab.', 'The bus departs at 2:15 PM.', v_a1_id, v_lesson),
+    (v_lang_id, 'die U-Bahn', null, 'die U-Bahnen', 'subway', 'Ich fahre mit der U-Bahn zur Arbeit.', 'I take the subway to work.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Straßenbahn', null, 'die Straßenbahnen', 'tram', 'Die Straßenbahn hält hier nicht.', 'The tram doesn''t stop here.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Fahrkarte', null, 'die Fahrkarten', 'ticket', 'Muss ich eine neue Fahrkarte kaufen?', 'Do I need to buy a new ticket?', v_a1_id, v_lesson),
+    (v_lang_id, 'der Fahrplan', null, 'die Fahrpläne', 'timetable', 'Der Fahrplan hängt an der Haltestelle.', 'The timetable is posted at the stop.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Haltestelle', null, 'die Haltestellen', 'stop (bus/tram)', 'Sie müssen an der Haltestelle "Markt" umsteigen.', 'You have to change at the "Markt" stop.', v_a1_id, v_lesson),
+    (v_lang_id, 'umsteigen', null, null, 'to change / transfer', 'Ich steige am Hauptbahnhof um.', 'I transfer at the main station.', v_a1_id, v_lesson),
+    (v_lang_id, 'abfahren', null, null, 'to depart', 'Der Zug fährt um neun Uhr ab.', 'The train departs at nine o''clock.', v_a1_id, v_lesson),
+    (v_lang_id, 'ankommen', null, null, 'to arrive', 'Wann kommt der Bus an?', 'When does the bus arrive?', v_a1_id, v_lesson),
+    (v_lang_id, 'müssen', null, null, 'must / to have to (modal verb)', 'Ich muss den Bus nehmen.', 'I have to take the bus.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Verspätung', null, 'die Verspätungen', 'delay', 'Der Zug hat zehn Minuten Verspätung.', 'The train is running ten minutes late.', v_a1_id, v_lesson);
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: the modal verb "müssen" and separable transport verbs', null,
+    jsonb_build_object(
+      'body', 'Modal verbs like "müssen" (must/have to) send the main verb to the infinitive and push it to the end of the sentence: "Ich muss den Bus nehmen" (I have to take the bus) -- "muss" takes position two, "nehmen" goes last. "müssen" conjugates: ich muss, du musst, er/sie/es muss, wir müssen, ihr müsst, sie/Sie müssen. "umsteigen" (to transfer), "abfahren" (to depart) and "ankommen" (to arrive) are all separable, so their prefixes move to the end exactly like "aufstehen" did in Week 6: "Der Zug kommt um zehn Uhr an."',
+      'examples', jsonb_build_array(
+        jsonb_build_object('de', 'Ich muss den Bus nehmen.', 'en', 'I have to take the bus. ("nehmen" moves to the end)'),
+        jsonb_build_object('de', 'Sie müssen an der Haltestelle "Markt" umsteigen.', 'en', 'You have to change at the "Markt" stop.'),
+        jsonb_build_object('de', 'Der Zug hat zehn Minuten Verspätung.', 'en', 'The train is running ten minutes late.')
+      )
+    ), null, null, 0, 1, 'published'),
+
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: asking about a bus connection', null,
+    jsonb_build_object(
+      'worked_example', E'A: Entschuldigung, wann fährt der nächste Bus zum Stadtzentrum?\nB: Der Bus fährt um 14:15 Uhr ab. Sie müssen an der Haltestelle "Markt" umsteigen.\nA: Muss ich eine neue Fahrkarte kaufen?\nB: Nein, die Fahrkarte gilt für die ganze Fahrt.',
+      'notes', jsonb_build_array(
+        '"Sie müssen ... umsteigen" puts the modal "müssen" in position two and sends "umsteigen" to the end.',
+        '"Muss ich ...?" shows the modal moving to the front for a yes/no question, just like other verbs do.',
+        'B''s last answer uses "gilt" (is valid) -- a new word worth recognizing in context, even without memorizing it today.'
+      )
+    ), null, null, 0, 2, 'published'),
+
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review public transportation vocabulary', null,
+    jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)), null, null, 5, 3, 'published'),
+
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Welche Form von "müssen" passt zu "ich"?', 'Which form of "müssen" goes with "ich"?',
+    jsonb_build_object('question', 'Welche Form von "müssen" passt zu "ich"?', 'options', jsonb_build_array('muss', 'musst', 'müssen', 'müsst')),
+    jsonb_build_object('index', 0), null, 10, 4, 'published'),
+
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich ___ den Bus nehmen. (müssen)', 'Complete the sentence: Ich ___ den Bus nehmen. (the modal verb "must")',
+    jsonb_build_object('sentence', 'Ich ___ den Bus nehmen.', 'hint', 'müssen, ich-form'),
+    jsonb_build_object('accepted', jsonb_build_array('muss')), null, 10, 5, 'published'),
+
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
+    jsonb_build_object('words', jsonb_build_array('Der', 'Zug', 'kommt', 'um', 'zehn', 'Uhr', 'an.')),
+    jsonb_build_object('sentence', 'Der Zug kommt um zehn Uhr an.'), 'The separable verb "ankommen" sends "an" to the end.', 10, 6, 'published'),
+
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Dialog und beantworte die Fragen.', 'Read the dialogue and answer the questions.',
+    jsonb_build_object(
+      'passage', E'A: Entschuldigung, wann fährt der nächste Bus zum Stadtzentrum?\nB: Der Bus fährt um 14:15 Uhr ab. Sie müssen an der Haltestelle "Markt" umsteigen.\nA: Muss ich eine neue Fahrkarte kaufen?\nB: Nein, die Fahrkarte gilt für die ganze Fahrt.',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Wann fährt der Bus ab?', 'options', jsonb_build_array('um 14:15 Uhr', 'um 10 Uhr', 'um 9 Uhr'), 'answerIndex', 0),
+        jsonb_build_object('q', 'Muss Person A eine neue Fahrkarte kaufen?', 'options', jsonb_build_array('Ja', 'Nein', 'Das steht nicht im Text'), 'answerIndex', 1)
+      )
+    ), null, null, 15, 7, 'published'),
+
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör die Durchsage und beantworte die Fragen.', 'Listen to the announcement and answer the questions.',
+    jsonb_build_object(
+      'transcript', 'Achtung, liebe Fahrgäste: der Zug nach München hat zehn Minuten Verspätung. Er kommt jetzt um 15:25 Uhr an.',
+      'ttsLang', 'de-DE',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Wie viele Minuten Verspätung hat der Zug?', 'options', jsonb_build_array('fünf Minuten', 'zehn Minuten', 'fünfzehn Minuten'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Um wie viel Uhr kommt der Zug jetzt an?', 'options', jsonb_build_array('um 14:15 Uhr', 'um 15:15 Uhr', 'um 15:25 Uhr'), 'answerIndex', 2)
+      )
+    ), null, null, 10, 8, 'published'),
+
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 4-5 Sätze über deinen Arbeitsweg.', 'Write 4-5 sentences about how you get to work or school.',
+    jsonb_build_object(
+      'instructions', 'Write 4-5 sentences describing how you get to work or school: which transport you use, whether you have to transfer, and when it departs/arrives.',
+      'referenceAnswer', 'Ich fahre mit dem Bus zur Arbeit. Der Bus fährt um acht Uhr ab. Ich muss am Hauptbahnhof umsteigen. Normalerweise komme ich um neun Uhr an.',
+      'rubric', jsonb_build_array('Uses "müssen" correctly at least once', 'Uses at least one separable verb (umsteigen/abfahren/ankommen)', 'Names at least one form of transport', 'At least 4 complete sentences')
+    ), null, null, 15, 9, 'published'),
+
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Rollenspiel: Frag nach einer Busverbindung.', 'Roleplay: ask about a bus connection.',
+    jsonb_build_object(
+      'instructions', 'With a partner (or alone, speaking aloud), one person asks when the next bus/train departs and whether they need to transfer; the other answers.',
+      'modelDialogue', E'A: Wann fährt der nächste Bus zum Bahnhof?\nB: Er fährt um ... Uhr ab. Sie müssen an der Haltestelle ... umsteigen.\nA: Vielen Dank!',
+      'modelDialogueEn', E'A: When does the next bus to the station leave?\nB: It departs at ... o''clock. You have to transfer at the ... stop.\nA: Thank you very much!',
+      'rubric', jsonb_build_array('Correctly asks about departure time', 'Uses "müssen" to mention a transfer', 'At least one separable verb used correctly', 'Natural pronunciation of "ü" and "ch" sounds')
+    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
+
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Unterwegs mit Bus und Bahn', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on public transportation.', 'video'),
+  (v_lesson, 'Easy German - Verkehr in deutschen Städten', 'https://www.youtube.com/@EasyGerman', 'Easy German', 'Native speaker interviews about getting around German cities, with subtitles.', 'video');
+
+  -- =====================================================================
+  -- WEEK 9: Family and social communication
+  -- =====================================================================
+  select id into v_mod from public.modules where course_id = v_course_id and week_number = 9;
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Talking about your family',
+      'Describe your family using possessive articles (mein/dein/sein/ihr) and the accusative case with "haben".',
+      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    returning id into v_lesson;
+
+  insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
+    values
+    (v_lang_id, 'die Familie', null, 'die Familien', 'family', 'Das ist meine Familie.', 'This is my family.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Mutter', null, 'die Mütter', 'mother', 'Meine Mutter heißt Sabine.', 'My mother is called Sabine.', v_a1_id, v_lesson),
+    (v_lang_id, 'der Vater', null, 'die Väter', 'father', 'Mein Vater heißt Peter.', 'My father is called Peter.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Eltern', null, null, 'parents', 'Meine Eltern wohnen in Berlin.', 'My parents live in Berlin.', v_a1_id, v_lesson),
+    (v_lang_id, 'der Bruder', null, 'die Brüder', 'brother', 'Ich habe einen Bruder.', 'I have a brother.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Schwester', null, 'die Schwestern', 'sister', 'Ich habe eine Schwester.', 'I have a sister.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Geschwister', null, null, 'siblings', 'Wie viele Geschwister hast du?', 'How many siblings do you have?', v_a1_id, v_lesson),
+    (v_lang_id, 'der Sohn', null, 'die Söhne', 'son', 'Ihr Sohn ist noch klein.', 'Her son is still small.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Tochter', null, 'die Töchter', 'daughter', 'Seine Tochter studiert in München.', 'His daughter is studying in Munich.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Großeltern', null, null, 'grandparents', 'Meine Großeltern wohnen auf dem Land.', 'My grandparents live in the countryside.', v_a1_id, v_lesson),
+    (v_lang_id, 'verheiratet', null, null, 'married', 'Meine Schwester ist verheiratet.', 'My sister is married.', v_a1_id, v_lesson),
+    (v_lang_id, 'ledig', null, null, 'single (unmarried)', 'Mein Bruder ist noch ledig.', 'My brother is still single.', v_a1_id, v_lesson);
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: possessive articles and "haben" + accusative', null,
+    jsonb_build_object(
+      'body', 'Possessive articles -- mein (my), dein (your, informal), sein (his), ihr (her), unser (our), euer (your plural), ihr/Ihr (their/your formal) -- change their ending the same way "ein" does: mein Bruder (masculine, nominative), meine Schwester (feminine), mein Kind (neuter). With "haben" (to have), the thing you have is in the accusative case -- and for masculine nouns only, "ein" becomes "einen": "Ich habe einen Bruder" (not "ein Bruder"). Feminine and neuter stay the same in the accusative: "Ich habe eine Schwester" / "Ich habe ein Kind".',
+      'examples', jsonb_build_array(
+        jsonb_build_object('de', 'Ich habe einen Bruder und eine Schwester.', 'en', 'I have a brother and a sister. ("einen" for the masculine accusative)'),
+        jsonb_build_object('de', 'Mein Vater heißt Peter, meine Mutter heißt Sabine.', 'en', 'My father is called Peter, my mother is called Sabine.'),
+        jsonb_build_object('de', 'Ihre Tochter studiert in München.', 'en', 'Her daughter is studying in Munich. ("ihre" agrees with feminine "Tochter")')
+      )
+    ), null, null, 0, 1, 'published'),
+
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: introducing a family', null,
+    jsonb_build_object(
+      'worked_example', E'Das ist meine Familie. Mein Vater heißt Peter, meine Mutter heißt Sabine. Ich habe einen Bruder und eine Schwester. Meine Schwester ist verheiratet, und mein Bruder ist noch ledig. Meine Großeltern wohnen auf dem Land.',
+      'notes', jsonb_build_array(
+        '"meine Familie", "mein Vater", "meine Mutter" all show the possessive "mein-" agreeing with the noun''s gender.',
+        '"Ich habe einen Bruder" uses the accusative "einen" because "Bruder" is masculine; "eine Schwester" stays "eine" because "Schwester" is feminine.',
+        'verheiratet/ledig describe marital status and come right after "ist", just like other adjectives you''ve already used with "sein".'
+      )
+    ), null, null, 0, 2, 'published'),
+
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review family vocabulary', null,
+    jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)), null, null, 5, 3, 'published'),
+
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Welches Wort passt? "Ich habe ___ Bruder."', 'Which word fits? "Ich habe ___ Bruder." (I have a brother)',
+    jsonb_build_object('question', 'Ich habe ___ Bruder.', 'options', jsonb_build_array('einen', 'eine', 'ein', 'der')),
+    jsonb_build_object('index', 0), null, 10, 4, 'published'),
+
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich habe ___ Schwester. (eine, accusative)', 'Complete the sentence: Ich habe ___ Schwester. (a sister)',
+    jsonb_build_object('sentence', 'Ich habe ___ Schwester.', 'hint', 'eine (feminine accusative, same as nominative)'),
+    jsonb_build_object('accepted', jsonb_build_array('eine')), null, 10, 5, 'published'),
+
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
+    jsonb_build_object('words', jsonb_build_array('Meine', 'Schwester', 'ist', 'verheiratet.')),
+    jsonb_build_object('sentence', 'Meine Schwester ist verheiratet.'), null, 10, 6, 'published'),
+
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Text und beantworte die Fragen.', 'Read the text and answer the questions.',
+    jsonb_build_object(
+      'passage', E'Das ist meine Familie. Mein Vater heißt Peter, meine Mutter heißt Sabine. Ich habe einen Bruder und eine Schwester. Meine Schwester ist verheiratet, und mein Bruder ist noch ledig. Meine Großeltern wohnen auf dem Land.',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Wie viele Geschwister hat die Person?', 'options', jsonb_build_array('einen', 'zwei', 'drei'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Wer ist verheiratet?', 'options', jsonb_build_array('der Bruder', 'die Schwester', 'die Mutter'), 'answerIndex', 1)
+      )
+    ), null, null, 15, 7, 'published'),
+
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und beantworte die Fragen.', 'Listen and answer the questions.',
+    jsonb_build_object(
+      'transcript', 'Ich heiße Lena. Meine Eltern heißen Thomas und Claudia. Ich habe einen Bruder. Er ist ledig und wohnt noch bei meinen Eltern.',
+      'ttsLang', 'de-DE',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Wie heißen Lenas Eltern?', 'options', jsonb_build_array('Peter und Sabine', 'Thomas und Claudia', 'Anna und Ben'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Ist Lenas Bruder verheiratet?', 'options', jsonb_build_array('Ja', 'Nein', 'Das steht nicht im Text'), 'answerIndex', 1)
+      )
+    ), null, null, 10, 8, 'published'),
+
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 4-5 Sätze über deine Familie.', 'Write 4-5 sentences about your family.',
+    jsonb_build_object(
+      'instructions', 'Write 4-5 sentences describing your family: names, how many siblings you have, and whether anyone is married.',
+      'referenceAnswer', 'Das ist meine Familie. Mein Vater heißt Karim, meine Mutter heißt Nadia. Ich habe eine Schwester. Meine Schwester ist verheiratet.',
+      'rubric', jsonb_build_array('Uses at least two possessive articles correctly (mein/meine)', 'Uses "haben" + accusative correctly (einen/eine) at least once', 'Mentions marital status (verheiratet/ledig)', 'At least 4 complete sentences')
+    ), null, null, 15, 9, 'published'),
+
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Sprich: Stell deine Familie vor.', 'Speak: introduce your family.',
+    jsonb_build_object(
+      'instructions', 'Speak aloud (or with a partner): introduce your family -- names, how many siblings, and marital status where relevant.',
+      'modelDialogue', E'A: Erzähl mir von deiner Familie.\nB: Das ist meine Familie. Ich habe ... Geschwister. Mein/e ... heißt ... .',
+      'modelDialogueEn', E'A: Tell me about your family.\nB: This is my family. I have ... siblings. My ... is called ... .',
+      'rubric', jsonb_build_array('Uses possessive articles correctly', 'Uses "haben" + accusative correctly', 'Mentions at least two family members', 'Natural pronunciation of "ü" and "ch" sounds')
+    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
+
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Familie', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on talking about family.', 'video'),
+  (v_lesson, 'Netzwerk neu (Klett) - Familie und Possessivartikel', 'https://www.klett-sprachen.de/netzwerk-neu/', 'Netzwerk neu', 'Reference chapter on family vocabulary and possessive articles.', 'external_link');
+
+  -- =====================================================================
+  -- WEEK 10: Housing and accommodation
+  -- =====================================================================
+  select id into v_mod from public.modules where course_id = v_course_id and week_number = 10;
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Describing your home',
+      'Describe your home using "es gibt" (there is/are), rooms vocabulary, and basic adjectives like "groß" and "klein".',
+      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    returning id into v_lesson;
+
+  insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
+    values
+    (v_lang_id, 'die Wohnung', null, 'die Wohnungen', 'apartment', 'Meine Wohnung ist klein, aber hell.', 'My apartment is small, but bright.', v_a1_id, v_lesson),
+    (v_lang_id, 'das Haus', null, 'die Häuser', 'house', 'Meine Großeltern haben ein Haus.', 'My grandparents have a house.', v_a1_id, v_lesson),
+    (v_lang_id, 'das Zimmer', null, 'die Zimmer', 'room', 'Die Wohnung hat drei Zimmer.', 'The apartment has three rooms.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Küche', null, 'die Küchen', 'kitchen', 'Es gibt eine Küche und ein Bad.', 'There is a kitchen and a bathroom.', v_a1_id, v_lesson),
+    (v_lang_id, 'das Schlafzimmer', null, 'die Schlafzimmer', 'bedroom', 'Das Schlafzimmer ist klein.', 'The bedroom is small.', v_a1_id, v_lesson),
+    (v_lang_id, 'das Badezimmer', null, 'die Badezimmer', 'bathroom', 'Das Badezimmer ist neu.', 'The bathroom is new.', v_a1_id, v_lesson),
+    (v_lang_id, 'das Wohnzimmer', null, 'die Wohnzimmer', 'living room', 'Im Wohnzimmer gibt es ein Sofa.', 'In the living room there is a sofa.', v_a1_id, v_lesson),
+    (v_lang_id, 'der Balkon', null, 'die Balkone', 'balcony', 'Ich habe auch einen Balkon.', 'I also have a balcony.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Miete', null, 'die Mieten', 'rent', 'Die Miete ist 650 Euro im Monat.', 'The rent is 650 euros a month.', v_a1_id, v_lesson),
+    (v_lang_id, 'groß', null, null, 'big', 'Das Haus ist sehr groß.', 'The house is very big.', v_a1_id, v_lesson),
+    (v_lang_id, 'klein', null, null, 'small', 'Meine Wohnung ist klein.', 'My apartment is small.', v_a1_id, v_lesson),
+    (v_lang_id, 'hell', null, null, 'bright', 'Das Zimmer ist hell.', 'The room is bright.', v_a1_id, v_lesson),
+    (v_lang_id, 'dunkel', null, null, 'dark', 'Die Küche ist leider dunkel.', 'The kitchen is unfortunately dark.', v_a1_id, v_lesson),
+    (v_lang_id, 'es gibt', null, null, 'there is / there are', 'Es gibt ein Schlafzimmer und eine Küche.', 'There is one bedroom and a kitchen.', v_a1_id, v_lesson);
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: "es gibt" and describing rooms', null,
+    jsonb_build_object(
+      'body', '"Es gibt" (there is / there are) is followed by the accusative case, but works the same for singular and plural: "Es gibt ein Schlafzimmer" (there is one bedroom), "Es gibt zwei Zimmer" (there are two rooms). Simple adjectives like "groß" (big), "klein" (small), "hell" (bright) and "dunkel" (dark) go straight after "ist"/"sind", with no extra ending needed: "Die Wohnung ist klein, aber hell."',
+      'examples', jsonb_build_array(
+        jsonb_build_object('de', 'Es gibt ein Schlafzimmer, eine Küche und ein Badezimmer.', 'en', 'There is one bedroom, a kitchen, and a bathroom.'),
+        jsonb_build_object('de', 'Meine Wohnung ist klein, aber hell.', 'en', 'My apartment is small, but bright.'),
+        jsonb_build_object('de', 'Die Miete ist 650 Euro im Monat.', 'en', 'The rent is 650 euros a month.')
+      )
+    ), null, null, 0, 1, 'published'),
+
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: describing an apartment', null,
+    jsonb_build_object(
+      'worked_example', E'Meine Wohnung ist klein, aber hell. Es gibt ein Schlafzimmer, eine Küche und ein Badezimmer. Die Miete ist 650 Euro im Monat. Ich habe auch einen Balkon.',
+      'notes', jsonb_build_array(
+        '"Es gibt ..." lists the rooms without needing a separate verb for each one.',
+        '"klein, aber hell" (small, but bright) shows two adjectives contrasted with "aber" (but).',
+        '"Ich habe auch einen Balkon" reuses the accusative "einen" from Week 9''s "haben" pattern.'
+      )
+    ), null, null, 0, 2, 'published'),
+
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review housing vocabulary', null,
+    jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)), null, null, 5, 3, 'published'),
+
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Wie sagt man "there is a kitchen" auf Deutsch?', 'How do you say "there is a kitchen" in German?',
+    jsonb_build_object('question', 'Wie sagt man "there is a kitchen" auf Deutsch?', 'options', jsonb_build_array('Es gibt eine Küche.', 'Es ist eine Küche.', 'Es hat eine Küche.', 'Das Küche.')),
+    jsonb_build_object('index', 0), null, 10, 4, 'published'),
+
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Meine Wohnung ist klein, ___ hell.', 'Complete the sentence: Meine Wohnung ist klein, ___ hell. (but)',
+    jsonb_build_object('sentence', 'Meine Wohnung ist klein, ___ hell.', 'hint', 'but'),
+    jsonb_build_object('accepted', jsonb_build_array('aber')), null, 10, 5, 'published'),
+
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
+    jsonb_build_object('words', jsonb_build_array('Es', 'gibt', 'ein', 'Schlafzimmer', 'und', 'eine', 'Küche.')),
+    jsonb_build_object('sentence', 'Es gibt ein Schlafzimmer und eine Küche.'), null, 10, 6, 'published'),
+
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Text und beantworte die Fragen.', 'Read the text and answer the questions.',
+    jsonb_build_object(
+      'passage', E'Meine Wohnung ist klein, aber hell. Es gibt ein Schlafzimmer, eine Küche und ein Badezimmer. Die Miete ist 650 Euro im Monat. Ich habe auch einen Balkon.',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Wie ist die Wohnung?', 'options', jsonb_build_array('groß und dunkel', 'klein und hell', 'klein und dunkel'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Wie viel kostet die Miete?', 'options', jsonb_build_array('450 Euro', '650 Euro', '850 Euro'), 'answerIndex', 1)
+      )
+    ), null, null, 15, 7, 'published'),
+
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und beantworte die Fragen.', 'Listen and answer the questions.',
+    jsonb_build_object(
+      'transcript', 'Unser Haus ist groß. Es gibt vier Zimmer, eine große Küche und zwei Badezimmer. Das Wohnzimmer ist sehr hell.',
+      'ttsLang', 'de-DE',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Wie viele Zimmer gibt es?', 'options', jsonb_build_array('zwei', 'drei', 'vier'), 'answerIndex', 2),
+        jsonb_build_object('q', 'Wie ist das Wohnzimmer?', 'options', jsonb_build_array('dunkel', 'hell', 'klein'), 'answerIndex', 1)
+      )
+    ), null, null, 10, 8, 'published'),
+
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 4-5 Sätze über deine Wohnung.', 'Write 4-5 sentences about your home.',
+    jsonb_build_object(
+      'instructions', 'Write 4-5 sentences describing your home: use "es gibt" to list the rooms, and at least one adjective (groß/klein/hell/dunkel).',
+      'referenceAnswer', 'Meine Wohnung ist klein, aber hell. Es gibt ein Schlafzimmer, eine Küche und ein Wohnzimmer. Ich habe keinen Balkon.',
+      'rubric', jsonb_build_array('Uses "es gibt" correctly at least once', 'Uses at least one adjective (groß/klein/hell/dunkel)', 'Names at least two rooms', 'At least 4 complete sentences')
+    ), null, null, 15, 9, 'published'),
+
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Sprich: Beschreibe deine Traumwohnung.', 'Speak: describe your dream home.',
+    jsonb_build_object(
+      'instructions', 'Speak aloud (or with a partner): describe your dream home using "es gibt" and at least two adjectives.',
+      'modelDialogue', E'A: Wie sieht deine Traumwohnung aus?\nB: Meine Traumwohnung ist groß und hell. Es gibt ... .',
+      'modelDialogueEn', E'A: What does your dream home look like?\nB: My dream home is big and bright. There is ... .',
+      'rubric', jsonb_build_array('Uses "es gibt" correctly', 'Uses at least two adjectives', 'Names at least three rooms', 'Natural pronunciation of "ü" and "ch" sounds')
+    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
+
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Wohnen', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on describing your home.', 'video'),
+  (v_lesson, 'VHS-Lernportal - Wohnen und Zimmer', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free practice unit on housing vocabulary.', 'external_link');
+
+  -- =====================================================================
+  -- WEEK 11: Appointments
+  -- =====================================================================
+  select id into v_mod from public.modules where course_id = v_course_id and week_number = 11;
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Making and changing appointments',
+      'Make, confirm, and change appointments using the modal verbs "können" and "wollen" and time expressions.',
+      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    returning id into v_lesson;
+
+  insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
+    values
+    (v_lang_id, 'der Termin', null, 'die Termine', 'appointment', 'Ich möchte einen Termin vereinbaren.', 'I would like to make an appointment.', v_a1_id, v_lesson),
+    (v_lang_id, 'vereinbaren', null, null, 'to arrange / schedule', 'Können wir einen Termin vereinbaren?', 'Can we schedule an appointment?', v_a1_id, v_lesson),
+    (v_lang_id, 'verschieben', null, null, 'to postpone', 'Ich muss den Termin verschieben.', 'I have to postpone the appointment.', v_a1_id, v_lesson),
+    (v_lang_id, 'absagen', null, null, 'to cancel', 'Ich muss meinen Termin leider absagen.', 'I unfortunately have to cancel my appointment.', v_a1_id, v_lesson),
+    (v_lang_id, 'der Kalender', null, 'die Kalender', 'calendar', 'Ich schaue in meinen Kalender.', 'I''ll check my calendar.', v_a1_id, v_lesson),
+    (v_lang_id, 'Zeit haben', null, null, 'to have time', 'Haben Sie am Montag Zeit?', 'Do you have time on Monday?', v_a1_id, v_lesson),
+    (v_lang_id, 'passen', null, null, 'to suit / fit (a time)', 'Das passt mir gut.', 'That suits me well.', v_a1_id, v_lesson),
+    (v_lang_id, 'können', null, null, 'can / to be able to (modal verb)', 'Kann ich am Montag kommen?', 'Can I come on Monday?', v_a1_id, v_lesson),
+    (v_lang_id, 'wollen', null, null, 'to want to (modal verb)', 'Ich will den Termin lieber verschieben.', 'I would rather postpone the appointment.', v_a1_id, v_lesson),
+    (v_lang_id, 'leider', null, null, 'unfortunately', 'Montag ist leider voll.', 'Unfortunately Monday is full.', v_a1_id, v_lesson);
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: the modal verbs "können" and "wollen"', null,
+    jsonb_build_object(
+      'body', '"können" (can/to be able to) and "wollen" (to want to) behave exactly like "müssen" from Week 8: they take position two and send the main verb''s infinitive to the end. "können" conjugates: ich kann, du kannst, er/sie/es kann, wir können, ihr könnt, sie/Sie können. "wollen" conjugates: ich will, du willst, er/sie/es will, wir wollen, ihr wollt, sie/Sie wollen. To ask if someone is free, German asks "Haben Sie Zeit?" (do you have time) rather than a literal "are you free".',
+      'examples', jsonb_build_array(
+        jsonb_build_object('de', 'Kann ich am Montag kommen?', 'en', 'Can I come on Monday? ("kommen" moves to the end)'),
+        jsonb_build_object('de', 'Ich will den Termin lieber verschieben.', 'en', 'I would rather postpone the appointment.'),
+        jsonb_build_object('de', 'Haben Sie am Montag Zeit?', 'en', 'Do you have time on Monday?')
+      )
+    ), null, null, 0, 1, 'published'),
+
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: making a doctor''s appointment', null,
+    jsonb_build_object(
+      'worked_example', E'A: Guten Tag, ich möchte einen Termin vereinbaren.\nB: Wann passt es Ihnen?\nA: Kann ich am Montag kommen?\nB: Montag ist leider voll. Geht es am Dienstag um 10 Uhr?\nA: Ja, das passt gut. Vielen Dank!',
+      'notes', jsonb_build_array(
+        '"Kann ich am Montag kommen?" puts "kann" in position two and "kommen" at the end.',
+        '"Montag ist leider voll" is a polite, common way to say a day is fully booked.',
+        '"Das passt gut" (that suits well) is a natural way to confirm a time, instead of just "ja".'
+      )
+    ), null, null, 0, 2, 'published'),
+
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review appointment vocabulary', null,
+    jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)), null, null, 5, 3, 'published'),
+
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Welche Form von "können" passt zu "ich"?', 'Which form of "können" goes with "ich"?',
+    jsonb_build_object('question', 'Welche Form von "können" passt zu "ich"?', 'options', jsonb_build_array('kann', 'kannst', 'können', 'könnt')),
+    jsonb_build_object('index', 0), null, 10, 4, 'published'),
+
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: ___ Sie am Montag Zeit? (haben)', 'Complete the sentence: ___ Sie am Montag Zeit? (do you have time)',
+    jsonb_build_object('sentence', '___ Sie am Montag Zeit?', 'hint', 'haben, Sie-form'),
+    jsonb_build_object('accepted', jsonb_build_array('Haben')), null, 10, 5, 'published'),
+
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
+    jsonb_build_object('words', jsonb_build_array('Kann', 'ich', 'am', 'Montag', 'kommen?')),
+    jsonb_build_object('sentence', 'Kann ich am Montag kommen?'), 'The modal "kann" takes position two and "kommen" moves to the end.', 10, 6, 'published'),
+
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Dialog und beantworte die Fragen.', 'Read the dialogue and answer the questions.',
+    jsonb_build_object(
+      'passage', E'A: Guten Tag, ich möchte einen Termin vereinbaren.\nB: Wann passt es Ihnen?\nA: Kann ich am Montag kommen?\nB: Montag ist leider voll. Geht es am Dienstag um 10 Uhr?\nA: Ja, das passt gut. Vielen Dank!',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Welcher Tag ist voll?', 'options', jsonb_build_array('Montag', 'Dienstag', 'Mittwoch'), 'answerIndex', 0),
+        jsonb_build_object('q', 'Um wie viel Uhr ist der neue Termin?', 'options', jsonb_build_array('um 9 Uhr', 'um 10 Uhr', 'um 11 Uhr'), 'answerIndex', 1)
+      )
+    ), null, null, 15, 7, 'published'),
+
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör die Nachricht und beantworte die Fragen.', 'Listen to the voicemail and answer the questions.',
+    jsonb_build_object(
+      'transcript', 'Guten Tag, hier ist Frau Weber. Ich muss meinen Termin am Mittwoch leider absagen. Können wir einen neuen Termin für nächste Woche vereinbaren?',
+      'ttsLang', 'de-DE',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Was möchte Frau Weber tun?', 'options', jsonb_build_array('einen Termin vereinbaren', 'einen Termin absagen', 'zum Arzt gehen'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Für wann möchte sie einen neuen Termin?', 'options', jsonb_build_array('heute', 'morgen', 'nächste Woche'), 'answerIndex', 2)
+      )
+    ), null, null, 10, 8, 'published'),
+
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib eine E-Mail: Bitte um einen Termin.', 'Write an email requesting an appointment.',
+    jsonb_build_object(
+      'instructions', 'Write a short email (4-5 sentences) requesting an appointment: say what you need, propose a day, and ask if it suits.',
+      'referenceAnswer', 'Guten Tag, ich möchte einen Termin vereinbaren. Kann ich am Freitag kommen? Passt es Ihnen um 14 Uhr? Vielen Dank im Voraus.',
+      'rubric', jsonb_build_array('Uses "können" or "wollen" correctly at least once', 'Proposes a specific day and/or time', 'Uses polite closing language', 'At least 4 complete sentences')
+    ), null, null, 15, 9, 'published'),
+
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Rollenspiel: Vereinbare oder verschiebe einen Termin.', 'Roleplay: make or reschedule an appointment.',
+    jsonb_build_object(
+      'instructions', 'With a partner (or alone, speaking aloud), roleplay calling to make an appointment, or to reschedule one that no longer works for you.',
+      'modelDialogue', E'A: Ich möchte einen Termin vereinbaren.\nB: Wann passt es Ihnen?\nA: Kann ich am ... kommen?\nB: Ja, das passt. / Das geht leider nicht, aber ... geht.',
+      'modelDialogueEn', E'A: I would like to make an appointment.\nB: When suits you?\nA: Can I come on ...?\nB: Yes, that works. / That doesn''t work, but ... does.',
+      'rubric', jsonb_build_array('Uses "können" correctly to ask about availability', 'Proposes and/or confirms a specific day/time', 'Responds naturally to a scheduling conflict', 'Natural pronunciation of "ch" and "ü" sounds')
+    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
+
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Termine', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on making appointments.', 'video'),
+  (v_lesson, 'VHS-Lernportal - Termine vereinbaren', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free practice unit on scheduling and appointments.', 'external_link');
+
+  -- =====================================================================
+  -- WEEK 12: Everyday needs and health-related vocabulary
+  -- =====================================================================
+  select id into v_mod from public.modules where course_id = v_course_id and week_number = 12;
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Talking about how you feel and basic health needs',
+      'Describe symptoms and how you feel using "weh tun" and "sich fühlen", and talk about visiting a doctor or pharmacy.',
+      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    returning id into v_lesson;
+
+  insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
+    values
+    (v_lang_id, 'der Kopf', null, 'die Köpfe', 'head', 'Mein Kopf tut weh.', 'My head hurts.', v_a1_id, v_lesson),
+    (v_lang_id, 'der Bauch', null, 'die Bäuche', 'stomach', 'Mein Bauch tut weh.', 'My stomach hurts.', v_a1_id, v_lesson),
+    (v_lang_id, 'der Hals', null, 'die Hälse', 'throat', 'Ich habe Halsschmerzen.', 'I have a sore throat.', v_a1_id, v_lesson),
+    (v_lang_id, 'der Rücken', null, 'die Rücken', 'back', 'Mein Rücken tut weh.', 'My back hurts.', v_a1_id, v_lesson),
+    (v_lang_id, 'weh tun', null, null, 'to hurt', 'Mein Kopf tut weh.', 'My head hurts.', v_a1_id, v_lesson),
+    (v_lang_id, 'krank', null, null, 'sick', 'Ich bin heute krank.', 'I am sick today.', v_a1_id, v_lesson),
+    (v_lang_id, 'gesund', null, null, 'healthy', 'Morgen bin ich wieder gesund.', 'Tomorrow I will be healthy again.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Schmerzen', null, null, 'pain', 'Ich habe Schmerzen im Rücken.', 'I have pain in my back.', v_a1_id, v_lesson),
+    (v_lang_id, 'der Arzt', null, 'die Ärzte', 'doctor (male/general)', 'Du musst zum Arzt gehen.', 'You have to go to the doctor.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Apotheke', null, 'die Apotheken', 'pharmacy', 'Ich gehe in die Apotheke.', 'I am going to the pharmacy.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Tablette', null, 'die Tabletten', 'pill / tablet', 'Nimm eine Tablette gegen die Schmerzen.', 'Take a pill for the pain.', v_a1_id, v_lesson),
+    (v_lang_id, 'sich fühlen', null, null, 'to feel (reflexive)', 'Wie fühlst du dich?', 'How do you feel?', v_a1_id, v_lesson);
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: "weh tun" and the reflexive verb "sich fühlen"', null,
+    jsonb_build_object(
+      'body', '"weh tun" (to hurt) is used with a possessive and the body part as the subject: "Mein Kopf tut weh" (literally "my head does hurt"). "sich fühlen" (to feel) is reflexive -- it needs a reflexive pronoun matching the subject: ich fühle mich, du fühlst dich, er/sie/es fühlt sich, wir fühlen uns, ihr fühlt euch, sie/Sie fühlen sich. "müssen" from Week 8 comes back here for health advice: "Du musst zum Arzt gehen."',
+      'examples', jsonb_build_array(
+        jsonb_build_object('de', 'Mein Kopf tut weh.', 'en', 'My head hurts.'),
+        jsonb_build_object('de', 'Wie fühlst du dich?', 'en', 'How do you feel? ("dich" matches "du")'),
+        jsonb_build_object('de', 'Du musst zum Arzt gehen.', 'en', 'You have to go to the doctor.')
+      )
+    ), null, null, 0, 1, 'published'),
+
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: describing how you feel', null,
+    jsonb_build_object(
+      'worked_example', E'A: Wie fühlst du dich?\nB: Nicht so gut. Mein Kopf tut weh und ich habe Halsschmerzen.\nA: Das tut mir leid. Du musst zum Arzt gehen.\nB: Ja, ich gehe heute noch in die Apotheke.',
+      'notes', jsonb_build_array(
+        '"Wie fühlst du dich?" uses the reflexive pronoun "dich", matching "du".',
+        '"Das tut mir leid" (I''m sorry / that''s a shame) is a fixed sympathetic phrase, worth learning as a whole.',
+        '"Du musst zum Arzt gehen" reuses "müssen" + "zum" (zu + dem) from Weeks 7-8.'
+      )
+    ), null, null, 0, 2, 'published'),
+
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review health vocabulary', null,
+    jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)), null, null, 5, 3, 'published'),
+
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Wie fragt man "How do you feel?" auf Deutsch?', 'How do you ask "How do you feel?" in German?',
+    jsonb_build_object('question', 'Wie fragt man "How do you feel?" auf Deutsch?', 'options', jsonb_build_array('Wie fühlst du dich?', 'Wie heißt du?', 'Wie spät ist es?', 'Wie alt bist du?')),
+    jsonb_build_object('index', 0), null, 10, 4, 'published'),
+
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Mein Kopf tut ___.', 'Complete the sentence: Mein Kopf tut ___. (hurts)',
+    jsonb_build_object('sentence', 'Mein Kopf tut ___.', 'hint', 'weh tun'),
+    jsonb_build_object('accepted', jsonb_build_array('weh')), null, 10, 5, 'published'),
+
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
+    jsonb_build_object('words', jsonb_build_array('Du', 'musst', 'zum', 'Arzt', 'gehen.')),
+    jsonb_build_object('sentence', 'Du musst zum Arzt gehen.'), null, 10, 6, 'published'),
+
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Dialog und beantworte die Fragen.', 'Read the dialogue and answer the questions.',
+    jsonb_build_object(
+      'passage', E'A: Wie fühlst du dich?\nB: Nicht so gut. Mein Kopf tut weh und ich habe Halsschmerzen.\nA: Das tut mir leid. Du musst zum Arzt gehen.\nB: Ja, ich gehe heute noch in die Apotheke.',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Was tut Person B weh?', 'options', jsonb_build_array('der Bauch', 'der Kopf', 'der Rücken'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Wohin geht Person B?', 'options', jsonb_build_array('zum Arzt', 'in die Apotheke', 'zur Arbeit'), 'answerIndex', 1)
+      )
+    ), null, null, 15, 7, 'published'),
+
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und beantworte die Fragen.', 'Listen and answer the questions.',
+    jsonb_build_object(
+      'transcript', 'Ich fühle mich heute nicht gut. Mein Bauch tut weh und ich bin müde. Ich glaube, ich bin krank. Ich bleibe heute zu Hause.',
+      'ttsLang', 'de-DE',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Was tut der Person weh?', 'options', jsonb_build_array('der Kopf', 'der Bauch', 'der Hals'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Was macht die Person heute?', 'options', jsonb_build_array('arbeiten', 'zu Hause bleiben', 'zum Arzt gehen'), 'answerIndex', 1)
+      )
+    ), null, null, 10, 8, 'published'),
+
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 4-5 Sätze: Wie fühlst du dich heute?', 'Write 4-5 sentences: how do you feel today?',
+    jsonb_build_object(
+      'instructions', 'Write 4-5 sentences describing how you feel today, using "sich fühlen" and "weh tun" if relevant, and say what you should do about it.',
+      'referenceAnswer', 'Ich fühle mich heute nicht so gut. Mein Kopf tut weh und ich bin müde. Ich muss früh schlafen gehen. Morgen bin ich bestimmt wieder gesund.',
+      'rubric', jsonb_build_array('Uses "sich fühlen" correctly at least once', 'Uses "weh tun" or names a symptom', 'Uses "müssen" to suggest what to do', 'At least 4 complete sentences')
+    ), null, null, 15, 9, 'published'),
+
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Rollenspiel: In der Apotheke.', 'Roleplay: at the pharmacy.',
+    jsonb_build_object(
+      'instructions', 'With a partner (or alone, speaking aloud), roleplay describing your symptoms at a pharmacy and asking for advice.',
+      'modelDialogue', E'A: Guten Tag, wie fühlen Sie sich?\nB: Nicht so gut. Mein ... tut weh.\nA: Nehmen Sie diese Tablette. Gute Besserung!',
+      'modelDialogueEn', E'A: Hello, how do you feel?\nB: Not so good. My ... hurts.\nA: Take this pill. Get well soon!',
+      'rubric', jsonb_build_array('Correctly names a symptom (weh tun or a body part)', 'Uses "sich fühlen" correctly', 'Responds naturally to the advice given', 'Natural pronunciation of "ü" and "ch" sounds')
+    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
+
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Beim Arzt', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on health and visiting the doctor.', 'video'),
+  (v_lesson, 'Netzwerk neu (Klett) - Gesundheit und Körperteile', 'https://www.klett-sprachen.de/netzwerk-neu/', 'Netzwerk neu', 'Reference chapter on health vocabulary and body parts.', 'external_link');
+
+  -- =====================================================================
+  -- WEEK 13: Education and professions
+  -- =====================================================================
+  select id into v_mod from public.modules where course_id = v_course_id and week_number = 13;
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Talking about your profession and studies',
+      'Talk about professions and studies using "von Beruf", "arbeiten als", and the distinction between "studieren" and "lernen".',
+      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    returning id into v_lesson;
+
+  insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
+    values
+    (v_lang_id, 'der Lehrer', null, 'die Lehrer', 'teacher (male)', 'Mein Vater ist Lehrer von Beruf.', 'My father is a teacher by profession.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Lehrerin', null, 'die Lehrerinnen', 'teacher (female)', 'Meine Mutter ist Lehrerin.', 'My mother is a teacher.', v_a1_id, v_lesson),
+    (v_lang_id, 'der Ingenieur', null, 'die Ingenieure', 'engineer (male)', 'Er arbeitet als Ingenieur.', 'He works as an engineer.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Krankenschwester', null, 'die Krankenschwestern', 'nurse (female)', 'Sie ist Krankenschwester von Beruf.', 'She is a nurse by profession.', v_a1_id, v_lesson),
+    (v_lang_id, 'der Student', null, 'die Studenten', 'student (male)', 'Ich bin Student an der Universität.', 'I am a student at the university.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Schule', null, 'die Schulen', 'school', 'Meine Tochter geht noch zur Schule.', 'My daughter still goes to school.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Universität', null, 'die Universitäten', 'university', 'Ich studiere an der Universität.', 'I study at the university.', v_a1_id, v_lesson),
+    (v_lang_id, 'studieren', null, null, 'to study (at university)', 'Ich studiere Informatik.', 'I am studying computer science.', v_a1_id, v_lesson),
+    (v_lang_id, 'lernen', null, null, 'to learn / study (a subject or skill)', 'Ich lerne Deutsch.', 'I am learning German.', v_a1_id, v_lesson),
+    (v_lang_id, 'der Beruf', null, 'die Berufe', 'profession', 'Was bist du von Beruf?', 'What is your profession?', v_a1_id, v_lesson),
+    (v_lang_id, 'arbeiten als', null, null, 'to work as', 'Ich arbeite als Verkäufer.', 'I work as a salesperson.', v_a1_id, v_lesson);
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: professions without an article, and "studieren" vs. "lernen"', null,
+    jsonb_build_object(
+      'body', 'Unlike English, German drops the article before a profession after "sein": "Ich bin Lehrer" (not "Ich bin ein Lehrer"), unless the profession is further described ("Ich bin ein guter Lehrer"). Many professions add "-in" for a female form: der Lehrer -> die Lehrerin, der Student -> die Studentin. "Von Beruf" (by profession) is a common way to ask or state a job: "Was bist du von Beruf?" "studieren" means to study at a university (an academic pursuit as a whole), while "lernen" means to learn or study a specific subject/skill at any level: "Ich studiere Informatik" vs. "Ich lerne Deutsch."',
+      'examples', jsonb_build_array(
+        jsonb_build_object('de', 'Ich bin Lehrerin von Beruf.', 'en', 'I am a teacher by profession. (no article before the profession)'),
+        jsonb_build_object('de', 'Ich studiere Informatik an der Universität.', 'en', 'I am studying computer science at the university.'),
+        jsonb_build_object('de', 'Ich lerne Deutsch, aber ich studiere Medizin.', 'en', 'I am learning German, but I am studying medicine. (different verbs for different kinds of "studying")')
+      )
+    ), null, null, 0, 1, 'published'),
+
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: talking about professions and studies', null,
+    jsonb_build_object(
+      'worked_example', E'A: Was bist du von Beruf?\nB: Ich bin Krankenschwester von Beruf. Und du?\nA: Ich studiere noch. Ich studiere Informatik an der Universität.\nB: Das ist interessant! Was möchtest du später werden?\nA: Ich möchte Softwareentwickler werden.',
+      'notes', jsonb_build_array(
+        '"Ich bin Krankenschwester" has no article before the profession, following the rule above.',
+        '"Ich studiere noch" (I am still studying) signals A is a student, not yet working.',
+        '"werden" (to become) + a profession, with no article, states a future goal: "Ich möchte Softwareentwickler werden."'
+      )
+    ), null, null, 0, 2, 'published'),
+
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review professions and education vocabulary', null,
+    jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)), null, null, 5, 3, 'published'),
+
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Wie fragt man nach dem Beruf?', 'How do you ask about someone''s profession?',
+    jsonb_build_object('question', 'Wie fragt man nach dem Beruf?', 'options', jsonb_build_array('Was bist du von Beruf?', 'Wie alt bist du?', 'Wo wohnst du?', 'Was isst du gern?')),
+    jsonb_build_object('index', 0), null, 10, 4, 'published'),
+
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich bin Lehrerin ___ Beruf.', 'Complete the sentence: Ich bin Lehrerin ___ Beruf. (by profession)',
+    jsonb_build_object('sentence', 'Ich bin Lehrerin ___ Beruf.', 'hint', 'von'),
+    jsonb_build_object('accepted', jsonb_build_array('von')), null, 10, 5, 'published'),
+
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
+    jsonb_build_object('words', jsonb_build_array('Ich', 'studiere', 'Informatik', 'an', 'der', 'Universität.')),
+    jsonb_build_object('sentence', 'Ich studiere Informatik an der Universität.'), null, 10, 6, 'published'),
+
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Dialog und beantworte die Fragen.', 'Read the dialogue and answer the questions.',
+    jsonb_build_object(
+      'passage', E'A: Was bist du von Beruf?\nB: Ich bin Krankenschwester von Beruf. Und du?\nA: Ich studiere noch. Ich studiere Informatik an der Universität.\nB: Das ist interessant! Was möchtest du später werden?\nA: Ich möchte Softwareentwickler werden.',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Was ist der Beruf von Person B?', 'options', jsonb_build_array('Lehrerin', 'Krankenschwester', 'Studentin'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Was möchte Person A werden?', 'options', jsonb_build_array('Lehrer', 'Arzt', 'Softwareentwickler'), 'answerIndex', 2)
+      )
+    ), null, null, 15, 7, 'published'),
+
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und beantworte die Fragen.', 'Listen and answer the questions.',
+    jsonb_build_object(
+      'transcript', 'Ich heiße Sofia. Ich bin Ingenieurin von Beruf und arbeite bei einer großen Firma. Mein Bruder studiert noch Medizin an der Universität.',
+      'ttsLang', 'de-DE',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Was ist Sofias Beruf?', 'options', jsonb_build_array('Lehrerin', 'Ingenieurin', 'Studentin'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Was macht Sofias Bruder?', 'options', jsonb_build_array('Er arbeitet.', 'Er studiert Medizin.', 'Er lernt Deutsch.'), 'answerIndex', 1)
+      )
+    ), null, null, 10, 8, 'published'),
+
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 4-5 Sätze über deinen Beruf oder dein Studium.', 'Write 4-5 sentences about your profession or studies.',
+    jsonb_build_object(
+      'instructions', 'Write 4-5 sentences about your profession or studies: what you do/study, where, and what you would like to become or do in the future.',
+      'referenceAnswer', 'Ich studiere noch. Ich studiere Betriebswirtschaft an der Universität. Später möchte ich als Managerin arbeiten. Meine Schwester ist schon Ärztin von Beruf.',
+      'rubric', jsonb_build_array('Uses "von Beruf" or "arbeiten als" correctly at least once', 'Uses a profession or field of study with no article (following the rule taught)', 'States at least one future goal with "möchte ... werden"', 'At least 4 complete sentences')
+    ), null, null, 15, 9, 'published'),
+
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Sprich: Erzähl von deinem Beruf oder Studium.', 'Speak: talk about your profession or studies.',
+    jsonb_build_object(
+      'instructions', 'Speak aloud (or with a partner): say what your profession or field of study is, where, and what you would like to become.',
+      'modelDialogue', E'A: Was bist du von Beruf?\nB: Ich bin ... von Beruf. / Ich studiere noch ... .\nA: Was möchtest du später werden?\nB: Ich möchte ... werden.',
+      'modelDialogueEn', E'A: What is your profession?\nB: I am a ... by profession. / I am still studying ... .\nA: What would you like to become later?\nB: I would like to become ... .',
+      'rubric', jsonb_build_array('Uses "von Beruf" or "studieren"/"lernen" correctly', 'States a profession or field of study with no article', 'States a future goal', 'Natural pronunciation of "ü" and "ch" sounds')
+    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
+
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Berufe', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes on professions and studies.', 'video'),
+  (v_lesson, 'Goethe-Institut A1 start German course overview', 'https://www.goethe.de/en/spr/kur/stu.html', 'Goethe-Institut', 'Official course and exam information for A1.', 'external_link');
+
+  -- =====================================================================
+  -- WEEK 14: Employment communication
+  -- =====================================================================
+  select id into v_mod from public.modules where course_id = v_course_id and week_number = 14;
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Writing a short job application and talking about experience',
+      'Write a short, formal job-application email and talk about work experience using "seit" and formal greetings/closings.',
+      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 35)
+    returning id into v_lesson;
+
+  insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
+    values
+    (v_lang_id, 'die Stelle', null, 'die Stellen', 'job / position', 'Ich bewerbe mich für die Stelle als Verkäufer.', 'I am applying for the position of salesperson.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Bewerbung', null, 'die Bewerbungen', 'application', 'Ich schreibe eine Bewerbung.', 'I am writing an application.', v_a1_id, v_lesson),
+    (v_lang_id, 'der Lebenslauf', null, 'die Lebensläufe', 'CV / resume', 'Mein Lebenslauf ist aktuell.', 'My CV is up to date.', v_a1_id, v_lesson),
+    (v_lang_id, 'das Vorstellungsgespräch', null, 'die Vorstellungsgespräche', 'job interview', 'Ich freue mich auf ein Vorstellungsgespräch.', 'I am looking forward to an interview.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Erfahrung', null, 'die Erfahrungen', 'experience', 'Ich habe viel Erfahrung im Verkauf.', 'I have a lot of experience in sales.', v_a1_id, v_lesson),
+    (v_lang_id, 'seit', null, null, 'since / for (a duration)', 'Ich habe seit drei Jahren Erfahrung.', 'I have had experience for three years.', v_a1_id, v_lesson),
+    (v_lang_id, 'die Firma', null, 'die Firmen', 'company', 'Ich arbeite bei einer kleinen Firma.', 'I work at a small company.', v_a1_id, v_lesson),
+    (v_lang_id, 'sich bewerben', null, null, 'to apply', 'Ich bewerbe mich für die Stelle.', 'I am applying for the position.', v_a1_id, v_lesson),
+    (v_lang_id, 'Sehr geehrte/r', null, null, 'Dear (formal letter opening)', 'Sehr geehrte Frau Hoffmann,', 'Dear Mrs. Hoffmann,', v_a1_id, v_lesson),
+    (v_lang_id, 'Mit freundlichen Grüßen', null, null, 'Kind regards (formal letter closing)', 'Mit freundlichen Grüßen, Daniyal Khan', 'Kind regards, Daniyal Khan', v_a1_id, v_lesson);
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: "seit" + time, and formal letter structure', null,
+    jsonb_build_object(
+      'body', '"seit" (since/for) pairs with the dative case to say how long something has been true: "seit drei Jahren" (for three years), "seit 2020" (since 2020). A formal German email or letter has a fixed structure worth memorizing as whole chunks: it opens with "Sehr geehrte Frau ..." / "Sehr geehrter Herr ..." (or "Sehr geehrte Damen und Herren" if you don''t know the name), and closes with "Mit freundlichen Grüßen" followed by your name -- both far more formal than the "du"-register phrases used in earlier weeks.',
+      'examples', jsonb_build_array(
+        jsonb_build_object('de', 'Ich habe seit drei Jahren Erfahrung im Verkauf.', 'en', 'I have had experience in sales for three years.'),
+        jsonb_build_object('de', 'Sehr geehrte Frau Hoffmann,', 'en', 'Dear Mrs. Hoffmann, (formal opening)'),
+        jsonb_build_object('de', 'Mit freundlichen Grüßen', 'en', 'Kind regards (formal closing)')
+      )
+    ), null, null, 0, 1, 'published'),
+
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: a short application email', null,
+    jsonb_build_object(
+      'worked_example', E'Sehr geehrte Frau Hoffmann,\nich bewerbe mich für die Stelle als Verkäufer bei Ihrer Firma. Ich habe seit drei Jahren Erfahrung im Verkauf. Ich freue mich auf ein Vorstellungsgespräch.\nMit freundlichen Grüßen,\nDaniyal Khan',
+      'notes', jsonb_build_array(
+        'The email opens and closes with the fixed formal phrases taught above.',
+        '"Ich bewerbe mich für die Stelle als ..." is the standard way to say what job you''re applying for.',
+        '"seit drei Jahren" states the duration of experience without needing a full sentence about the past.'
+      )
+    ), null, null, 0, 2, 'published'),
+
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review job-application vocabulary', null,
+    jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)), null, null, 5, 3, 'published'),
+
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Wie schließt man eine formelle E-Mail?', 'How do you close a formal email?',
+    jsonb_build_object('question', 'Wie schließt man eine formelle E-Mail?', 'options', jsonb_build_array('Mit freundlichen Grüßen', 'Tschüss', 'Bis später', 'Danke, tschüss')),
+    jsonb_build_object('index', 0), null, 10, 4, 'published'),
+
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich habe ___ drei Jahren Erfahrung.', 'Complete the sentence: Ich habe ___ drei Jahren Erfahrung. (for three years)',
+    jsonb_build_object('sentence', 'Ich habe ___ drei Jahren Erfahrung.', 'hint', 'seit'),
+    jsonb_build_object('accepted', jsonb_build_array('seit')), null, 10, 5, 'published'),
+
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
+    jsonb_build_object('words', jsonb_build_array('Ich', 'bewerbe', 'mich', 'für', 'die', 'Stelle.')),
+    jsonb_build_object('sentence', 'Ich bewerbe mich für die Stelle.'), null, 10, 6, 'published'),
+
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies die E-Mail und beantworte die Fragen.', 'Read the email and answer the questions.',
+    jsonb_build_object(
+      'passage', E'Sehr geehrte Frau Hoffmann,\nich bewerbe mich für die Stelle als Verkäufer bei Ihrer Firma. Ich habe seit drei Jahren Erfahrung im Verkauf. Ich freue mich auf ein Vorstellungsgespräch.\nMit freundlichen Grüßen,\nDaniyal Khan',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Für welche Stelle bewirbt sich Daniyal?', 'options', jsonb_build_array('Lehrer', 'Verkäufer', 'Ingenieur'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Wie viele Jahre Erfahrung hat er?', 'options', jsonb_build_array('zwei Jahre', 'drei Jahre', 'fünf Jahre'), 'answerIndex', 1)
+      )
+    ), null, null, 15, 7, 'published'),
+
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und beantworte die Fragen.', 'Listen and answer the questions.',
+    jsonb_build_object(
+      'transcript', 'Guten Tag, ich heiße Amina. Ich habe seit zwei Jahren Erfahrung als Krankenschwester und möchte mich für eine Stelle in Ihrer Firma bewerben.',
+      'ttsLang', 'de-DE',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Wie viele Jahre Erfahrung hat Amina?', 'options', jsonb_build_array('ein Jahr', 'zwei Jahre', 'drei Jahre'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Als was hat Amina Erfahrung?', 'options', jsonb_build_array('Lehrerin', 'Krankenschwester', 'Ingenieurin'), 'answerIndex', 1)
+      )
+    ), null, null, 10, 8, 'published'),
+
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib eine kurze Bewerbungs-E-Mail (4-5 Sätze).', 'Write a short application email (4-5 sentences).',
+    jsonb_build_object(
+      'instructions', 'Write a short, formal email (4-5 sentences) applying for a job: use a formal opening and closing, say which job, and mention your experience with "seit".',
+      'referenceAnswer', 'Sehr geehrte Damen und Herren, ich bewerbe mich für die Stelle als Lehrerin. Ich habe seit vier Jahren Erfahrung im Unterrichten. Ich freue mich auf ein Vorstellungsgespräch. Mit freundlichen Grüßen, Lena Fischer.',
+      'rubric', jsonb_build_array('Uses a formal opening ("Sehr geehrte/r ...")', 'Uses a formal closing ("Mit freundlichen Grüßen")', 'Uses "seit" + a time expression correctly', 'At least 4 complete sentences')
+    ), null, null, 15, 9, 'published'),
+
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Rollenspiel: Ein kurzes Vorstellungsgespräch.', 'Roleplay: a short job interview.',
+    jsonb_build_object(
+      'instructions', 'With a partner (or alone, speaking aloud), roleplay a short job interview: the interviewer asks about experience, and the applicant answers using "seit".',
+      'modelDialogue', E'A: Warum möchten Sie hier arbeiten?\nB: Ich habe seit ... Jahren Erfahrung als ... und ich bewerbe mich gern für diese Stelle.\nA: Vielen Dank für das Gespräch.',
+      'modelDialogueEn', E'A: Why would you like to work here?\nB: I have had ... years of experience as a/an ... and I am happy to apply for this position.\nA: Thank you for the interview.',
+      'rubric', jsonb_build_array('Uses "seit" + a time expression correctly', 'States a profession or field of experience', 'Maintains a formal "Sie" register throughout', 'Natural pronunciation of "ü" and "ch" sounds')
+    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
+
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Bewerbung und Arbeit', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes related to work and applications.', 'video'),
+  (v_lesson, 'VHS-Lernportal - Beruf und Bewerbung', 'https://www.vhs-lernportal.de/', 'VHS-Lernportal', 'Free practice unit on job applications and formal communication.', 'external_link');
+
+  -- =====================================================================
+  -- WEEK 15: Past experiences
+  -- =====================================================================
+  select id into v_mod from public.modules where course_id = v_course_id and week_number = 15;
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Talking about the past with the Perfekt tense',
+      'Talk about past experiences using the Perfekt tense ("haben"/"sein" + Partizip II) -- the first past-tense grammar in this course.',
+      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 40)
+    returning id into v_lesson;
+
+  insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
+    values
+    (v_lang_id, 'gemacht', null, null, 'made / done (Partizip II of "machen")', 'Was hast du gemacht?', 'What did you do?', v_a1_id, v_lesson),
+    (v_lang_id, 'gewesen', null, null, 'been (Partizip II of "sein")', 'Ich bin im Kino gewesen.', 'I have been to the cinema.', v_a1_id, v_lesson),
+    (v_lang_id, 'gegangen', null, null, 'gone / went (Partizip II of "gehen")', 'Ich bin ins Kino gegangen.', 'I went to the cinema.', v_a1_id, v_lesson),
+    (v_lang_id, 'gegessen', null, null, 'eaten (Partizip II of "essen")', 'Wir haben etwas gegessen.', 'We ate something.', v_a1_id, v_lesson),
+    (v_lang_id, 'getrunken', null, null, 'drunk (Partizip II of "trinken")', 'Ich habe Kaffee getrunken.', 'I drank coffee.', v_a1_id, v_lesson),
+    (v_lang_id, 'gekauft', null, null, 'bought (Partizip II of "kaufen")', 'Ich habe ein Buch gekauft.', 'I bought a book.', v_a1_id, v_lesson),
+    (v_lang_id, 'gelernt', null, null, 'learned (Partizip II of "lernen")', 'Ich habe Deutsch gelernt.', 'I learned German.', v_a1_id, v_lesson),
+    (v_lang_id, 'gesehen', null, null, 'seen (Partizip II of "sehen")', 'Ich habe einen Film gesehen.', 'I saw a film.', v_a1_id, v_lesson),
+    (v_lang_id, 'gestern', null, null, 'yesterday', 'Gestern bin ich ins Kino gegangen.', 'Yesterday I went to the cinema.', v_a1_id, v_lesson),
+    (v_lang_id, 'letzte Woche', null, null, 'last week', 'Letzte Woche habe ich viel gearbeitet.', 'Last week I worked a lot.', v_a1_id, v_lesson),
+    (v_lang_id, 'schon', null, null, 'already', 'Ich habe das Buch schon gelesen.', 'I have already read the book.', v_a1_id, v_lesson);
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
+  (v_lesson, 'grammar', 'explanation', 'teach', 'Grammar focus: forming the Perfekt tense', null,
+    jsonb_build_object(
+      'body', 'The Perfekt tense is German''s everyday way of talking about the past in conversation. It has two parts: a conjugated helper verb ("haben" or "sein") in position two, and a Partizip II (past participle) at the very end of the sentence -- the same verb-to-the-end pattern you''ve already seen with separable verbs and modals. Most verbs use "haben": machen -> gemacht, kaufen -> gekauft, lernen -> gelernt, essen -> gegessen, trinken -> getrunken, sehen -> gesehen. Verbs of motion or change of state use "sein" instead: gehen -> ist gegangen, sein -> ist gewesen. Regular Partizip II forms follow "ge-" + stem + "-t" (gemacht, gekauft, gelernt); the ones above that end in "-en" instead (gegessen, getrunken, gesehen, gegangen, gewesen) are irregular and worth memorizing individually.',
+      'examples', jsonb_build_array(
+        jsonb_build_object('de', 'Ich habe einen Film gesehen.', 'en', 'I saw a film. ("habe" position two, "gesehen" at the end)'),
+        jsonb_build_object('de', 'Ich bin ins Kino gegangen.', 'en', 'I went to the cinema. ("gehen" uses "sein", not "haben")'),
+        jsonb_build_object('de', 'Ich habe das Buch schon gelesen.', 'en', '"schon" (already) sits right before the Partizip II')
+      )
+    ), null, null, 0, 1, 'published'),
+
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: describing yesterday', null,
+    jsonb_build_object(
+      'worked_example', E'Gestern bin ich ins Kino gegangen. Ich habe einen Film gesehen und danach habe ich mit Freunden etwas gegessen. Wir haben viel gelacht. Es war ein schöner Abend.',
+      'notes', jsonb_build_array(
+        '"bin ... gegangen" uses "sein" because "gehen" is a motion verb; every other Perfekt here uses "haben".',
+        '"habe ... gesehen" and "haben ... gegessen" both split around the sentence, helper in position two, Partizip II at the end.',
+        '"Es war ein schöner Abend" uses the simple past of "sein" ("war") -- a common exception German speakers use even in conversation instead of a Perfekt form.'
+      )
+    ), null, null, 0, 2, 'published'),
+
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review Perfekt participles and time words', null,
+    jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)), null, null, 5, 3, 'published'),
+
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Welches Hilfsverb passt zu "gehen" im Perfekt?', 'Which helper verb goes with "gehen" in the Perfekt?',
+    jsonb_build_object('question', 'Welches Hilfsverb passt zu "gehen" im Perfekt?', 'options', jsonb_build_array('haben', 'sein', 'werden', 'müssen')),
+    jsonb_build_object('index', 1), 'Motion verbs like "gehen" use "sein" as the Perfekt helper verb, not "haben".', 10, 4, 'published'),
+
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich habe einen Film ___. (sehen)', 'Complete the sentence: Ich habe einen Film ___. (the Partizip II of "sehen")',
+    jsonb_build_object('sentence', 'Ich habe einen Film ___.', 'hint', 'sehen, Partizip II'),
+    jsonb_build_object('accepted', jsonb_build_array('gesehen')), null, 10, 5, 'published'),
+
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
+    jsonb_build_object('words', jsonb_build_array('Ich', 'bin', 'ins', 'Kino', 'gegangen.')),
+    jsonb_build_object('sentence', 'Ich bin ins Kino gegangen.'), 'The helper "bin" ("sein") takes position two, and "gegangen" moves to the end.', 10, 6, 'published'),
+
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Text und beantworte die Fragen.', 'Read the text and answer the questions.',
+    jsonb_build_object(
+      'passage', E'Gestern bin ich ins Kino gegangen. Ich habe einen Film gesehen und danach habe ich mit Freunden etwas gegessen. Wir haben viel gelacht. Es war ein schöner Abend.',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Wohin ist die Person gestern gegangen?', 'options', jsonb_build_array('ins Kino', 'in die Schule', 'zur Arbeit'), 'answerIndex', 0),
+        jsonb_build_object('q', 'Was hat die Person danach gemacht?', 'options', jsonb_build_array('geschlafen', 'mit Freunden gegessen', 'ein Buch gelesen'), 'answerIndex', 1)
+      )
+    ), null, null, 15, 7, 'published'),
+
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und beantworte die Fragen.', 'Listen and answer the questions.',
+    jsonb_build_object(
+      'transcript', 'Letzte Woche habe ich viel gearbeitet. Am Samstag bin ich einkaufen gegangen und habe ein neues Buch gekauft. Am Sonntag habe ich das Buch schon gelesen.',
+      'ttsLang', 'de-DE',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Was hat die Person am Samstag gekauft?', 'options', jsonb_build_array('ein Buch', 'einen Film', 'eine Tablette'), 'answerIndex', 0),
+        jsonb_build_object('q', 'Wann hat die Person das Buch schon gelesen?', 'options', jsonb_build_array('am Samstag', 'am Sonntag', 'letzte Woche'), 'answerIndex', 1)
+      )
+    ), null, null, 10, 8, 'published'),
+
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 4-5 Sätze: Was hast du letztes Wochenende gemacht?', 'Write 4-5 sentences: what did you do last weekend?',
+    jsonb_build_object(
+      'instructions', 'Write 4-5 sentences in the Perfekt tense describing what you did last weekend, using at least one "haben" verb and one "sein" verb.',
+      'referenceAnswer', 'Letztes Wochenende bin ich zu meiner Familie gefahren. Wir haben zusammen gegessen und viel gelacht. Ich habe auch ein bisschen gelernt. Es war ein schönes Wochenende.',
+      'rubric', jsonb_build_array('Uses at least one Perfekt form with "haben"', 'Uses at least one Perfekt form with "sein"', 'Uses a time expression (gestern/letzte Woche/am Wochenende)', 'At least 4 complete sentences')
+    ), null, null, 15, 9, 'published'),
+
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Sprich: Erzähl von einem besonderen Tag.', 'Speak: talk about a special day.',
+    jsonb_build_object(
+      'instructions', 'Speak aloud (or with a partner): describe a special day or trip from your past, using the Perfekt tense throughout.',
+      'modelDialogue', E'A: Was hast du letztes Jahr gemacht?\nB: Ich bin nach ... gefahren. Ich habe ... gesehen und ... gegessen.\nA: Das klingt toll!',
+      'modelDialogueEn', E'A: What did you do last year?\nB: I went to ... . I saw ... and ate ... .\nA: That sounds great!',
+      'rubric', jsonb_build_array('Uses at least two Perfekt forms correctly (haben and sein)', 'Uses at least one time expression', 'Tells events in a logical order', 'Natural pronunciation of "ch" and "ü" sounds')
+    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 15, 10, 'published');
+
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - Perfekt und die Vergangenheit', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'Free beginner episodes introducing the Perfekt tense.', 'video'),
+  (v_lesson, 'Netzwerk neu (Klett) - Perfekt mit haben und sein', 'https://www.klett-sprachen.de/netzwerk-neu/', 'Netzwerk neu', 'Reference chapter on Perfekt tense formation.', 'external_link');
+
+  -- =====================================================================
+  -- WEEK 16: Revision and assessment
+  -- =====================================================================
+  select id into v_mod from public.modules where course_id = v_course_id and week_number = 16;
+
+  insert into public.lessons (module_id, title, description, skill_focus, sort_order, status, estimated_minutes)
+    values (v_mod, 'Bringing it all together: a review of the A1 plan',
+      'Review and combine grammar and vocabulary from across the whole course, using sequencing words (zuerst, dann, danach, zuletzt) to build a longer narrative.',
+      array['vocabulary','grammar','reading','listening','writing','speaking'], 1, 'published', 40)
+    returning id into v_lesson;
+
+  insert into public.vocabulary (language_id, german_word, article, plural_form, english_meaning, example_sentence_de, example_sentence_en, cefr_level_id, lesson_id)
+    values
+    (v_lang_id, 'zuerst', null, null, 'first (of all)', 'Zuerst bin ich aufgestanden.', 'First I got up.', v_a1_id, v_lesson),
+    (v_lang_id, 'dann', null, null, 'then', 'Dann habe ich gefrühstückt.', 'Then I had breakfast.', v_a1_id, v_lesson),
+    (v_lang_id, 'danach', null, null, 'after that', 'Danach hatte ich einen Termin.', 'After that I had an appointment.', v_a1_id, v_lesson),
+    (v_lang_id, 'zuletzt', null, null, 'finally / lastly', 'Zuletzt bin ich nach Hause gegangen.', 'Finally I went home.', v_a1_id, v_lesson),
+    (v_lang_id, 'außerdem', null, null, 'besides / also', 'Außerdem habe ich mit meiner Familie telefoniert.', 'I also called my family.', v_a1_id, v_lesson);
+
+  insert into public.exercises (lesson_id, skill, type, stage, prompt, prompt_en, content, correct_answer, explanation, points, sort_order, status)
+  values
+  (v_lesson, 'grammar', 'explanation', 'teach', 'This week: no new grammar, just connecting everything you know', null,
+    jsonb_build_object(
+      'body', 'This final week does not introduce new grammar -- it''s a chance to combine everything from Weeks 1-15 into longer, well-organized German. Five connector words make that possible: zuerst (first), dann (then), danach (after that), zuletzt (finally), and außerdem (besides/also). They work like any other sentence-starter you''ve already used: when one of them opens a sentence, the conjugated verb still comes right after it, in position two -- "Zuerst bin ich aufgestanden" (not "Zuerst ich bin aufgestanden").',
+      'examples', jsonb_build_array(
+        jsonb_build_object('de', 'Zuerst bin ich aufgestanden. Dann habe ich gefrühstückt.', 'en', 'First I got up. Then I had breakfast.'),
+        jsonb_build_object('de', 'Danach hatte ich einen Termin beim Arzt.', 'en', 'After that I had an appointment at the doctor''s.'),
+        jsonb_build_object('de', 'Zuletzt bin ich nach Hause gegangen.', 'en', 'Finally I went home.')
+      )
+    ), null, null, 0, 1, 'published'),
+
+  (v_lesson, 'reading', 'explanation', 'demonstrate', 'Worked example: a whole day, using topics from across the course', null,
+    jsonb_build_object(
+      'worked_example', E'Zuerst bin ich aufgestanden und habe gefrühstückt. Dann bin ich zur Arbeit gefahren -- ich arbeite als Lehrer. Mittags habe ich mit meiner Familie telefoniert. Danach hatte ich einen Termin beim Arzt, weil mein Rücken weh tat. Zuletzt bin ich nach Hause gegangen und habe ein bisschen gelesen.',
+      'notes', jsonb_build_array(
+        'This single short text reuses Week 6 (aufstehen, frühstücken), Week 13 (arbeite als Lehrer), Week 9 (Familie), Week 11 (einen Termin), Week 12 (der Rücken, weh tat), and Week 15''s Perfekt tense throughout.',
+        'Each connector word (zuerst/dann/danach/zuletzt) marks one new step, so the reader always knows what order things happened in.',
+        'Mixing a reason clause ("weil mein Rücken weh tat") into a Perfekt narrative is exactly the kind of longer sentence this course has been building toward.'
+      )
+    ), null, null, 0, 2, 'published'),
+
+  (v_lesson, 'vocabulary', 'flashcard_set', 'teach', 'Review connector words', null,
+    jsonb_build_object('vocabulary_ids', (select jsonb_agg(id) from public.vocabulary where lesson_id = v_lesson)), null, null, 5, 3, 'published'),
+
+  (v_lesson, 'grammar', 'multiple_choice', 'guided_practice', 'Welche Reihenfolge ist logisch? "___ bin ich aufgestanden, ___ habe ich gefrühstückt."', 'Which order is logical? "___ I got up, ___ I had breakfast."',
+    jsonb_build_object('question', '___ bin ich aufgestanden, ___ habe ich gefrühstückt.', 'options', jsonb_build_array('Zuerst / dann', 'Dann / zuerst', 'Zuletzt / außerdem')),
+    jsonb_build_object('index', 0), null, 10, 4, 'published'),
+
+  (v_lesson, 'grammar', 'fill_blank', 'guided_practice', 'Komplettiere: Ich ___ gestern einen Film gesehen. (haben)', 'Complete the sentence: Ich ___ gestern einen Film gesehen. (the Perfekt helper verb)',
+    jsonb_build_object('sentence', 'Ich ___ gestern einen Film gesehen.', 'hint', 'haben, ich-form'),
+    jsonb_build_object('accepted', jsonb_build_array('habe')), 'Reviewing Week 15: "sehen" takes "haben", not "sein", since it is not a motion verb.', 10, 5, 'published'),
+
+  (v_lesson, 'grammar', 'sentence_order', 'guided_practice', 'Bring die Wörter in die richtige Reihenfolge.', 'Put the words in the correct order.',
+    jsonb_build_object('words', jsonb_build_array('Zuerst', 'bin', 'ich', 'aufgestanden.')),
+    jsonb_build_object('sentence', 'Zuerst bin ich aufgestanden.'), 'Even after a connector word, the conjugated verb ("bin") stays in position two.', 10, 6, 'published'),
+
+  (v_lesson, 'reading', 'reading_comprehension', 'independent_practice', 'Lies den Text und beantworte die Fragen.', 'Read the text and answer the questions.',
+    jsonb_build_object(
+      'passage', E'Zuerst bin ich aufgestanden und habe gefrühstückt. Dann bin ich zur Arbeit gefahren -- ich arbeite als Lehrer. Mittags habe ich mit meiner Familie telefoniert. Danach hatte ich einen Termin beim Arzt, weil mein Rücken weh tat. Zuletzt bin ich nach Hause gegangen und habe ein bisschen gelesen.',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Was ist der Beruf der Person?', 'options', jsonb_build_array('Arzt', 'Lehrer', 'Verkäufer'), 'answerIndex', 1),
+        jsonb_build_object('q', 'Warum hatte die Person einen Termin beim Arzt?', 'options', jsonb_build_array('Kopfschmerzen', 'der Rücken tat weh', 'Halsschmerzen'), 'answerIndex', 1)
+      )
+    ), null, null, 15, 7, 'published'),
+
+  (v_lesson, 'listening', 'listening_comprehension', 'independent_practice', 'Hör zu und beantworte die Fragen.', 'Listen and answer the questions.',
+    jsonb_build_object(
+      'transcript', 'Am Wochenende bin ich zuerst ins Geschäft gegangen und habe ein neues Buch gekauft. Dann habe ich meine Schwester gesehen. Danach haben wir zusammen gegessen. Es war ein schönes Wochenende.',
+      'ttsLang', 'de-DE',
+      'questions', jsonb_build_array(
+        jsonb_build_object('q', 'Was hat die Person zuerst gemacht?', 'options', jsonb_build_array('ein Buch gekauft', 'die Schwester gesehen', 'etwas gegessen'), 'answerIndex', 0),
+        jsonb_build_object('q', 'Wen hat die Person dann gesehen?', 'options', jsonb_build_array('den Bruder', 'die Schwester', 'die Mutter'), 'answerIndex', 1)
+      )
+    ), null, null, 10, 8, 'published'),
+
+  (v_lesson, 'writing', 'writing_prompt', 'assessment', 'Schreib 5-6 Sätze: Erzähl deine letzte Woche.', 'Write 5-6 sentences: tell about your last week.',
+    jsonb_build_object(
+      'instructions', 'Write 5-6 sentences about your last week, using the Perfekt tense and at least one connector word (zuerst/dann/danach/zuletzt), and mentioning at least two different topics from the course (e.g. family, profession, appointments, directions).',
+      'referenceAnswer', 'Zuerst bin ich zur Arbeit gefahren -- ich arbeite als Ingenieurin. Dann habe ich einen Termin beim Arzt gehabt, weil mein Kopf weh tat. Danach habe ich mit meiner Familie telefoniert. Zuletzt bin ich einkaufen gegangen und habe ein neues Buch gekauft. Es war eine gute Woche.',
+      'rubric', jsonb_build_array('Uses the Perfekt tense correctly at least twice', 'Uses at least one connector word (zuerst/dann/danach/zuletzt)', 'Mentions at least two different course topics (family/profession/appointments/health/directions/etc.)', 'At least 5 complete sentences')
+    ), null, null, 20, 9, 'published'),
+
+  (v_lesson, 'speaking', 'speaking_prompt', 'assessment', 'Sprich 1 Minute: Erzähl von deiner letzten Reise oder einem besonderen Tag.', 'Speak for 1 minute: talk about your last trip or a special day.',
+    jsonb_build_object(
+      'instructions', 'Speak aloud (or with a partner) for about one minute: tell a longer story about a past trip or special day, using the Perfekt tense and at least two connector words to organize it.',
+      'modelDialogue', E'A: Erzähl mir von deiner letzten Reise.\nB: Zuerst bin ich nach ... gefahren. Dann habe ich ... Danach ... Zuletzt ... .\nA: Das klingt nach einer tollen Reise!',
+      'modelDialogueEn', E'A: Tell me about your last trip.\nB: First I went to ... . Then I ... After that ... Finally ... .\nA: That sounds like a great trip!',
+      'rubric', jsonb_build_array('Uses the Perfekt tense correctly throughout', 'Uses at least two connector words to organize the story', 'Combines at least two different course topics', 'Natural pronunciation of "ch", "ü" and "ß" sounds, reviewed across the whole course')
+    ), null, 'Self-assessment only: browser speech recognition is not a validated pronunciation grader in this app.', 20, 10, 'published');
+
+  insert into public.curriculum_resources (lesson_id, title, url, provider, description, resource_type) values
+  (v_lesson, 'Nicos Weg A1 - vollständiger Kurs (Wiederholung)', 'https://learngerman.dw.com/de/nicos-weg/c-36519697', 'DW Nicos Weg', 'The full A1 course, useful for a last review pass before moving on to A2.', 'video'),
+  (v_lesson, 'Goethe-Institut A1 start German course overview', 'https://www.goethe.de/en/spr/kur/stu.html', 'Goethe-Institut', 'Official course and exam information for A1, useful once this review week is complete.', 'external_link');
+
+  -- -------------------------------------------------------------------
+  -- An A1 Level Review ("exam" type -- see docs/CURRICULUM.md's assessment
+  -- taxonomy) sampling grammar/vocabulary from across the whole 16-week
+  -- plan, recommended after completing Week 16's revision lesson.
+  -- -------------------------------------------------------------------
+  insert into public.assessments (cefr_level_id, title, week_number, status, assessment_type, recommended_after_week)
+  values (v_a1_id, 'A1 Level Review: Weeks 1-16', 16, 'published', 'exam', 16)
+  returning id into v_ex;
+
+  insert into public.assessment_questions (assessment_id, skill, prompt, prompt_en, content, correct_answer, max_score, grading_mode, rubric, sort_order)
+  values
+  (v_ex, 'grammar', 'Wie fragt man nach dem Weg zum Bahnhof?', 'How do you ask for the way to the train station?',
+    jsonb_build_object('options', jsonb_build_array('Wie komme ich zum Bahnhof?', 'Wie heißt du?', 'Was kostet das?')), jsonb_build_object('index', 0), 2, 'auto', null, 1),
+  (v_ex, 'vocabulary', 'Was bedeutet "der Termin"?', 'What does "der Termin" mean?',
+    jsonb_build_object('options', jsonb_build_array('the appointment', 'the ticket', 'the profession')), jsonb_build_object('index', 0), 2, 'auto', null, 2),
+  (v_ex, 'grammar', 'Komplettiere: Ich habe ___ Bruder. (ein, accusative)', 'Complete: Ich habe ___ Bruder. (a brother, accusative)',
+    jsonb_build_object('sentence', 'Ich habe ___ Bruder.'), jsonb_build_object('accepted', jsonb_build_array('einen')), 3, 'auto', null, 3),
+  (v_ex, 'reading', 'Lies: "Ich bin gestern ins Kino gegangen." Welches Tempus wird hier benutzt?', 'Read: "Ich bin gestern ins Kino gegangen." Which tense is used here?',
+    jsonb_build_object('options', jsonb_build_array('Präsens', 'Perfekt', 'Futur')), jsonb_build_object('index', 1), 3, 'auto', null, 4),
+  (v_ex, 'vocabulary', 'Was bedeutet "der Arzt"?', 'What does "der Arzt" mean?',
+    jsonb_build_object('options', jsonb_build_array('the teacher', 'the doctor', 'the engineer')), jsonb_build_object('index', 1), 2, 'auto', null, 5),
+  (v_ex, 'writing', 'Schreib 3 Sätze: Was ist dein Beruf und wo wohnst du?', 'Write 3 sentences: what is your profession and where do you live?',
+    '{}'::jsonb, null, 10, 'self', 'Uses "von Beruf" or "arbeiten als" for the profession, "es gibt" or a basic description for the home, at least 3 complete sentences.', 6),
+  (v_ex, 'speaking', 'Sprich 30 Sekunden: Erzähl, was du letztes Wochenende gemacht hast.', 'Speak for 30 seconds: tell what you did last weekend.',
+    '{}'::jsonb, null, 15, 'self', 'Uses the Perfekt tense correctly, uses at least one connector word (zuerst/dann/danach), natural pronunciation.', 7);
 
   -- -------------------------------------------------------------------
   -- A revision & assessment entry for week 4, as a worked example of the
