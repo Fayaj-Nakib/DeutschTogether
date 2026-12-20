@@ -9,6 +9,21 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { getLessonDisplayStatus, LESSON_DISPLAY_STATUS, LESSON_STATUS_LABEL } from "@/lib/lesson-status";
+import { getCompetencyOverview, COMPETENCY_MODE_LABEL } from "@/lib/queries/competencies";
+
+const COMPETENCY_STATUS_LABEL = {
+  not_started: "Not started",
+  practiced: "Practiced",
+  demonstrated: "Demonstrated",
+  verified: "Verified",
+};
+
+const COMPETENCY_STATUS_BADGE_VARIANT = {
+  not_started: "outline",
+  practiced: "secondary",
+  demonstrated: "default",
+  verified: "default",
+};
 
 // Badge styling per display status -- deliberately not just "default for
 // completed, secondary otherwise": that was the confirmed production bug
@@ -27,10 +42,11 @@ export default function ProgressPage() {
   const [lessons, setLessons] = useState(undefined);
   const [attempts, setAttempts] = useState(undefined);
   const [mistakes, setMistakes] = useState(undefined);
+  const [competencies, setCompetencies] = useState(undefined);
   const [error, setError] = useState(null);
 
   async function loadAll() {
-    const [lessonsRes, attemptsRes, mistakesRes] = await Promise.all([
+    const [lessonsRes, attemptsRes, mistakesRes, competenciesResult] = await Promise.all([
       supabase
         .from("lesson_progress")
         .select("*, lessons(title, modules(week_number, title))")
@@ -46,8 +62,12 @@ export default function ProgressPage() {
         .select("*")
         .eq("user_id", user.id)
         .order("created_at", { ascending: false }),
+      getCompetencyOverview(supabase, user.id).then(
+        (data) => ({ data, error: null }),
+        (error) => ({ data: null, error })
+      ),
     ]);
-    const failed = [lessonsRes, attemptsRes, mistakesRes].find((r) => r.error);
+    const failed = [lessonsRes, attemptsRes, mistakesRes, competenciesResult].find((r) => r.error);
     if (failed) {
       setError(failed.error.message);
       return;
@@ -56,6 +76,7 @@ export default function ProgressPage() {
     setLessons(lessonsRes.data ?? []);
     setAttempts(attemptsRes.data ?? []);
     setMistakes(mistakesRes.data ?? []);
+    setCompetencies(competenciesResult.data ?? []);
   }
 
   useEffect(() => {
@@ -77,6 +98,32 @@ export default function ProgressPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Your progress</h1>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Competencies (CEFR A1 can-dos)</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          {!competencies || competencies.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No competency data yet.</p>
+          ) : (
+            Object.entries(COMPETENCY_MODE_LABEL).map(([mode, label]) => {
+              const inMode = competencies.filter((c) => c.mode === mode);
+              if (inMode.length === 0) return null;
+              return (
+                <div key={mode}>
+                  <h3 className="text-sm font-semibold text-muted-foreground mb-2">{label}</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {inMode.map((c) => (
+                      <Badge key={c.id} variant={COMPETENCY_STATUS_BADGE_VARIANT[c.status]} title={c.title}>
+                        {c.code}: {COMPETENCY_STATUS_LABEL[c.status]}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader><CardTitle className="text-base">Lesson history</CardTitle></CardHeader>
