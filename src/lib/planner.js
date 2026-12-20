@@ -8,6 +8,13 @@
  * Missed days are never penalised: there is no streak counter anywhere in
  * this module. A learner who skips three days simply gets the next
  * incomplete lesson when they come back.
+ *
+ * Lesson selection (findNextLesson) considers two independent signals, not
+ * just one: `lesson_progress.is_mastered` (has *this* lesson's own
+ * exercises actually been passed) and the learner's `competency_progress`
+ * (has the material it teaches already been genuinely demonstrated some
+ * other way). See lessonsAlreadyCoveredElsewhere()'s own doc comment below
+ * for why the latter exists and what it deliberately does not yet do.
  */
 
 /** Today's date (YYYY-MM-DD) in the learner's IANA timezone. */
@@ -135,8 +142,76 @@ async function findNextLesson(supabase, userId) {
     return a.sort_order - b.sort_order;
   });
 
-  const next = ordered.find((l) => !masteredIds.has(l.id));
+  const alreadyCovered = await lessonsAlreadyCoveredElsewhere(supabase, userId, ordered, masteredIds);
+
+  const next = ordered.find((l) => !masteredIds.has(l.id) && !alreadyCovered.has(l.id));
   return next ?? ordered[ordered.length - 1] ?? null;
+}
+
+/**
+ * Phase 4/7 of the redesign brief: `lesson_progress.is_mastered` alone is
+ * no longer treated as the only reason a lesson can be skipped. A
+ * competency can also already be 'demonstrated' or 'verified' through
+ * genuinely independent evidence recorded elsewhere entirely -- a
+ * different lesson's exercises, or a partner assessment (00035/00038) --
+ * without this specific lesson ever having been attempted. Forcing that
+ * lesson on the learner anyway would be the "unnecessary repetition of
+ * demonstrated competencies" the brief explicitly warns against.
+ *
+ * This never writes anything, and never treats the skipped lesson as
+ * mastered: `lesson_progress`/`is_mastered` for it is left exactly as-is
+ * (still 'not_started', if the learner never touched it), so a learner who
+ * later opens it directly from /learn still sees its real, honest state --
+ * only the *planner's own recommendation* changes. A lesson with no
+ * competency tags at all (most lessons predating the competency framework,
+ * or any lesson whose content genuinely isn't captured by the tagged
+ * competencies alone) is never eligible to be skipped this way: it must
+ * still be mastered the old way, which is exactly the behavior this
+ * function had before this change.
+ *
+ * Deliberately not implemented here: `competency_prerequisites`-based
+ * gating. That table exists (00035) but has zero rows -- inventing
+ * prerequisite relationships without real curriculum-design input would
+ * make the planner block progression on speculative data, which is worse
+ * than not gating on prerequisites at all. This function is written so
+ * that enforcement, once real prerequisite rows exist, is a bounded
+ * addition here rather than a rewrite.
+ */
+async function lessonsAlreadyCoveredElsewhere(supabase, userId, orderedLessons, masteredIds) {
+  const candidateIds = orderedLessons.filter((l) => !masteredIds.has(l.id)).map((l) => l.id);
+  if (candidateIds.length === 0) return new Set();
+
+  const [{ data: taggedExercises }, { data: progressRows }] = await Promise.all([
+    supabase
+      .from("exercises")
+      .select("lesson_id, exercise_competencies(competency_id)")
+      .in("lesson_id", candidateIds)
+      .eq("status", "published"),
+    supabase.from("competency_progress").select("competency_id, status").eq("user_id", userId),
+  ]);
+
+  const demonstratedIds = new Set(
+    (progressRows ?? [])
+      .filter((p) => p.status === "demonstrated" || p.status === "verified")
+      .map((p) => p.competency_id)
+  );
+
+  const competenciesByLesson = new Map();
+  for (const ex of taggedExercises ?? []) {
+    const tags = ex.exercise_competencies ?? [];
+    if (tags.length === 0) continue;
+    const set = competenciesByLesson.get(ex.lesson_id) ?? new Set();
+    for (const t of tags) set.add(t.competency_id);
+    competenciesByLesson.set(ex.lesson_id, set);
+  }
+
+  const covered = new Set();
+  for (const [lessonId, competencyIds] of competenciesByLesson) {
+    if (competencyIds.size > 0 && [...competencyIds].every((id) => demonstratedIds.has(id))) {
+      covered.add(lessonId);
+    }
+  }
+  return covered;
 }
 
 async function listExerciseIds(supabase, lessonId) {

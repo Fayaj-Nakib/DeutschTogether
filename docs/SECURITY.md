@@ -927,6 +927,49 @@ eslint .` -- clean (two `react/no-unescaped-entities` errors in the new practice
 before this run, not left for a later pass). `npm run build` -- succeeds. Nothing applied to the
 hosted project.
 
+## The daily planner now considers competency evidence, not just lesson_progress (2026-12-20)
+
+Phase 4/7 of the redesign brief: `lesson_progress.is_mastered` had been the daily planner's
+(`src/lib/planner.js`) *only* signal for what to assign next -- an explicit regression risk the
+brief calls out: "the existing `lesson_progress` model must no longer act as the primary
+educational authority wherever it conflicts with competency-based progression." Concretely, a
+learner could have already demonstrated a competency through independent evidence recorded
+somewhere else entirely (a different lesson's exercises, or a partner assessment), and the planner
+would still hand them the lesson that teaches it, as if nothing had happened -- "unnecessary
+repetition of demonstrated competencies," which Phase 7 explicitly asks the planner to avoid.
+
+**What changed**: a new `lessonsAlreadyCoveredElsewhere()` helper in `src/lib/planner.js` computes,
+for every not-yet-mastered candidate lesson, the full set of competencies its own exercises are
+tagged with (`exercises.exercise_competencies`), and checks whether *every one* of them is already
+at `'demonstrated'` or `'verified'` in the learner's `competency_progress`. `findNextLesson()` skips
+any lesson for which that's true, the same way it already skipped a mastered one, and otherwise
+behaves exactly as before. A lesson with no competency tags at all -- most pre-redesign content --
+is never eligible to be skipped this way; it still requires actual mastery, unchanged.
+
+**What this deliberately does not do, and why**: the skip is a *recommendation* change only. It
+never writes to `lesson_progress`, never sets `is_mastered`, and never fabricates completion --
+opening that lesson directly from `/learn` still shows its real, honest `not_started` (or whatever
+it actually is). Mastery stays the database's job alone (`complete_lesson()`), exactly as the
+Beginner Learning Experience milestone originally established. It also does not add any
+`competency_prerequisites`-based gating: that table (00035) still has zero rows, for the same
+reason documented when it was first left empty -- inventing prerequisite relationships without real
+curriculum-design input would make the planner block progression on speculative data, which is
+worse than not gating on prerequisites at all. The code is structured so that becomes a bounded
+addition later, not a rewrite, once real prerequisite data exists.
+
+**Testing**: `tests/integration/planner-competency-aware.test.js` (new, 2 tests) sets up a two-lesson
+course where Lesson One's only exercise is tagged with a test competency, and generates genuinely
+independent evidence for that same competency from two *separate* exercises in an entirely different,
+not-enrolled course (so the evidence demonstrably came from "elsewhere," not from attempting Lesson
+One itself): confirms the planner assigns Lesson One before that evidence exists; confirms it skips
+to Lesson Two once the competency reaches `'demonstrated'`, while leaving Lesson One's own
+`lesson_progress` row absent (never touched). The pre-existing
+`tests/integration/progress-consistency.test.js` -- which proves an *untagged* lesson still requires
+real mastery before the planner advances -- continues to pass unchanged, confirming no regression to
+the original mastery-gating behavior. Full suite after this pass: `npx vitest run` -- 20 files,
+**128/128** passing. `npx eslint .` -- clean. `npm run build` -- succeeds. Nothing applied to the
+hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

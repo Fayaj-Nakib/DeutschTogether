@@ -100,15 +100,16 @@ a "competency-based learning session," or should be split into smaller, more foc
 - [x] Append-only evidence, no update policy, RLS-isolated per user, admin-gated professional
       assessment, assessor != subject + shared-session check for partner assessment -- all
       covered by `tests/integration/competency-framework.test.js`.
-- [ ] **`lesson_progress`/`complete_lesson()` is still the primary signal the rest of the app
-      reads** (dashboard, learn-page lesson list, mastery badges). Competency progress is only a
-      secondary, additive display on the progress page. The brief's explicit requirement --
-      "the existing `lesson_progress` model must no longer act as the primary educational
-      authority wherever it conflicts with competency-based progression" -- is **not met yet**.
-      This is the largest remaining piece of Phase 4 and arguably of the whole redesign: it
-      requires deciding, page by page, what currently reads `lesson_progress` and whether it
-      should read competency coverage instead, then changing it without breaking existing learner
-      history.
+- [~] **`lesson_progress`/`complete_lesson()` is still the primary signal most of the app reads**
+      (dashboard stat cards, learn-page lesson list, mastery badges) -- that part is unchanged and
+      still real remaining work. But the one place this conflict was actually causing the brief's
+      named harm -- the daily planner recommending a lesson whose competencies were already
+      genuinely demonstrated elsewhere -- is now fixed: see docs/SECURITY.md's "The daily planner
+      now considers competency evidence" section (2026-12-20) and
+      `tests/integration/planner-competency-aware.test.js`. Mastery display elsewhere (dashboard
+      stat cards, badges) still reads `lesson_progress` alone, which is a display-accuracy question
+      rather than a progression-blocking one, so it's left for a dedicated pass rather than folded
+      in here.
 - [ ] No second curriculum version exists yet, so "mixing evidence from incompatible curriculum
       versions" has no real scenario to test against.
 
@@ -159,9 +160,31 @@ a "competency-based learning session," or should be split into smaller, more foc
 
 ## Phase 7 -- intelligent study planner and progress system
 
-- [ ] Not started this session. There is no planner page/logic that reads competency evidence,
-      prerequisites, or due reviews to recommend a next activity. Whatever exists predates this
-      session's redesign and was not audited against this phase's criteria.
+- [x] **The existing daily planner (`src/lib/planner.js`, pre-existing -- this session extended it
+      rather than building a new one) now reads competency evidence, not just
+      `lesson_progress.is_mastered`.** `findNextLesson()` skips a not-yet-attempted lesson once
+      every competency its own exercises are tagged with is already `'demonstrated'`/`'verified'`
+      through evidence recorded elsewhere, so a learner is never forced to redo material they've
+      already genuinely shown they can do. See docs/SECURITY.md's "The daily planner now considers
+      competency evidence" section (2026-12-20) and
+      `tests/integration/planner-competency-aware.test.js`.
+- [x] Due flashcard reviews were already factored in before this session
+      (`countDueFlashcards`/`flashcards_due_count`, surfaced on the dashboard) -- unchanged, and
+      now covers competency flashcards too automatically, since `flashcards` is one shared table
+      (see Phase 5 above).
+- [ ] **Prerequisites are deliberately NOT enforced by the planner.** `competency_prerequisites`
+      (00035) still has zero rows -- gating progression on invented prerequisite relationships
+      would be worse than not gating at all. `lessonsAlreadyCoveredElsewhere()` in `planner.js` is
+      written so this is a bounded addition later, once real curriculum-design input exists, not a
+      rewrite.
+- [ ] "Weak concepts"/"productive-skill gaps"/"recent results" still only surface as existing
+      dashboard widgets (`weakestSkill`, `recentMistakes`) -- the planner's own lesson-selection
+      algorithm does not yet route a learner into targeted remediation content, because no
+      remediation-specific lesson/exercise concept exists in the schema to route them to.
+      Not changed this session.
+- [ ] "Available time" (session length 15-45 min, pause/resume) is not a planner input yet --
+      `daily_assignments` hands out one whole lesson's exercise list regardless of a learner's
+      stated available time.
 
 ## Phase 8 -- product and interface redesign
 
@@ -241,3 +264,9 @@ a "competency-based learning session," or should be split into smaller, more foc
   partner-assessment UI shipped, same day: `getPartnerFeedback()` + a new progress-page card now
   show a learner the partner assessments recorded about them. See docs/SECURITY.md's
   "Partner-assessment UI" section's update.
+- 2026-12-20: Rewrote the daily planner's lesson selection to also check competency evidence, not
+  just `lesson_progress.is_mastered` -- the explicit Phase 4/7 requirement that `lesson_progress`
+  must not remain the sole authority once it conflicts with competency-based progression. See
+  docs/SECURITY.md's "The daily planner now considers competency evidence" section. Deliberately
+  did not add `competency_prerequisites`-based gating (table still empty, same reasoning as every
+  earlier decision this session to leave it unpopulated).
