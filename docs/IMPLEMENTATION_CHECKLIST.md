@@ -100,16 +100,19 @@ a "competency-based learning session," or should be split into smaller, more foc
 - [x] Append-only evidence, no update policy, RLS-isolated per user, admin-gated professional
       assessment, assessor != subject + shared-session check for partner assessment -- all
       covered by `tests/integration/competency-framework.test.js`.
-- [~] **`lesson_progress`/`complete_lesson()` is still the primary signal most of the app reads**
-      (dashboard stat cards, learn-page lesson list, mastery badges) -- that part is unchanged and
-      still real remaining work. But the one place this conflict was actually causing the brief's
-      named harm -- the daily planner recommending a lesson whose competencies were already
-      genuinely demonstrated elsewhere -- is now fixed: see docs/SECURITY.md's "The daily planner
-      now considers competency evidence" section (2026-12-20) and
-      `tests/integration/planner-competency-aware.test.js`. Mastery display elsewhere (dashboard
-      stat cards, badges) still reads `lesson_progress` alone, which is a display-accuracy question
-      rather than a progression-blocking one, so it's left for a dedicated pass rather than folded
-      in here.
+- [x] **`lesson_progress`/`complete_lesson()` is no longer the only signal the app reads for "has
+      this already been demonstrated."** The planner-specific fix (daily planner skipping a lesson
+      already covered by independent competency evidence) is extended to the two display surfaces
+      that were still reading `lesson_progress` alone: the Learn tab's curriculum browser (now
+      shows a distinct "Already demonstrated" state per lesson, via
+      `getAlreadyCoveredLessonIds()` in `src/lib/planner.js`) and the dashboard (new
+      `demonstratedElsewhereCount` stat, separate from `masteredLessonsCount` so the two kinds of
+      evidence are never conflated; today's assignment button label also respects it). See
+      docs/SECURITY.md's "The daily planner now considers competency evidence" (2026-12-20) and its
+      same-day follow-up "The same competency-coverage signal now reaches the curriculum browser and
+      the dashboard" sections, and `tests/integration/planner-competency-aware.test.js` (3 tests).
+      `is_mastered`/`complete_lesson()` remains the *only* way a lesson is ever marked passed --
+      this is purely a read-only display improvement, nothing here writes progress.
 - [ ] No second curriculum version exists yet, so "mixing evidence from incompatible curriculum
       versions" has no real scenario to test against.
 
@@ -190,11 +193,15 @@ a "competency-based learning session," or should be split into smaller, more foc
 
 - [x] Progress page: two new cards so far ("Competencies (CEFR A1 can-dos)", "Feedback from study
       partners") -- still only a first slice, not a full redesign of this page's layout.
-- [ ] Dashboard, learning path, lesson interface, onboarding, landing page, vocabulary/grammar/
-      practice/assessments/partner/resources/settings sections: **not touched this session**
-      beyond what already existed before the redesign began. None of this phase's specific
-      requirements (German special-character keyboard, resume functionality, de-emphasizing
-      calendar-week framing, etc.) have been verified or implemented against the new architecture.
+- [~] Dashboard: gained a new "Also demonstrated" stat card and an "Already demonstrated" lesson
+      state in the Learn tab's curriculum browser (Phase 4/8 competency-coverage work above) -- but
+      this is a display-accuracy fix riding along with that work, not a redesign of either screen's
+      layout, information architecture, or any of this phase's other specific requirements.
+- [ ] Learning path, lesson interface, onboarding, landing page, vocabulary/grammar/practice/
+      assessments/partner/resources/settings sections: **not touched this session** beyond what
+      already existed before the redesign began. None of this phase's specific requirements (German
+      special-character keyboard, resume functionality, de-emphasizing calendar-week framing, etc.)
+      have been verified or implemented against the new architecture.
 
 ## Phase 9 -- mobile access, authentication, invitations
 
@@ -270,3 +277,12 @@ a "competency-based learning session," or should be split into smaller, more foc
   docs/SECURITY.md's "The daily planner now considers competency evidence" section. Deliberately
   did not add `competency_prerequisites`-based gating (table still empty, same reasoning as every
   earlier decision this session to leave it unpopulated).
+- 2026-12-20: Extended the same competency-coverage signal to the two display surfaces that were
+  still reading `lesson_progress` alone after the planner fix above: the Learn tab's curriculum
+  browser (new "Already demonstrated" lesson state) and the dashboard (new
+  `demonstratedElsewhereCount` stat, kept separate from `masteredLessonsCount`; assignment button
+  label now respects it too). Factored the planner's lesson-fetching logic into a shared
+  `getOrderedLessonsAndMastery()` helper and a new exported `getAlreadyCoveredLessonIds()` so all
+  three call sites use the exact same lesson universe and mastery definition. Purely read-only --
+  nothing here writes `lesson_progress` or `competency_progress`. See docs/SECURITY.md's follow-up
+  section and the third test added to `tests/integration/planner-competency-aware.test.js`.

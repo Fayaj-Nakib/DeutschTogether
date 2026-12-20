@@ -1,3 +1,5 @@
+import { getAlreadyCoveredLessonIds } from "@/lib/planner";
+
 export async function listEnrolledCourseTree(supabase, userId) {
   const { data: enrollment, error: enrollmentError } = await supabase
     .from("enrollments")
@@ -12,17 +14,22 @@ export async function listEnrolledCourseTree(supabase, userId) {
 
   const courseId = enrollment.course_id;
 
-  const { data: modules, error: modulesError } = await supabase
-    .from("modules")
-    .select("id, title, description, week_number, status, lessons(id, title, status, sort_order, estimated_minutes, skill_focus)")
-    .eq("course_id", courseId)
-    .order("week_number", { ascending: true });
+  const [{ data: modules, error: modulesError }, { data: progressRows, error: progressError }, alreadyCoveredIds] =
+    await Promise.all([
+      supabase
+        .from("modules")
+        .select("id, title, description, week_number, status, lessons(id, title, status, sort_order, estimated_minutes, skill_focus)")
+        .eq("course_id", courseId)
+        .order("week_number", { ascending: true }),
+      supabase.from("lesson_progress").select("lesson_id, status, score, is_mastered").eq("user_id", userId),
+      // Phase 4/8: a lesson the learner never opened can still be fully
+      // covered by competency evidence recorded elsewhere -- without this,
+      // the curriculum browser showed it as plain "not started", the same
+      // lesson_progress-primacy conflict already fixed for the planner's
+      // own sequencing. See getAlreadyCoveredLessonIds' doc comment.
+      getAlreadyCoveredLessonIds(supabase, userId),
+    ]);
   if (modulesError) throw modulesError;
-
-  const { data: progressRows, error: progressError } = await supabase
-    .from("lesson_progress")
-    .select("lesson_id, status, score, is_mastered")
-    .eq("user_id", userId);
   if (progressError) throw progressError;
 
   const progressByLesson = new Map((progressRows ?? []).map((p) => [p.lesson_id, p]));
@@ -32,7 +39,11 @@ export async function listEnrolledCourseTree(supabase, userId) {
     lessons: (m.lessons ?? [])
       .slice()
       .sort((a, b) => a.sort_order - b.sort_order)
-      .map((l) => ({ ...l, progress: progressByLesson.get(l.id) ?? null })),
+      .map((l) => ({
+        ...l,
+        progress: progressByLesson.get(l.id) ?? null,
+        alreadyCoveredElsewhere: alreadyCoveredIds.has(l.id),
+      })),
   }));
 
   return { course: enrollment.courses, modules: modulesWithProgress };

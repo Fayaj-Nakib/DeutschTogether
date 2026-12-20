@@ -970,6 +970,61 @@ the original mastery-gating behavior. Full suite after this pass: `npx vitest ru
 **128/128** passing. `npx eslint .` -- clean. `npm run build` -- succeeds. Nothing applied to the
 hosted project.
 
+## The same competency-coverage signal now reaches the curriculum browser and the dashboard, not just the planner (2026-12-20, later the same day)
+
+Phase 4/8 follow-up to the section above. The planner's own `lesson_progress`-primacy fix had a
+gap: it only changed the planner's *recommendation*, which a learner never sees directly -- the
+screens that actually render a lesson's state, the Learn tab's curriculum browser (`LessonRow` in
+`src/app/(app)/learn/page.js`) and the dashboard's "lessons mastered" stat and assignment-button
+label (`src/app/(app)/dashboard/page.js`), still read `lesson_progress` alone. Concretely: a lesson
+the learner never opened, whose only competency was already genuinely demonstrated through a
+different lesson's exercises or a partner assessment, still showed the plain gray "not started"
+circle in the curriculum browser, and was invisible to every dashboard stat -- the same class of
+`lesson_progress`-as-sole-authority conflict the brief's Phase 4 warns against, just on a different
+screen.
+
+**What changed**: `src/lib/planner.js`'s internal lesson-fetching logic was factored out into
+`getOrderedLessonsAndMastery()` (shared by `findNextLesson()` and the new export below -- same
+lesson universe and mastery definition the planner itself uses, not a second re-derivation) and a
+new exported `getAlreadyCoveredLessonIds(supabase, userId)` returns the set of lesson ids this is
+true for, across the learner's own active enrollments. Three call sites now use it:
+
+- `listEnrolledCourseTree()` (`src/lib/queries/curriculum.js`) attaches `alreadyCoveredElsewhere`
+  to every lesson in the tree it returns to the Learn tab.
+- `loadDashboardData()` (`src/lib/queries/dashboard.js`) returns a new, separate
+  `demonstratedElsewhereCount` stat, and flags whether *today's specific assignment* is itself
+  one of these lessons (`assignment.alreadyCoveredElsewhere`), for the "Review lesson" vs. "Start
+  lesson" button label.
+- `src/lib/lesson-status.js`'s `getLessonDisplayStatus(progress, options)` gained an
+  `alreadyCoveredElsewhere` option and a new `ALREADY_DEMONSTRATED` display state, kept distinct
+  from `MASTERED` (a real `is_mastered` row always wins) so the UI never claims a learner passed a
+  lesson's own exercises when the evidence actually came from elsewhere -- only that the skill is
+  already covered. `LessonRow` renders it with its own badge/icon; the dashboard's "lessons
+  mastered" stat is left with its original, narrower meaning (`is_mastered` only) and the new
+  `demonstratedElsewhereCount` is a separate stat card, specifically so the two kinds of evidence
+  are never conflated in what's reported to the learner.
+
+**What this deliberately does not do**: none of this writes to `lesson_progress` or
+`competency_progress` -- it is read-only derived display state, exactly like the planner's own use
+of the same check. The progress page's lesson-history table (which only lists lessons that already
+have a `lesson_progress` row, i.e. were actually attempted) was left unchanged: a lesson covered
+purely by evidence elsewhere has no history row to begin with, and surfacing it there would require
+rendering the full curriculum tree a second time for no benefit over the Learn tab, which already
+does.
+
+**Testing**: extended `tests/integration/planner-competency-aware.test.js` with a third test (now 3
+total) against the exact same fixture the planner test already builds (Lesson One tagged, evidence
+recorded via two separate exercises in a non-enrolled course): after the existing tests drive that
+competency to `'demonstrated'`, it confirms `listEnrolledCourseTree()` flags Lesson One's
+`alreadyCoveredElsewhere: true` while its `progress` stays `null` (never attempted, never faked),
+confirms Lesson Two is not flagged, confirms `loadDashboardData()` reports
+`demonstratedElsewhereCount: 1` while `masteredLessonsCount` stays `0` (nothing was actually passed
+via its own exercises), and confirms today's assignment (now Lesson Two, per the planner test)
+correctly reports `alreadyCoveredElsewhere: false` since Lesson Two itself isn't covered. Full
+suite: `npx supabase db reset` clean, `npx vitest run` -- 20 files, **129/129** passing, `npx eslint
+.` -- clean, `npm run build` -- succeeds, all 19 static routes generated. Nothing applied to the
+hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

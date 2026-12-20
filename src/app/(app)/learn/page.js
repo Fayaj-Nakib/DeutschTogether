@@ -27,7 +27,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
 import { ExerciseRunner } from "@/components/exercises/exercise-runner";
 import { getLessonDisplayStatus, LESSON_DISPLAY_STATUS, LESSON_STATUS_LABEL } from "@/lib/lesson-status";
-import { CheckCircle2, Circle, CircleDot, CircleAlert, ArrowLeft, ExternalLink } from "lucide-react";
+import { CheckCircle2, Circle, CircleDot, CircleAlert, Sparkles, ArrowLeft, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 
 export default function LearnPage() {
@@ -158,6 +158,7 @@ function CourseEnrollment({ onEnrolled }) {
 
 const LESSON_ROW_ICON = {
   [LESSON_DISPLAY_STATUS.MASTERED]: { Icon: CheckCircle2, className: "text-primary" },
+  [LESSON_DISPLAY_STATUS.ALREADY_DEMONSTRATED]: { Icon: Sparkles, className: "text-primary" },
   [LESSON_DISPLAY_STATUS.NEEDS_PRACTICE]: { Icon: CircleAlert, className: "text-amber-600" },
   [LESSON_DISPLAY_STATUS.IN_PROGRESS]: { Icon: CircleDot, className: "text-muted-foreground" },
   [LESSON_DISPLAY_STATUS.NOT_STARTED]: { Icon: Circle, className: "text-muted-foreground" },
@@ -170,7 +171,14 @@ function LessonRow({ lesson }) {
   // two (the confirmed "53% still shows as completed" bug): the icon here
   // used to key off status directly, so a below-threshold lesson showed
   // the same primary-colored checkmark as a genuinely mastered one.
-  const displayStatus = getLessonDisplayStatus(lesson.progress);
+  //
+  // alreadyCoveredElsewhere (Phase 4/8): a lesson this learner never
+  // opened, flagged by the same competency-coverage check the planner
+  // uses to decide what to skip, so it no longer reads as plain "not
+  // started" when every competency it teaches is already demonstrated.
+  const displayStatus = getLessonDisplayStatus(lesson.progress, {
+    alreadyCoveredElsewhere: lesson.alreadyCoveredElsewhere,
+  });
   const { Icon, className } = LESSON_ROW_ICON[displayStatus];
   const disabled = lesson.status !== "published";
 
@@ -187,6 +195,11 @@ function LessonRow({ lesson }) {
       <span className="flex items-center gap-2 text-xs text-muted-foreground">
         {displayStatus === LESSON_DISPLAY_STATUS.MASTERED && (
           <Badge variant="outline" className="text-[10px]">Mastered</Badge>
+        )}
+        {displayStatus === LESSON_DISPLAY_STATUS.ALREADY_DEMONSTRATED && (
+          <Badge variant="outline" className="text-[10px]">
+            {LESSON_STATUS_LABEL[LESSON_DISPLAY_STATUS.ALREADY_DEMONSTRATED]}
+          </Badge>
         )}
         {displayStatus === LESSON_DISPLAY_STATUS.NEEDS_PRACTICE && (
           <Badge variant="outline" className="text-[10px] text-amber-600 border-amber-600">

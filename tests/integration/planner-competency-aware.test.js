@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { adminClient, createSignedInUser, deleteUser, hasTestCredentials } from "./helpers";
-import { recordAttempt, syncCompetencyEvidenceForAttempt } from "@/lib/queries/curriculum";
+import { recordAttempt, syncCompetencyEvidenceForAttempt, listEnrolledCourseTree } from "@/lib/queries/curriculum";
+import { loadDashboardData } from "@/lib/queries/dashboard";
 import { ensureDailyAssignment } from "@/lib/planner";
 
 // Phase 4/7 of the redesign brief: "lesson_progress must no longer act as
@@ -209,5 +210,28 @@ describe.skipIf(skip)("Planner skips a lesson already covered by independent com
       .eq("lesson_id", lessonOneId)
       .maybeSingle();
     expect(lessonOneProgress).toBeNull();
+  });
+
+  it("flags the already-demonstrated lesson in the curriculum browser and the dashboard stat, without faking mastery", async () => {
+    // Phase 4/8: the same competency-coverage signal that made the planner
+    // skip Lesson One above (previous test) must also stop the Learn tab's
+    // curriculum browser and the dashboard's "lessons mastered" stat from
+    // reading lesson_progress alone -- both used to show a never-attempted
+    // lesson as plain "not started" even though its only competency is
+    // already genuinely demonstrated.
+    const tree = await listEnrolledCourseTree(userA.client, userA.userId);
+    const lessonOne = tree.modules.flatMap((m) => m.lessons).find((l) => l.id === lessonOneId);
+    const lessonTwo = tree.modules.flatMap((m) => m.lessons).find((l) => l.id === lessonTwoId);
+    expect(lessonOne.alreadyCoveredElsewhere).toBe(true);
+    expect(lessonOne.progress).toBeNull(); // still honestly "never attempted" -- only the flag changed
+    expect(lessonTwo.alreadyCoveredElsewhere).toBe(false);
+
+    const dashboard = await loadDashboardData(userA.client, userA.userId, "UTC");
+    expect(dashboard.demonstratedElsewhereCount).toBe(1); // only Lesson One, in the one enrolled course
+    expect(dashboard.masteredLessonsCount).toBe(0); // unchanged meaning: nothing was actually passed via its own exercises
+    // Today's assignment is Lesson Two (per the previous test), which is
+    // not itself already-covered, so the button-label flag must be false.
+    expect(dashboard.assignment.lesson.id).toBe(lessonTwoId);
+    expect(dashboard.assignment.alreadyCoveredElsewhere).toBe(false);
   });
 });

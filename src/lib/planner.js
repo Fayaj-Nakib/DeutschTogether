@@ -88,7 +88,16 @@ async function hydrateAssignment(supabase, assignment) {
   return { ...assignment, lesson };
 }
 
-async function findNextLesson(supabase, userId) {
+/**
+ * Shared by findNextLesson() and getAlreadyCoveredLessonIds(): the
+ * learner's full ordered lesson sequence across their active enrollments,
+ * plus which of those lessons are already mastered via lesson_progress.
+ * Pulled out so the dashboard (Phase 4/8) can ask "which lessons does the
+ * learner's competency evidence already cover?" using the exact same
+ * lesson universe and mastery definition the planner itself uses, instead
+ * of a second, potentially-divergent re-derivation.
+ */
+async function getOrderedLessonsAndMastery(supabase, userId) {
   const { data: enrollments } = await supabase
     .from("enrollments")
     .select("course_id")
@@ -96,7 +105,7 @@ async function findNextLesson(supabase, userId) {
     .eq("status", "active");
 
   const courseIds = (enrollments ?? []).map((e) => e.course_id);
-  if (courseIds.length === 0) return null;
+  if (courseIds.length === 0) return { ordered: [], masteredIds: new Set() };
 
   const { data: modules } = await supabase
     .from("modules")
@@ -105,7 +114,7 @@ async function findNextLesson(supabase, userId) {
     .eq("status", "published")
     .order("week_number", { ascending: true });
 
-  if (!modules?.length) return null;
+  if (!modules?.length) return { ordered: [], masteredIds: new Set() };
 
   const { data: lessons } = await supabase
     .from("lessons")
@@ -117,7 +126,7 @@ async function findNextLesson(supabase, userId) {
     .eq("status", "published")
     .order("sort_order", { ascending: true });
 
-  if (!lessons?.length) return null;
+  if (!lessons?.length) return { ordered: [], masteredIds: new Set() };
 
   // Required sequential progression stays locked until mastery, not mere
   // attempt-completion: status='completed' only means every required
@@ -142,10 +151,36 @@ async function findNextLesson(supabase, userId) {
     return a.sort_order - b.sort_order;
   });
 
+  return { ordered, masteredIds };
+}
+
+async function findNextLesson(supabase, userId) {
+  const { ordered, masteredIds } = await getOrderedLessonsAndMastery(supabase, userId);
+  if (ordered.length === 0) return null;
+
   const alreadyCovered = await lessonsAlreadyCoveredElsewhere(supabase, userId, ordered, masteredIds);
 
   const next = ordered.find((l) => !masteredIds.has(l.id) && !alreadyCovered.has(l.id));
   return next ?? ordered[ordered.length - 1] ?? null;
+}
+
+/**
+ * Phase 4/8 of the redesign brief: the planner's own competency-coverage
+ * check (lessonsAlreadyCoveredElsewhere, below), exposed so other screens
+ * stop treating lesson_progress as the sole authority on what a learner
+ * has already demonstrated. The dashboard's "lessons mastered" stat and
+ * the Learn tab's curriculum browser both used to show a never-attempted
+ * lesson as plain "not started" even when every competency it teaches was
+ * already genuinely demonstrated through other evidence -- the same class
+ * of lesson_progress-primacy conflict this function's planner-side use
+ * already fixes for lesson sequencing. Returns the set of lesson ids this
+ * is true for, across the learner's own active enrollments; never writes
+ * anything.
+ */
+export async function getAlreadyCoveredLessonIds(supabase, userId) {
+  const { ordered, masteredIds } = await getOrderedLessonsAndMastery(supabase, userId);
+  if (ordered.length === 0) return new Set();
+  return lessonsAlreadyCoveredElsewhere(supabase, userId, ordered, masteredIds);
 }
 
 /**

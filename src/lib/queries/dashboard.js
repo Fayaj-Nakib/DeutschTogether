@@ -1,4 +1,4 @@
-import { ensureDailyAssignment } from "@/lib/planner";
+import { ensureDailyAssignment, getAlreadyCoveredLessonIds } from "@/lib/planner";
 
 const SKILLS = ["speaking", "listening", "reading", "writing", "grammar", "vocabulary", "pronunciation"];
 
@@ -8,7 +8,7 @@ const SKILLS = ["speaking", "listening", "reading", "writing", "grammar", "vocab
  * is no synthetic/fabricated progress anywhere in this app.
  */
 export async function loadDashboardData(supabase, userId, timezone) {
-  const [preferencesRes, assignment, enrollmentRes, mistakesRes] = await Promise.all([
+  const [preferencesRes, assignment, enrollmentRes, mistakesRes, alreadyCoveredIds] = await Promise.all([
     supabase.from("learner_preferences").select("*").eq("user_id", userId).maybeSingle(),
     ensureDailyAssignment(supabase, { userId, timezone }),
     supabase
@@ -25,6 +25,13 @@ export async function loadDashboardData(supabase, userId, timezone) {
       .eq("resolved", false)
       .order("created_at", { ascending: false })
       .limit(5),
+    // Phase 4/8: lessons the learner never attempted but whose
+    // competencies are already genuinely demonstrated elsewhere -- the
+    // same lesson_progress-primacy conflict already fixed for the
+    // planner's own sequencing, now reflected in "lessons mastered" and
+    // in today's assignment button label too. See
+    // getAlreadyCoveredLessonIds' doc comment in src/lib/planner.js.
+    getAlreadyCoveredLessonIds(supabase, userId),
   ]);
 
   const [completedLessonsRes, attemptsRes, dueFlashcardsRes, upcomingSessionsRes, assignmentProgressRes] =
@@ -100,10 +107,20 @@ export async function loadDashboardData(supabase, userId, timezone) {
 
   return {
     preferences: preferencesRes.data ?? null,
-    assignment: { ...assignment, lessonProgress: assignmentProgressRes.data ?? null },
+    assignment: {
+      ...assignment,
+      lessonProgress: assignmentProgressRes.data ?? null,
+      alreadyCoveredElsewhere: assignment?.lesson?.id ? alreadyCoveredIds.has(assignment.lesson.id) : false,
+    },
     enrollment: enrollmentRes.data ?? null,
     currentWeek,
     masteredLessonsCount: masteredLessons.length,
+    // Separate from masteredLessonsCount on purpose: that stat means
+    // "passed this lesson's own exercises" (is_mastered), honest and
+    // unchanged. This one means "the skill is already demonstrated, just
+    // not through this lesson" -- conflating them would misreport which
+    // kind of evidence the learner actually has.
+    demonstratedElsewhereCount: alreadyCoveredIds.size,
     attemptedLessonsCount: completedLessons.length,
     completedExercisesCount: attempts.length,
     studyMinutes,
