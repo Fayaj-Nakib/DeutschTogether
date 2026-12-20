@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useAuth } from "@/components/providers/auth-provider";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -58,9 +59,14 @@ export default function ProgressPage() {
         .select("*, assessments(title, week_number)")
         .eq("user_id", user.id)
         .order("submitted_at", { ascending: false }),
+      // Targeted remediation (Phase 5): exercise_id lets a mistake link
+      // straight back to the lesson that caused it, so "review this"
+      // means something concrete instead of a bare "mark resolved"
+      // checkbox. exercise_id can be null (ON DELETE SET NULL), so this
+      // is rendered as optional, not assumed present.
       supabase
         .from("mistake_logs")
-        .select("*")
+        .select("*, exercises(lesson_id, lessons(id, title))")
         .eq("user_id", user.id)
         .order("created_at", { ascending: false }),
       getCompetencyOverview(supabase, user.id).then(
@@ -212,17 +218,27 @@ export default function ProgressPage() {
           {mistakes.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nothing logged.</p>
           ) : (
-            mistakes.map((m) => (
-              <div key={m.id} className="flex items-center justify-between text-sm border-b last:border-0 py-2 gap-2">
-                <div>
-                  <Badge variant="outline" className="mr-2">{m.skill_area}</Badge>
-                  <span className={m.resolved ? "line-through text-muted-foreground" : ""}>{m.description}</span>
+            mistakes.map((m) => {
+              const lesson = m.exercises?.lessons;
+              return (
+                <div key={m.id} className="flex items-center justify-between text-sm border-b last:border-0 py-2 gap-2">
+                  <div>
+                    <Badge variant="outline" className="mr-2">{m.skill_area}</Badge>
+                    <span className={m.resolved ? "line-through text-muted-foreground" : ""}>{m.description}</span>
+                  </div>
+                  {!m.resolved && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      {lesson && (
+                        <Button size="sm" variant="outline" asChild>
+                          <Link href={`/learn?lesson=${lesson.id}`}>Practice again: {lesson.title}</Link>
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost" onClick={() => resolveMistake(m.id)}>Mark resolved</Button>
+                    </div>
+                  )}
                 </div>
-                {!m.resolved && (
-                  <Button size="sm" variant="ghost" onClick={() => resolveMistake(m.id)}>Mark resolved</Button>
-                )}
-              </div>
-            ))
+              );
+            })
           )}
         </CardContent>
       </Card>

@@ -7,7 +7,7 @@ work this file marks done; re-verify it instead if something seems off.
 Status markers: `[x]` done and verified, `[~]` partially done (see note), `[ ]` not started,
 `[blocked]` needs something outside this session's authority (hosted DB, DNS, real email, etc.).
 
-Last updated: 2026-12-20, mid-session, after commits through `bda0579`.
+Last updated: 2026-12-20, mid-session, after commits through `15326d2`.
 
 ## Baseline (section 3 of the brief)
 
@@ -175,7 +175,15 @@ a "competency-based learning session," or should be split into smaller, more foc
       `tests/integration/competency-flashcard-wiring.test.js` (2 new tests).
 - [ ] Grammar-pattern and fixed-expression review items (as their own flashcard subject, distinct
       from a competency or a vocabulary word): not designed or implemented.
-- [ ] Targeted mistake remediation beyond what predates this session: not reviewed this session.
+- [x] **Targeted mistake remediation**: the Progress page's mistake log used to offer only a
+      "Mark resolved" checkbox -- self-reported closure, not an actual path back to practice.
+      `mistake_logs.exercise_id` already existed and was already populated, just never read back
+      out. Now the query embeds `exercises(lesson_id, lessons(id, title))` and each unresolved
+      mistake with a resolvable exercise shows a "Practice again: {lesson}" link alongside the
+      existing checkbox. 2 new integration tests. While adding them, found and fixed a genuine
+      pre-existing test-infrastructure flakiness (a `Date.now()-counter` test-email collision
+      across parallel vitest workers) -- see docs/SECURITY.md's "Targeted mistake remediation"
+      section for the full writeup of both.
 
 ## Phase 6 -- listening, speaking, writing, partner learning
 
@@ -445,3 +453,15 @@ a "competency-based learning session," or should be split into smaller, more foc
   Verified: fresh `npx supabase db reset` + direct query confirming the new titles, 22
   files/142/142 tests, lint clean, build succeeds. See docs/SECURITY.md's "De-emphasizing
   calendar-week framing" section.
+- 2026-12-20: Reviewed Phase 5's open "targeted mistake remediation" item rather than leaving it
+  unreviewed. `mistake_logs.exercise_id` already existed and was already populated by
+  `logMistake()`, but the Progress page never read it back out -- a learner could only
+  self-mark a mistake "resolved," with no link back to the lesson that caused it. Fixed by
+  embedding `exercises(lesson_id, lessons(id, title))` on that query and adding a "Practice
+  again" link. 2 new integration tests (`tests/integration/mistake-remediation-link.test.js`)
+  caught a genuine pre-existing flaky-test bug while being added: `createSignedInUser()`'s test
+  emails collided across parallel vitest workers often enough to intermittently fail an unrelated
+  file once enough integration test files existed. Fixed by adding `crypto.randomUUID()` to the
+  generated email; re-ran the full suite twice afterward with no recurrence. Verified: 23
+  files/144/144 tests (run twice), lint clean, build succeeds. See docs/SECURITY.md's "Targeted
+  mistake remediation" section.

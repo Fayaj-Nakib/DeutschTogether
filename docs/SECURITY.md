@@ -1343,6 +1343,48 @@ suite: `npx vitest run` -- 22 files, **142/142** passing (unaffected -- no test 
 title text), `npx eslint .` -- clean, `npm run build` -- succeeds (19 routes). Nothing applied to
 the hosted project.
 
+## Targeted mistake remediation: the mistake log now links back to its own lesson, not just a checkbox
+
+Phase 5's checklist carried an unreviewed item: "targeted mistake remediation beyond what predates
+this session." The existing mechanism (Progress page's "Mistake log" card, predating this session)
+let a learner mark a logged mistake `resolved` by hand, but offered no path back to the content
+that caused it -- self-reported closure, not remediation. `mistake_logs.exercise_id` had existed
+in the schema since `00005_vocabulary_srs.sql` and was already populated by `logMistake()`
+(`src/lib/queries/curriculum.js`), just never read back out for this purpose.
+
+**What changed**: the Progress page's `mistake_logs` query
+(`src/app/(app)/progress/page.js`) now embeds `exercises(lesson_id, lessons(id, title))`. Each
+unresolved mistake with a resolvable exercise now shows a "Practice again: {lesson title}" button
+linking to `/learn?lesson={id}`, next to the existing "Mark resolved" button -- both stay
+available; neither replaces the other. A mistake logged with no `exercise_id` (the column is
+nullable, `on delete set null`) simply shows no such button, handled as the normal case it is, not
+an error path.
+
+**Testing**: new `tests/integration/mistake-remediation-link.test.js` (2 tests) against a real
+local Supabase instance, under the signed-in user's own RLS: confirms the embedded query resolves
+the correct lesson id/title for a mistake tied to a real exercise, and confirms it returns a null
+`exercises` relation (not an error) for a mistake logged with `exercise_id: null`. No existing
+component test covers this page, so these are data-layer tests of the exact query shape the page
+uses, the same convention as this session's other query-layer tests.
+
+**A pre-existing test-infrastructure bug found and fixed while adding this test**: running the
+full suite surfaced an intermittent `duplicate key value violates unique constraint
+"beta_invitations_email_key"` failure in an unrelated file (`progress-consistency.test.js`), which
+disappeared on every individual re-run. Root cause: `tests/integration/helpers.js`'s
+`createSignedInUser()` generated test emails from `` `rls-test-${Date.now()}-${counter}` ``, where
+`counter` resets to 0 per vitest worker/module -- with enough integration test files running in
+parallel workers, two workers calling it in the same millisecond with the same counter value
+collide. Adding one more parallel caller (this new test file) made that collision likely enough to
+actually observe. Fixed by appending `crypto.randomUUID()` to the generated email, making a
+same-millisecond, same-counter collision across workers practically impossible without needing any
+cross-worker coordination. Re-ran the full suite twice after the fix with no recurrence (previously
+reproducible on the very next run). This was a real, pre-existing flakiness in the test harness
+itself, not a regression in anything tested -- documented here rather than silently worked around,
+per the standing rule against treating a red test as something to retry past rather than diagnose.
+
+Full suite after the fix: `npx vitest run` -- 23 files, **144/144** passing (run twice, both clean),
+`npx eslint .` -- clean, `npm run build` -- succeeds. Nothing applied to the hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

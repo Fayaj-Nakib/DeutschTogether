@@ -38,7 +38,16 @@ let counter = 0;
 /** Creates and confirms a throwaway test user, returns a signed-in client for them. */
 export async function createSignedInUser(admin, { displayName } = {}) {
   counter += 1;
-  const email = `rls-test-${Date.now()}-${counter}@example.test`;
+  // `counter` resets to 0 per vitest worker/module, and multiple
+  // integration test files run in parallel, each in its own worker -- so
+  // `Date.now()-counter` alone can collide across workers that happen to
+  // call this in the same millisecond with the same counter value
+  // (confirmed: an intermittent `beta_invitations_email_key` duplicate-key
+  // error surfaced exactly this way once enough test files existed).
+  // crypto.randomUUID() makes a same-process, same-millisecond,
+  // same-counter collision practically impossible, without needing any
+  // cross-worker coordination.
+  const email = `rls-test-${Date.now()}-${counter}-${crypto.randomUUID()}@example.test`;
   const password = "Test-password-123!";
 
   // Private beta gate (00015_beta_invitations.sql): handle_new_user() now
