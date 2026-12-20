@@ -204,32 +204,59 @@ export async function getAlreadyCoveredLessonIds(supabase, userId) {
  * still be mastered the old way, which is exactly the behavior this
  * function had before this change.
  *
- * Deliberately not implemented here: `competency_prerequisites`-based
- * gating. That table exists (00035) but has zero rows -- inventing
+ * `competency_prerequisites`-based gating is now applied (the redesign
+ * brief's governing continuation message, item 2, had this table
+ * populated -- see supabase/seed.sql -- after it sat at zero rows since
+ * 00035 for exactly the reason this comment used to give: inventing
  * prerequisite relationships without real curriculum-design input would
- * make the planner block progression on speculative data, which is worse
- * than not gating on prerequisites at all. This function is written so
- * that enforcement, once real prerequisite rows exist, is a bounded
- * addition here rather than a rewrite.
+ * have made the planner block progression on speculative data). A
+ * competency's demonstrated/verified status now only counts toward
+ * marking a lesson "already covered" if every one of its own
+ * prerequisites has itself reached at least 'practiced' for this
+ * learner -- see isCompetencyGenuinelyEstablished below. This guards
+ * against a lesson being skipped on the strength of evidence that
+ * bypassed the foundation the prerequisite graph says it actually needs
+ * (e.g. a competency demonstrated through a partner assessment or a
+ * different lesson's exercises that never happened to touch its
+ * prerequisite at all).
  */
+const COMPETENCY_STATUS_RANK = { not_started: 0, practiced: 1, demonstrated: 2, verified: 3 };
+
 async function lessonsAlreadyCoveredElsewhere(supabase, userId, orderedLessons, masteredIds) {
   const candidateIds = orderedLessons.filter((l) => !masteredIds.has(l.id)).map((l) => l.id);
   if (candidateIds.length === 0) return new Set();
 
-  const [{ data: taggedExercises }, { data: progressRows }] = await Promise.all([
+  const [{ data: taggedExercises }, { data: progressRows }, { data: prereqRows }] = await Promise.all([
     supabase
       .from("exercises")
       .select("lesson_id, exercise_competencies(competency_id)")
       .in("lesson_id", candidateIds)
       .eq("status", "published"),
     supabase.from("competency_progress").select("competency_id, status").eq("user_id", userId),
+    supabase.from("competency_prerequisites").select("competency_id, prerequisite_id"),
   ]);
 
+  const statusRankByCompetency = new Map(
+    (progressRows ?? []).map((p) => [p.competency_id, COMPETENCY_STATUS_RANK[p.status] ?? 0])
+  );
   const demonstratedIds = new Set(
     (progressRows ?? [])
       .filter((p) => p.status === "demonstrated" || p.status === "verified")
       .map((p) => p.competency_id)
   );
+
+  const prerequisitesByCompetency = new Map();
+  for (const row of prereqRows ?? []) {
+    const list = prerequisitesByCompetency.get(row.competency_id) ?? [];
+    list.push(row.prerequisite_id);
+    prerequisitesByCompetency.set(row.competency_id, list);
+  }
+
+  function isCompetencyGenuinelyEstablished(competencyId) {
+    if (!demonstratedIds.has(competencyId)) return false;
+    const prereqs = prerequisitesByCompetency.get(competencyId) ?? [];
+    return prereqs.every((p) => (statusRankByCompetency.get(p) ?? 0) >= COMPETENCY_STATUS_RANK.practiced);
+  }
 
   const competenciesByLesson = new Map();
   for (const ex of taggedExercises ?? []) {
@@ -242,7 +269,7 @@ async function lessonsAlreadyCoveredElsewhere(supabase, userId, orderedLessons, 
 
   const covered = new Set();
   for (const [lessonId, competencyIds] of competenciesByLesson) {
-    if (competencyIds.size > 0 && [...competencyIds].every((id) => demonstratedIds.has(id))) {
+    if (competencyIds.size > 0 && [...competencyIds].every((id) => isCompetencyGenuinelyEstablished(id))) {
       covered.add(lessonId);
     }
   }

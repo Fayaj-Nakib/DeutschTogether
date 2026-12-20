@@ -110,6 +110,68 @@ begin
     sort_order = excluded.sort_order;
 
   -- -------------------------------------------------------------------
+  -- Competency prerequisites (00035_competency_framework.sql's
+  -- `competency_prerequisites` table existed with zero rows until now --
+  -- the redesign brief's governing continuation message, item 2, asked
+  -- this be researched and populated, not left empty). Grounded in
+  -- docs/A1_SYLLABUS.md Section 2's anchor-unit map and
+  -- docs/EDUCATIONAL_ARCHITECTURE.md Section 3's sequencing principles,
+  -- cross-checked against this file's own tmp_week_competency map further
+  -- down (the actual current first-taught week of each competency, not
+  -- the still-unapplied Phase D 16-unit reordering) to confirm every edge
+  -- here names a prerequisite taught in the same week as, or strictly
+  -- before, the competency it supports -- never after.
+  --
+  -- Each edge records a real communicative or structural dependency, not
+  -- a mechanical "everything taught earlier is a prerequisite of
+  -- everything taught later":
+  --   - receptive before productive in the same content domain (SI4 and
+  --     R4, asking for/reading directions, depend on L3's listening
+  --     comprehension of directions, all three taught the same week);
+  --   - present-tense description before past-tense narration (SP5
+  --     depends on SP3), matching the architecture doc's "structural
+  --     buildability" principle directly;
+  --   - a broader transactional skill composed from a narrower one
+  --     (SI6's general transactional exchange depends on SI3's specific
+  --     purchase/request act);
+  --   - a productive skill depending on the receptive numeric/temporal
+  --     competency its own content actually requires (SI3, SI5, SP3, R3
+  --     all depend on L2, understanding numbers/prices/times aloud);
+  --   - a competency whose content is a direct elaboration of an earlier
+  --     one's domain (SP1/SP2/SP4/SI9/W2 depend on SI2, since "ask/answer
+  --     simple personal questions" already covers name/origin/age/home/
+  --     family/job -- home, people, job, likes and a personal message are
+  --     each one elaboration of that same question set, not a fresh
+  --     unrelated skill);
+  --   - a later writing competency extending an earlier one (W4, connected
+  --     sentences with a connector, depends on W2, a short personal
+  --     message) or on the spoken content it writes about (W4 on SP3;
+  --     W3, a formal message requesting an appointment, on SI5, making an
+  --     appointment, and on SI8, the formality register a formal message
+  --     itself requires).
+  -- Genuinely foundational competencies -- SI1, SI7, SI8, W1, L1, R1, R2 --
+  -- have no prerequisite here, which is correct, not an omission: nothing
+  -- in this syllabus actually requires another competency before them.
+  -- -------------------------------------------------------------------
+  insert into public.competency_prerequisites (competency_id, prerequisite_id)
+  select dep.id, prereq.id
+  from (values
+    ('SI2', 'SI1'), ('W1', 'SI1'),
+    ('SI3', 'L2'), ('SI6', 'SI3'),
+    ('SI4', 'L3'), ('R4', 'L3'),
+    ('R3', 'L2'), ('SI5', 'L2'),
+    ('SP2', 'SI2'), ('SP3', 'L2'), ('SP4', 'SI2'), ('SP5', 'SP3'),
+    ('SP1', 'SI2'), ('SP6', 'SP2'),
+    ('W2', 'SI2'), ('W3', 'SI5'), ('W3', 'SI8'),
+    ('W4', 'SP3'), ('W4', 'W2'),
+    ('L4', 'L1'),
+    ('SI9', 'SI2')
+  ) as pairs(dep_code, prereq_code)
+  join public.competencies dep on dep.code = pairs.dep_code
+  join public.competencies prereq on prereq.code = pairs.prereq_code
+  on conflict (competency_id, prerequisite_id) do nothing;
+
+  -- -------------------------------------------------------------------
   -- Idempotency guard: everything below this point (the course, its 16
   -- modules, every lesson/exercise/vocabulary/resource/assessment row)
   -- has no natural unique key to put an `on conflict` on -- unlike

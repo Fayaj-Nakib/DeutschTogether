@@ -1489,6 +1489,78 @@ called from the browser client exactly like every other Supabase call in this ap
 constraint in `AGENTS.md` requires). Nothing applied to the hosted project; everything run against
 the local Supabase CLI stack only.
 
+## Competency prerequisites: populated, then actually wired into the planner (2026-12-20, later the same day)
+
+The redesign brief's governing continuation message, item 2, was direct: "Research and establish
+appropriate competency prerequisite relationships using the educational architecture and syllabus.
+Populate and validate them rather than leaving the prerequisite system empty." `competency_
+prerequisites` (`00035_competency_framework.sql`) had sat at zero rows since that migration, for a
+reason documented inline at the time in `src/lib/planner.js`: inventing relationships without real
+curriculum-design input would make the planner block progression on speculative data. That
+rationale no longer applies -- the project already has real curriculum-design input for this,
+written up before this session in `docs/A1_SYLLABUS.md` Section 2 (every competency's anchor
+unit(s) and spiral-reinforcement unit(s)) and `docs/EDUCATIONAL_ARCHITECTURE.md` Section 3's four
+sequencing principles. The governing message's authorization to populate this from exactly that
+research, rather than continuing to defer, is what changed.
+
+**What was populated.** `supabase/seed.sql` gained a new insert block (right after the
+competencies insert, above the idempotency guard, so it reapplies safely on every seed run just
+like the competencies themselves) adding 21 rows to `competency_prerequisites`. Each edge encodes
+a real communicative or structural dependency, not a mechanical "everything taught earlier is a
+prerequisite of everything taught later":
+
+- Receptive before productive in the same content domain: `SI4`/`R4` (asking for/reading
+  directions) depend on `L3` (listening comprehension of directions).
+- Present-tense description before past-tense narration -- the architecture doc's "structural
+  buildability" principle applied directly: `SP5` (talk about a past event) depends on `SP3`
+  (describe one's daily routine).
+- A broader transactional skill composed from a narrower one: `SI6` (handle a transactional
+  exchange) depends on `SI3` (make a simple purchase/request).
+- A productive skill depending on the receptive numeric/temporal competency its own content
+  actually requires: `SI3`, `SI5`, `SP3`, `R3` all depend on `L2` (understand numbers/prices/times
+  aloud).
+- A competency that is a direct elaboration of an earlier one's domain: `SP1`/`SP2`/`SP4`/`SI9`/
+  `W2` depend on `SI2` ("ask/answer simple personal questions" already covers name, origin, age,
+  home, family, job -- describing one's home, people, job, likes, or writing a personal message
+  are each an elaboration of that same question set, not an unrelated fresh skill).
+- A later writing competency extending an earlier one, or the spoken content it writes about: `W4`
+  depends on `W2` and on `SP3`; `W3` (a formal message requesting an appointment) depends on `SI5`
+  (making an appointment) and on `SI8` (the formality register a formal message requires).
+
+Genuinely foundational competencies -- `SI1`, `SI7`, `SI8`, `W1`, `L1`, `R1`, `R2` -- were
+deliberately left with no prerequisite, which is correct, not an omission: nothing in the syllabus
+actually requires another competency before them. Before writing the SQL, every edge was checked by
+hand against this project's own `tmp_week_competency` map (further down in `supabase/seed.sql`,
+the actual current first-taught week of each of the 27 competencies in the existing content, not
+the still-unapplied Phase D 16-unit reordering `docs/A1_SYLLABUS.md` describes) to confirm no edge
+names a prerequisite taught *after* the competency it supports, and the resulting graph has no
+cycle (verified by inspection: every edge points toward one of six roots -- `SI1`, `L1`, `L2`,
+`L3`, `SI8`, or further toward `SI2`/`SP3`/`SP2`/`W2`, none of which point back).
+
+**Populating it was not the whole fix.** A table nothing reads changes no actual behavior, which
+would not satisfy "populate and validate" as anything more than inert data. `src/lib/planner.js`'s
+`lessonsAlreadyCoveredElsewhere()` -- the function whose own doc comment had explicitly deferred
+this -- now reads `competency_prerequisites` for real: a competency's `demonstrated`/`verified`
+status only counts toward marking a lesson "already covered" (safe to skip in the daily planner's
+next-lesson selection) if every one of its own prerequisites has itself reached at least
+`practiced` for that learner. A competency with no prerequisites behaves exactly as before (the
+`.every()` over an empty prerequisite list is vacuously true), so the existing
+`lesson-progression-competency-override.test.js` test (which uses a prerequisite-free throwaway
+test competency) needed no changes and still passes unmodified.
+
+**Testing.** New `tests/integration/competency-prerequisite-gating.test.js` (2 tests) against a
+real local Supabase instance, using the actual seeded `SP5 -> SP3` edge (not a synthetic one, and
+the test fails loudly in `beforeAll` if that edge is ever removed from `seed.sql`): (1) a learner
+who demonstrates `SP5` through two genuinely independent correct answers, while `SP3` has no
+evidence at all, does *not* get the `SP5`-teaching lesson marked as already covered; (2) once that
+same learner separately earns one piece of evidence for `SP3` (reaching `practiced`, via a
+throwaway exercise in an entirely different lesson, mirroring how real prerequisite evidence would
+actually arrive), the same lesson *does* become marked covered. Both pass.
+
+Full suite after this change: fresh `npx supabase db reset`, `npx vitest run` -- 25 files,
+**154/154** passing, `npx eslint .` -- clean, `npm run build` -- succeeds. Nothing applied to the
+hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

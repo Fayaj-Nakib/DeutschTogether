@@ -245,11 +245,18 @@ a "competency-based learning session," or should be split into smaller, more foc
       (`countDueFlashcards`/`flashcards_due_count`, surfaced on the dashboard) -- unchanged, and
       now covers competency flashcards too automatically, since `flashcards` is one shared table
       (see Phase 5 above).
-- [ ] **Prerequisites are deliberately NOT enforced by the planner.** `competency_prerequisites`
-      (00035) still has zero rows -- gating progression on invented prerequisite relationships
-      would be worse than not gating at all. `lessonsAlreadyCoveredElsewhere()` in `planner.js` is
-      written so this is a bounded addition later, once real curriculum-design input exists, not a
-      rewrite.
+- [x] **Prerequisites are now populated and enforced by the planner.** `competency_prerequisites`
+      (00035) held 21 researched rows added via `supabase/seed.sql`, grounded in
+      `docs/A1_SYLLABUS.md` Section 2's anchor-unit map and `docs/EDUCATIONAL_ARCHITECTURE.md`
+      Section 3's sequencing principles, cross-checked against the project's own actual
+      first-taught-week order so no edge names a prerequisite taught after its dependent.
+      `lessonsAlreadyCoveredElsewhere()` in `planner.js` now reads this table for real: a
+      competency's demonstrated/verified status only counts toward marking a lesson "already
+      covered" if every one of its own prerequisites has itself reached at least `practiced` for
+      that learner. 2 new integration tests against the real seeded `SP5 -> SP3` edge confirm both
+      the negative case (prerequisite missing, lesson not skippable) and the positive case
+      (prerequisite practiced, lesson becomes skippable). See docs/SECURITY.md's "Competency
+      prerequisites: populated, then actually wired into the planner" section.
 - [ ] "Weak concepts"/"productive-skill gaps"/"recent results" still only surface as existing
       dashboard widgets (`weakestSkill`, `recentMistakes`) -- the planner's own lesson-selection
       algorithm does not yet route a learner into targeted remediation content, because no
@@ -501,3 +508,22 @@ a "competency-based learning session," or should be split into smaller, more foc
   auth/assessment/progression requirements, and Playwright execution) remain open and are not
   claimed done here; they continue next, in that order, per the message's own instruction to
   proceed "using sequential implementation and verification gates" rather than deferring.
+- 2026-12-20: Acted on item 2 of that governing message: "Research and establish appropriate
+  competency prerequisite relationships using the educational architecture and syllabus. Populate
+  and validate them rather than leaving the prerequisite system empty." Added 21 rows to
+  `competency_prerequisites` via `supabase/seed.sql`, each a real communicative or structural
+  dependency grounded in `docs/A1_SYLLABUS.md` Section 2's anchor-unit map and
+  `docs/EDUCATIONAL_ARCHITECTURE.md` Section 3's sequencing principles (receptive before
+  productive, present before past tense, a broader skill composed from a narrower one, a
+  productive skill depending on the receptive competency its content needs), cross-checked by hand
+  against the project's own actual first-taught-week order to confirm no edge contradicts it.
+  Populating the table alone would not have satisfied "validate them": also wired
+  `lessonsAlreadyCoveredElsewhere()` (`src/lib/planner.js`) to actually read it -- a competency's
+  demonstrated/verified status now only lets the planner mark a lesson "already covered" if every
+  one of its prerequisites has itself reached at least `practiced` for that learner, closing the
+  exact gap that function's own prior doc comment had named and deferred. 2 new integration tests
+  against the real seeded `SP5 -> SP3` edge confirm both directions (gated when the prerequisite is
+  missing, ungated once it's practiced); the existing prerequisite-free test competency in
+  `lesson-progression-competency-override.test.js` needed no changes. Verified: fresh `npx supabase
+  db reset`, 25 files/154/154 tests, lint clean, build succeeds. See docs/SECURITY.md's "Competency
+  prerequisites: populated, then actually wired into the planner" section.
