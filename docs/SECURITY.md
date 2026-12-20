@@ -1561,6 +1561,78 @@ Full suite after this change: fresh `npx supabase db reset`, `npx vitest run` --
 **154/154** passing, `npx eslint .` -- clean, `npm run build` -- succeeds. Nothing applied to the
 hosted project.
 
+## Grammar-pattern retention and targeted weak-concept remediation (2026-12-20, later the same day)
+
+Item 3 of the redesign brief's governing continuation message: "Design and implement
+grammar-pattern retention and targeted weak-concept remediation. Introduce appropriate schema and
+content changes where necessary." Nothing in the schema before this distinguished a structural
+grammar point (e.g. "separable verbs", "the Perfekt tense") from the communicative competency that
+happens to use it: `competencies` (00035) are can-dos ("ask for directions"), and a learner could
+keep mixing up one specific grammar rule while still passing exercises tagged to the broader
+competency it supports, with nothing noticing that one *specific* pattern is the recurring problem
+or scheduling it for spaced review the way vocabulary and competencies already are.
+
+**Schema** (`00040_grammar_patterns.sql`): `grammar_patterns` (id, cefr_level_id, code, title,
+description, example_de, example_en, sort_order) and `exercise_grammar_patterns` (exercise_id,
+grammar_pattern_id, is_primary) mirror `competencies`/`exercise_competencies` exactly -- same RLS
+shape (authenticated read, admin write), same explicit grants. `flashcards.grammar_pattern_id` was
+added and `flashcards_subject_check` (00036) extended from "exactly one of vocabulary_id/
+competency_id" to "exactly one of vocabulary_id/competency_id/grammar_pattern_id", so a grammar
+pattern reuses the exact same SM-2 review queue (`src/lib/srs.js`) vocabulary and competencies
+already use, rather than a third parallel scheduling mechanism. The local-vs-hosted grant-default
+divergence documented earlier this session (local Supabase auto-grants privileges hosted does not)
+was applied here too: both new tables get an explicit `revoke all ... from anon, authenticated`
+before their intended grant, verified afterward via `role_table_grants`.
+
+**Content**: `supabase/seed.sql` gained 16 `grammar_patterns` rows, one per distinct new grammar
+point actually introduced across the 17 existing weeks (each week's own "Grammar focus: ..."
+explanation exercise already named it, e.g. week 6's "separable verbs, telling the time, and
+sequencing a routine", week 15's "forming the Perfekt tense"). Week 16 introduces no new pattern
+(its own explanation exercise says so outright: "This week: no new grammar, just connecting
+everything you know") and is tagged to GP15 (the Perfekt tense) as genuine spiral reinforcement,
+not a fresh pattern invented to fill the week. Every week's surrounding multiple_choice/fill_blank/
+sentence_order exercises are tagged to that week's pattern -- **except week 1**, whose
+skill='grammar' exercises genuinely cover two unrelated things (GP1's "heißen" vs. "sein", and the
+repair-strategy phrases that are SI7's competency, not a grammar pattern at all: "Wie bitte?",
+"Können Sie das wiederholen?", spelling something out). Tagging the whole week to GP1 the way every
+other week is tagged would have mislabeled three exercises as a grammar rule they do not teach, so
+week 1 is matched by exercise content instead of blanket by week, and the three repair-strategy
+exercises are deliberately left with no grammar-pattern tag at all -- correct, not a gap, the same
+way `exercise_competencies` already leaves some exercises untagged where no real tag applies.
+
+**Retention**: `scheduleGrammarPatternReview()` (new `src/lib/queries/grammar.js`) mirrors
+`addVocabularyToFlashcards()` exactly -- the first time a learner's attempt touches an exercise
+tagged to a grammar pattern, that pattern enters the spaced-review queue immediately, regardless of
+whether this one attempt was correct, per `docs/EDUCATIONAL_ARCHITECTURE.md` Section 4's "every new
+item enters spaced review from the moment it is first taught." This is deliberately different from
+competency flashcards (scheduled only once `demonstrated`/`verified`, a mastery-maintenance signal)
+because a grammar pattern's retention need starts at first exposure, the same as vocabulary's, not
+at mastery. Wired into `src/app/(app)/learn/page.js`'s `handleComplete`, alongside the existing
+competency/vocabulary scheduling. The practice page (`src/app/(app)/practice/page.js`) now renders
+a third flashcard shape (rule + German/English example) alongside vocabulary and competency cards.
+
+**Targeted weak-concept remediation**: `getWeakGrammarPatterns()` (same new file) is the part that
+actually targets a weak *concept*, not just a weak *exercise* -- it aggregates every unresolved
+`mistake_logs` row whose exercise is tagged to a grammar pattern, grouped by pattern, with a
+mistake count and a link back to the lesson that caused it. This is a different, coarser-grained
+signal than Phase 5's existing per-mistake "Practice again" link (which stays unchanged): that link
+is per-exercise; this is per-underlying-pattern, so a learner who gets three different exercises
+wrong across two different lessons, all because of the same separable-verb word-order mistake,
+sees one aggregated card naming the actual pattern, not three disconnected log entries. Surfaced in
+a new "Grammar patterns needing more practice" card on the progress page.
+
+**Testing**: new `tests/integration/grammar-pattern-retention.test.js` (5 tests) against a real
+local Supabase instance: (1) encountering a tagged exercise schedules exactly one flashcard with
+only `grammar_pattern_id` set, and a second encounter is a no-op, not a duplicate or an error; (2)
+an untagged exercise schedules nothing; (3) an unresolved mistake against a tagged exercise
+surfaces that pattern with the correct mistake count and lesson link; (4) a mistake against an
+untagged exercise contributes nothing; (5) resolving the mistake removes the pattern from the weak
+list. All 5 pass.
+
+Full suite after this change: fresh `npx supabase db reset`, `npx vitest run` -- 26 files,
+**159/159** passing, `npx eslint .` -- clean, `npm run build` -- succeeds. Nothing applied to the
+hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

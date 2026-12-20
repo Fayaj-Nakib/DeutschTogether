@@ -21,6 +21,7 @@ import {
   addVocabularyToFlashcards,
 } from "@/lib/queries/curriculum";
 import { scheduleCompetencyReview } from "@/lib/queries/competencies";
+import { scheduleGrammarPatternReview } from "@/lib/queries/grammar";
 import { getAlreadyCoveredLessonIds } from "@/lib/planner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -294,6 +295,7 @@ function LessonDetail({ lessonId }) {
 
       const progressRows = await syncCompetencyEvidenceForAttempt(supabase, { exercise, attempt, result });
       await scheduleCompetencyReview(supabase, user.id, progressRows);
+      await scheduleGrammarPatternReview(supabase, user.id, exercise);
 
       if (result.gradable && result.isCorrect === false) {
         await logMistake(supabase, {

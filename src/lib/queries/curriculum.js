@@ -88,7 +88,7 @@ export async function getLessonDetail(supabase, lessonId, userId) {
     supabase
       .from("exercises")
       .select(
-        "id, lesson_id, skill, type, stage, prompt, prompt_en, explanation, points, sort_order, status, exercise_competencies(competency_id, is_primary), exercise_attempts(response, attempted_at, user_id)"
+        "id, lesson_id, skill, type, stage, prompt, prompt_en, explanation, points, sort_order, status, exercise_competencies(competency_id, is_primary), exercise_grammar_patterns(grammar_pattern_id, is_primary), exercise_attempts(response, attempted_at, user_id)"
       )
       .eq("lesson_id", lessonId)
       .eq("status", "published")

@@ -172,6 +172,41 @@ begin
   on conflict (competency_id, prerequisite_id) do nothing;
 
   -- -------------------------------------------------------------------
+  -- Grammar patterns (00040_grammar_patterns.sql), item 3 of the redesign
+  -- brief's governing continuation message. One row per distinct new
+  -- grammar point actually introduced in this file's 17 weeks (the
+  -- "Grammar focus:" explanation exercise each week names it); week 16
+  -- introduces nothing new (its own explanation exercise says so) and is
+  -- tagged to GP15 (the Perfekt tense) below instead, as genuine spiral
+  -- reinforcement, not a fresh pattern. Safe to re-run, keyed on `code`,
+  -- same convention as the competencies insert above.
+  -- -------------------------------------------------------------------
+  insert into public.grammar_patterns (cefr_level_id, code, title, description, example_de, example_en, sort_order) values
+    (v_a1_id, 'GP1', '"heißen" vs. "sein", and W-questions', 'Use "heißen" to state your name and "sein" for most other identity statements; ask an open question with a W-word (wie, was, woher) directly followed by the verb.', 'Ich heiße Anna. Wie heißt du?', 'My name is Anna. What''s your name?', 1),
+    (v_a1_id, 'GP2', '"kommen aus" and "sprechen"', '"kommen aus" + a country names your origin; "sprechen" + a language names what you speak. Both conjugate regularly for ich/du/er/sie/es.', 'Ich komme aus Bangladesch und spreche Bangla und Deutsch.', 'I come from Bangladesh and speak Bangla and German.', 2),
+    (v_a1_id, 'GP3', 'Age with "sein", and numbers 0-21', 'State your age with "sein" + a number + "Jahre alt" -- never with "haben", which is the mistake English speakers often make.', 'Ich bin zwanzig Jahre alt.', 'I am twenty years old.', 3),
+    (v_a1_id, 'GP4', '"möchten" and polite ordering', '"möchten" (would like) is the polite way to order or request something: ich möchte / du möchtest / er möchte, followed by the thing wanted in the accusative.', 'Ich möchte einen Kaffee, bitte.', 'I would like a coffee, please.', 4),
+    (v_a1_id, 'GP5', '"kosten" vs. "bezahlen"', '"kosten" (to cost) takes the thing itself as its subject; "bezahlen" (to pay) takes the payer as its subject. The two are not interchangeable.', 'Der Kaffee kostet drei Euro. Ich bezahle mit Karte.', 'The coffee costs three euros. I''m paying by card.', 5),
+    (v_a1_id, 'GP6', 'Separable verbs, and sequencing a routine', 'A separable verb (aufstehen, anfangen) splits: its prefix moves to the very end of a simple present-tense clause, after any time or sequencing adverb.', 'Ich stehe um sieben Uhr auf. Zuerst dusche ich, dann frühstücke ich.', 'I get up at seven o''clock. First I shower, then I have breakfast.', 6),
+    (v_a1_id, 'GP7', 'The formal imperative, and "zum"/"zur"', 'The formal imperative puts "Sie" directly after the verb ("Gehen Sie..."). "zum" (zu + dem) and "zur" (zu + der) contract "to the" for a masculine/neuter vs. a feminine destination.', 'Gehen Sie geradeaus und dann links zur Bank.', 'Go straight ahead and then left to the bank.', 7),
+    (v_a1_id, 'GP8', '"müssen", and separable transport verbs', '"müssen" (must) sends the main verb to the very end as a bare infinitive; separable transport verbs (einsteigen, aussteigen, umsteigen) follow the same split-prefix rule as GP6.', 'Ich muss am Hauptbahnhof umsteigen.', 'I have to change trains at the main station.', 8),
+    (v_a1_id, 'GP9', 'Possessive articles, and "haben" + accusative', 'Possessive articles (mein/dein/sein/ihr) agree with the noun they describe, not with the owner; after "haben", an indefinite article before a masculine noun shifts to its accusative form (ein -> einen).', 'Ich habe einen Bruder und eine Schwester.', 'I have a brother and a sister.', 9),
+    (v_a1_id, 'GP10', '"es gibt", and predicative adjectives', '"es gibt" (there is/are) + accusative introduces what exists somewhere, singular or plural alike; a predicative adjective after "sein" (klein, hell) never takes an ending.', 'Es gibt eine Küche. Die Wohnung ist klein, aber hell.', 'There is a kitchen. The apartment is small but bright.', 10),
+    (v_a1_id, 'GP11', 'Modal verbs "können" and "wollen"', '"können" (can) and "wollen" (want to) conjugate irregularly in the singular (ich kann/will, du kannst/willst) and, like every modal verb, push the main verb to the end as a bare infinitive.', 'Können Sie am Montag? Ich will einen Termin machen.', 'Can you on Monday? I want to make an appointment.', 11),
+    (v_a1_id, 'GP12', '"weh tun", and reflexive "sich fühlen"', '"weh tun" takes a dative pronoun with the body part as its grammatical subject ("mir tut der Kopf weh"); "sich fühlen" is reflexive and needs a pronoun matching the subject (ich fühle mich, du fühlst dich).', 'Mein Kopf tut weh. Ich fühle mich nicht gut.', 'My head hurts. I don''t feel well.', 12),
+    (v_a1_id, 'GP13', 'Professions without an article', 'German drops the indefinite article before an unmodified profession after "sein"/"arbeiten als" ("Ich bin Lehrerin", never "eine Lehrerin"); "studieren" (a subject), "lernen" (a skill/language) and "arbeiten als" (a role) are not interchangeable.', 'Ich bin Lehrerin von Beruf. Ich studiere Informatik.', 'I am a teacher by profession. I study computer science.', 13),
+    (v_a1_id, 'GP14', '"seit" + dative, and formal letter structure', '"seit" (since/for) always takes the dative, for a state that began in the past and still holds now; a formal letter/email opens with "Sehr geehrte(r)..." and closes with "Mit freundlichen Grüßen".', 'Ich arbeite seit drei Jahren hier. Mit freundlichen Grüßen,', 'I have been working here for three years. Kind regards,', 14),
+    (v_a1_id, 'GP15', 'The Perfekt tense', 'The normal spoken-German past tense: a conjugated "haben" or "sein" plus a Partizip II at the very end of the clause. Most verbs take "haben"; verbs of motion or change of state (gehen, fahren) take "sein".', 'Ich habe einen Film gesehen. Ich bin zur Bank gegangen.', 'I watched a film. I went to the bank.', 15),
+    (v_a1_id, 'GP16', '"mögen" vs. "gern"/"lieber"/"am liebsten"', '"mögen" (to like) takes a direct object noun; liking an activity instead uses a verb + "gern" (intensified by the comparative "lieber" and superlative "am liebsten"), never "mögen" + a verb.', 'Ich mag Fußball. Ich spiele gern Fußball, aber ich schwimme lieber.', 'I like football. I like playing football, but I prefer swimming.', 16)
+  on conflict (code) do update set
+    cefr_level_id = excluded.cefr_level_id,
+    title = excluded.title,
+    description = excluded.description,
+    example_de = excluded.example_de,
+    example_en = excluded.example_en,
+    sort_order = excluded.sort_order;
+
+  -- -------------------------------------------------------------------
   -- Idempotency guard: everything below this point (the course, its 16
   -- modules, every lesson/exercise/vocabulary/resource/assessment row)
   -- has no natural unique key to put an `on conflict` on -- unlike
@@ -2292,5 +2327,55 @@ begin
   join public.competencies c on c.code = wc.code
   join tmp_mode_primary_type mp on mp.mode = c.mode
   on conflict (exercise_id, competency_id) do nothing;
+
+  -- =====================================================================
+  -- Grammar-pattern tagging of exercises (00040_grammar_patterns.sql,
+  -- item 3 of the redesign brief's governing continuation message). Each
+  -- week's "Grammar focus: ..." explanation exercise names one new
+  -- pattern (see the grammar_patterns insert above); its surrounding
+  -- multiple_choice/fill_blank/sentence_order exercises are tagged as
+  -- that pattern's own primary evidence, same `explanation`-is-skipped
+  -- convention as exercise_competencies above (nothing is graded from an
+  -- explanation, so there is no evidence to tag). Week 16 introduces no
+  -- new pattern (its own explanation says so) and is tagged to GP15
+  -- (the Perfekt tense) as genuine spiral reinforcement, not a fresh
+  -- pattern invented to fill the week.
+  -- =====================================================================
+  create temporary table tmp_week_grammar (week_number int, code text) on commit drop;
+  insert into tmp_week_grammar (week_number, code) values
+    (2, 'GP2'), (3, 'GP3'), (4, 'GP4'), (5, 'GP5'), (6, 'GP6'), (7, 'GP7'),
+    (8, 'GP8'), (9, 'GP9'), (10, 'GP10'), (11, 'GP11'), (12, 'GP12'),
+    (13, 'GP13'), (14, 'GP14'), (15, 'GP15'), (16, 'GP15'), (17, 'GP16');
+
+  insert into public.exercise_grammar_patterns (exercise_id, grammar_pattern_id, is_primary)
+  select distinct e.id, gp.id, true
+  from tmp_week_grammar wg
+  join public.modules m on m.course_id = v_course_id and m.week_number = wg.week_number
+  join public.lessons l on l.module_id = m.id
+  join public.exercises e on e.lesson_id = l.id and e.skill = 'grammar' and e.type <> 'explanation'
+  join public.grammar_patterns gp on gp.code = wg.code
+  on conflict (exercise_id, grammar_pattern_id) do nothing;
+
+  -- Week 1's own skill='grammar' exercises genuinely cover two unrelated
+  -- things: GP1 ("heißen" vs. "sein", and greetings) and the repair-
+  -- strategy phrases that are SI7's competency, not a grammar pattern at
+  -- all ("Wie bitte?", "Können Sie das wiederholen?", spelling things
+  -- out) -- tagging the whole week to GP1 the way every other week is
+  -- tagged would mislabel three exercises as a grammar rule they do not
+  -- teach. Matched by content instead of blanket by week; the three
+  -- repair-strategy exercises are deliberately left with no grammar-
+  -- pattern tag at all, which is correct, not a gap.
+  insert into public.exercise_grammar_patterns (exercise_id, grammar_pattern_id, is_primary)
+  select distinct e.id, gp.id, true
+  from public.modules m
+  join public.lessons l on l.module_id = m.id
+  join public.exercises e on e.lesson_id = l.id and e.skill = 'grammar' and e.type <> 'explanation'
+  join public.grammar_patterns gp on gp.code = 'GP1'
+  where m.course_id = v_course_id
+    and m.week_number = 1
+    and e.prompt not ilike '%Telefonnummer%'
+    and e.prompt not ilike '%wiederholen%'
+    and e.content::text not ilike '%buchstabieren%'
+  on conflict (exercise_id, grammar_pattern_id) do nothing;
 
 end $$;

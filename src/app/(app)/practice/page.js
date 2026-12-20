@@ -56,9 +56,10 @@ export default function PracticePage() {
           {reviewedCount > 0 ? `Reviewed ${reviewedCount} card${reviewedCount === 1 ? "" : "s"}!` : "No reviews due right now"}
         </h1>
         <p className="text-muted-foreground max-w-sm">
-          New words are added automatically as you complete vocabulary exercises in Learn, and a
-          skill joins this queue too once you&apos;ve genuinely demonstrated it. Come back later, or
-          add your own words on the Vocabulary page.
+          New words are added automatically as you complete vocabulary exercises in Learn, a
+          grammar pattern joins this queue the first time you practice it, and a skill joins too
+          once you&apos;ve genuinely demonstrated it. Come back later, or add your own words on the
+          Vocabulary page.
         </p>
       </div>
     );
@@ -67,17 +68,34 @@ export default function PracticePage() {
   const card = queue[0];
   const vocab = card.vocabulary;
   const competency = card.competencies;
+  const grammarPattern = card.grammar_patterns;
 
   return (
     <div className="mx-auto max-w-lg space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">{competency ? "Review" : "Vocabulary review"}</h1>
+        <h1 className="text-xl font-bold">
+          {grammarPattern ? "Grammar review" : competency ? "Review" : "Vocabulary review"}
+        </h1>
         <span className="text-sm text-muted-foreground">{queue.length} remaining</span>
       </div>
 
       <Card className="min-h-56 flex items-center justify-center cursor-pointer select-none" onClick={() => setFlipped((f) => !f)}>
         <CardContent className="pt-6 text-center space-y-3">
-          {competency ? (
+          {grammarPattern ? (
+            !flipped ? (
+              <>
+                <Badge variant="outline">Grammar pattern</Badge>
+                <p className="text-xl font-bold">{grammarPattern.title}</p>
+                <p className="text-xs text-muted-foreground pt-2">Tap to see the rule and an example.</p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm">{grammarPattern.description}</p>
+                <p className="text-base italic">{grammarPattern.example_de}</p>
+                <p className="text-sm text-muted-foreground">{grammarPattern.example_en}</p>
+              </>
+            )
+          ) : competency ? (
             !flipped ? (
               <>
                 <Badge variant="outline">{COMPETENCY_MODE_LABEL[competency.mode] ?? competency.mode}</Badge>
@@ -128,9 +146,11 @@ export default function PracticePage() {
       )}
       {!flipped && (
         <p className="text-center text-sm text-muted-foreground">
-          {competency
-            ? "Flip the card, then rate how confidently you could still do this."
-            : "Flip the card, then rate how well you recalled it."}
+          {grammarPattern
+            ? "Flip the card, then rate how well you remembered the rule."
+            : competency
+              ? "Flip the card, then rate how confidently you could still do this."
+              : "Flip the card, then rate how well you recalled it."}
         </p>
       )}
     </div>

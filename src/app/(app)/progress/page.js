@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { getLessonDisplayStatus, LESSON_DISPLAY_STATUS, LESSON_STATUS_LABEL } from "@/lib/lesson-status";
 import { getCompetencyOverview, getPartnerFeedback, COMPETENCY_MODE_LABEL } from "@/lib/queries/competencies";
+import { getWeakGrammarPatterns } from "@/lib/queries/grammar";
 
 const COMPETENCY_STATUS_LABEL = {
   not_started: "Not started",
@@ -45,10 +46,11 @@ export default function ProgressPage() {
   const [mistakes, setMistakes] = useState(undefined);
   const [competencies, setCompetencies] = useState(undefined);
   const [partnerFeedback, setPartnerFeedback] = useState(undefined);
+  const [weakGrammarPatterns, setWeakGrammarPatterns] = useState(undefined);
   const [error, setError] = useState(null);
 
   async function loadAll() {
-    const [lessonsRes, attemptsRes, mistakesRes, competenciesResult, partnerFeedbackResult] = await Promise.all([
+    const [lessonsRes, attemptsRes, mistakesRes, competenciesResult, partnerFeedbackResult, weakGrammarResult] = await Promise.all([
       supabase
         .from("lesson_progress")
         .select("*, lessons(title, modules(week_number, title))")
@@ -77,8 +79,14 @@ export default function ProgressPage() {
         (data) => ({ data, error: null }),
         (error) => ({ data: null, error })
       ),
+      getWeakGrammarPatterns(supabase, user.id).then(
+        (data) => ({ data, error: null }),
+        (error) => ({ data: null, error })
+      ),
     ]);
-    const failed = [lessonsRes, attemptsRes, mistakesRes, competenciesResult, partnerFeedbackResult].find((r) => r.error);
+    const failed = [lessonsRes, attemptsRes, mistakesRes, competenciesResult, partnerFeedbackResult, weakGrammarResult].find(
+      (r) => r.error
+    );
     if (failed) {
       setError(failed.error.message);
       return;
@@ -89,6 +97,7 @@ export default function ProgressPage() {
     setMistakes(mistakesRes.data ?? []);
     setCompetencies(competenciesResult.data ?? []);
     setPartnerFeedback(partnerFeedbackResult.data ?? []);
+    setWeakGrammarPatterns(weakGrammarResult.data ?? []);
   }
 
   useEffect(() => {
@@ -133,6 +142,42 @@ export default function ProgressPage() {
                 </div>
               );
             })
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Grammar patterns needing more practice</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {!weakGrammarPatterns || weakGrammarPatterns.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No recurring grammar mistakes right now -- this fills in once an unresolved mistake is
+              logged against an exercise tagged to a specific grammar pattern (e.g. separable verbs,
+              the Perfekt tense).
+            </p>
+          ) : (
+            weakGrammarPatterns.map(({ pattern, mistakeCount, lesson }) => (
+              <div key={pattern.id} className="border-b last:border-0 py-2 space-y-1">
+                <div className="flex items-center justify-between text-sm gap-2">
+                  <span>
+                    <Badge variant="secondary" className="mr-2">{pattern.code}</Badge>
+                    {pattern.title}
+                  </span>
+                  <span className="text-muted-foreground shrink-0">
+                    {mistakeCount} unresolved mistake{mistakeCount === 1 ? "" : "s"}
+                  </span>
+                </div>
+                <p className="text-sm text-muted-foreground">{pattern.description}</p>
+                <p className="text-sm italic">
+                  {pattern.example_de} <span className="text-muted-foreground not-italic">({pattern.example_en})</span>
+                </p>
+                {lesson && (
+                  <Button size="sm" variant="outline" asChild>
+                    <Link href={`/learn?lesson=${lesson.id}`}>Practice again: {lesson.title}</Link>
+                  </Button>
+                )}
+              </div>
+            ))
           )}
         </CardContent>
       </Card>

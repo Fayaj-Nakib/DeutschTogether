@@ -173,8 +173,16 @@ a "competency-based learning session," or should be split into smaller, more foc
       populated. `reviewFlashcard` needed no change -- SM-2 columns are identical either way. See
       docs/SECURITY.md's "Competency flashcards" section (2026-12-20) and
       `tests/integration/competency-flashcard-wiring.test.js` (2 new tests).
-- [ ] Grammar-pattern and fixed-expression review items (as their own flashcard subject, distinct
-      from a competency or a vocabulary word): not designed or implemented.
+- [x] **Grammar-pattern review items now exist as their own flashcard subject**, distinct from a
+      competency or a vocabulary word. `00040_grammar_patterns.sql` added `grammar_patterns` +
+      `exercise_grammar_patterns` and extended `flashcards`/`flashcards_subject_check` to a third
+      subject. 16 patterns seeded (one per distinct new grammar point across the 17 existing
+      weeks), tagged onto their surrounding practice exercises. `scheduleGrammarPatternReview()`
+      schedules a pattern into the same SM-2 queue the moment it's first encountered (mirroring
+      vocabulary's immediate scheduling, not competencies' mastery-gated one), and the practice
+      page renders a third card shape for it. See docs/SECURITY.md's "Grammar-pattern retention and
+      targeted weak-concept remediation" section (also covers the companion remediation item
+      directly below).
 - [x] **Targeted mistake remediation**: the Progress page's mistake log used to offer only a
       "Mark resolved" checkbox -- self-reported closure, not an actual path back to practice.
       `mistake_logs.exercise_id` already existed and was already populated, just never read back
@@ -257,11 +265,15 @@ a "competency-based learning session," or should be split into smaller, more foc
       the negative case (prerequisite missing, lesson not skippable) and the positive case
       (prerequisite practiced, lesson becomes skippable). See docs/SECURITY.md's "Competency
       prerequisites: populated, then actually wired into the planner" section.
-- [ ] "Weak concepts"/"productive-skill gaps"/"recent results" still only surface as existing
-      dashboard widgets (`weakestSkill`, `recentMistakes`) -- the planner's own lesson-selection
-      algorithm does not yet route a learner into targeted remediation content, because no
-      remediation-specific lesson/exercise concept exists in the schema to route them to.
-      Not changed this session.
+- [~] **Partially closed.** "Weak concepts" now surface as a genuinely targeted, concept-level
+      signal -- the new "Grammar patterns needing more practice" progress-page card (above) -- not
+      only the existing coarser dashboard widgets (`weakestSkill`, `recentMistakes`). A
+      remediation-specific concept (`exercise_grammar_patterns`) now does exist in the schema to
+      route against, closing the specific gap this item used to cite. Still not done: the daily
+      planner's own lesson-*selection* algorithm (`findNextLesson` in `src/lib/planner.js`) does
+      not yet automatically route a learner into remediation content for a weak pattern -- today
+      that link is a manual "Practice again" the learner clicks on the progress page, not an
+      automatic daily-assignment choice. Left `[~]`, not `[x]`, for that reason.
 - [~] **"Available time" is now a real planner input on the dashboard.** A "How much time do you
       have right now?" picker (~15/30/45/60 min) compares the choice against the assigned
       lesson's `estimated_minutes` and recommends finishing now, reviewing due flashcards instead,
@@ -527,3 +539,21 @@ a "competency-based learning session," or should be split into smaller, more foc
   `lesson-progression-competency-override.test.js` needed no changes. Verified: fresh `npx supabase
   db reset`, 25 files/154/154 tests, lint clean, build succeeds. See docs/SECURITY.md's "Competency
   prerequisites: populated, then actually wired into the planner" section.
+- 2026-12-20: Acted on item 3 of that governing message: "Design and implement grammar-pattern
+  retention and targeted weak-concept remediation. Introduce appropriate schema and content
+  changes where necessary." `competencies` are communicative can-dos, not structural grammar
+  points, and nothing in the schema let the app notice one specific grammar rule (not the broader
+  competency using it) was a learner's recurring problem, or schedule that specific pattern for
+  spaced review. Added `00040_grammar_patterns.sql` (`grammar_patterns` + `exercise_grammar_
+  patterns`, mirroring `competencies`/`exercise_competencies` exactly; `flashcards` extended to a
+  third subject alongside vocabulary/competency). Seeded 16 patterns, one per distinct new grammar
+  point across the 17 existing weeks, tagged onto their practice exercises -- except week 1, whose
+  grammar-skill exercises genuinely mix one real grammar pattern with three unrelated
+  repair-strategy (SI7) exercises, matched by content instead of blanket-tagged by week to avoid
+  mislabeling them. `scheduleGrammarPatternReview()` (new `src/lib/queries/grammar.js`) schedules a
+  pattern into the SM-2 queue on first encounter (mirroring vocabulary's immediate scheduling, not
+  competencies' mastery-gated one); `getWeakGrammarPatterns()` aggregates unresolved mistakes by
+  the underlying pattern rather than by individual exercise, which is the actual "targeted
+  weak-concept" part -- surfaced in a new progress-page card. 5 new integration tests. Verified:
+  fresh `npx supabase db reset`, 26 files/159/159 tests, lint clean, build succeeds. See
+  docs/SECURITY.md's "Grammar-pattern retention and targeted weak-concept remediation" section.
