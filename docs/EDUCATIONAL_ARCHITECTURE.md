@@ -404,8 +404,13 @@ This document is Phase A. The phases that follow, each a separate, reviewable un
   2a's finding that it is genuinely new content, not already covered under another label. Authoring
   the net-new content this map calls for (the SI9/unit-6 "Free time" micro-lessons, the
   pronunciation strand, and genuine information-gap/jigsaw partner tasks) has not started.
-- **Phase E -- assessment/mastery rework.** Replace the single-lesson-score mastery computation
-  with the competency-coverage model from Section 6.
+- **Phase E -- assessment/mastery rework. First slice done.** The `/learn` page's real submission
+  path now feeds every exercise attempt into the competency evidence ledger
+  (`src/lib/queries/curriculum.js`'s `syncCompetencyEvidenceForAttempt`), not just the database RPCs
+  in isolation -- see `docs/SECURITY.md`'s "Competency evidence wiring" section, including a real
+  bug this found and fixed (`00037`). Still ahead: wiring `record_partner_assessment` into an actual
+  partner-practice UI (none exists yet), and replacing `lesson_progress`'s single-lesson-score
+  mastery gate itself with the competency-coverage model, rather than computing both in parallel.
 - **Phase F -- UI propagation.** Carry the new model through the planner, dashboard, learn page,
   landing page, and mobile experience, so a learner sees competency progress, not just a lesson
   list, and the planner recommends by competency gap, not only by the next unopened lesson.

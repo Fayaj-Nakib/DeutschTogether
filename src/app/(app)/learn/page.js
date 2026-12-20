@@ -11,6 +11,7 @@ import {
   enrollInCourse,
   getLessonDetail,
   recordAttempt,
+  syncCompetencyEvidenceForAttempt,
   logMistake,
   markLessonInProgress,
   completeLesson,
@@ -237,7 +238,7 @@ function LessonDetail({ lessonId }) {
 
   const handleComplete = useCallback(
     async (exercise, result) => {
-      await recordAttempt(supabase, {
+      const attempt = await recordAttempt(supabase, {
         userId: user.id,
         exerciseId: exercise.id,
         response: result.response,
@@ -245,6 +246,8 @@ function LessonDetail({ lessonId }) {
         score: result.score,
         gradedBy: result.assessmentMethod,
       });
+
+      await syncCompetencyEvidenceForAttempt(supabase, { exercise, attempt, result });
 
       if (result.gradable && result.isCorrect === false) {
         await logMistake(supabase, {

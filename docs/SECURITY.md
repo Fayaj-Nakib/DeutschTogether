@@ -691,6 +691,40 @@ started. Nothing in this pass has been run against the hosted project; everythin
 verified only against the local Supabase stack, per this repo's standing constraint against
 modifying remote Supabase data without approval.
 
+## Competency evidence wiring + a real bug found while wiring it (2026-12-20)
+
+Phase E's first slice: the `/learn` page's actual submission path (`src/app/(app)/learn/page.js`'s
+`handleComplete`, via `src/lib/queries/curriculum.js`) now feeds every exercise attempt into the
+competency evidence ledger added in `00035_competency_framework.sql`, not just the database RPCs in
+isolation. `getLessonDetail()` now embeds each exercise's `exercise_competencies` tags;
+`recordAttempt()` returns the inserted row; a new `syncCompetencyEvidenceForAttempt()` calls
+`sync_objective_evidence` for auto-graded exercises and `record_self_assessment` (one call per
+tagged competency, `succeeded` = every rubric criterion met) for writing/speaking prompts that were
+actually rubric-scored. It never throws into the completion flow -- a tagging gap or a transient RPC
+failure here must not block recording the attempt or completing the lesson, which have already
+succeeded by the time this runs.
+
+**Real bug found while writing the integration test for this wiring** (not reported by the user; my
+own test, `tests/integration/competency-evidence-wiring.test.js`, caught it before any UI exposure):
+`recompute_competency_progress()` counted only *successful* evidence toward the `'practiced'` status,
+for every evidence type including `self_assessed`. A learner who honestly self-assessed a weak
+attempt (most rubric criteria unmet) or whose tagged exercise got a wrong answer never left
+`'not_started'`, even though they had genuinely attempted and been assessed on that competency --
+contradicting `docs/EDUCATIONAL_ARCHITECTURE.md` Section 6 and `00035`'s own comment, which both
+define `'practiced'` as "some evidence exists," not "some successful evidence exists."
+`00037_practiced_status_counts_any_evidence.sql` fixes this: `'practiced'` now requires only that
+*any* evidence row exists, successful or not; `'demonstrated'` (two or more independent successes)
+and `'verified'` (a professional success) are unchanged and still require success specifically --
+the self-assessment ceiling from the "Competency framework" section above is untouched by this fix.
+
+**Testing**: `tests/integration/competency-evidence-wiring.test.js` (new, 4 tests) exercises the
+real query-layer functions (not a re-derivation) end to end: the lesson-detail query actually embeds
+competency tags, two correct auto-graded submissions reach `'demonstrated'`, three fully-met
+self-assessments reach (and stay at) `'practiced'`, and a partially-met self-assessment is recorded
+as a non-success yet still correctly reaches `'practiced'` (the bug above, confirmed fixed). Full
+suite after this pass: `npx vitest run` -- 17 files, **118/118** passing (114 before this pass).
+`npx eslint .` -- clean. `npm run build` succeeds. Nothing applied to the hosted project.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

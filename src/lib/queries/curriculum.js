@@ -58,7 +58,12 @@ export async function enrollInCourse(supabase, userId, courseId) {
 export async function getLessonDetail(supabase, lessonId, userId) {
   const [lessonRes, exercisesRes, resourcesRes, progressRes] = await Promise.all([
     supabase.from("lessons").select("*, modules(title, week_number, course_id)").eq("id", lessonId).single(),
-    supabase.from("exercises").select("*").eq("lesson_id", lessonId).eq("status", "published").order("sort_order"),
+    supabase
+      .from("exercises")
+      .select("*, exercise_competencies(competency_id, is_primary)")
+      .eq("lesson_id", lessonId)
+      .eq("status", "published")
+      .order("sort_order"),
     supabase.from("curriculum_resources").select("*").eq("lesson_id", lessonId),
     supabase
       .from("lesson_progress")
@@ -80,16 +85,63 @@ export async function getLessonDetail(supabase, lessonId, userId) {
 }
 
 export async function recordAttempt(supabase, { userId, exerciseId, dailyAssignmentId, response, isCorrect, score, gradedBy }) {
-  const { error } = await supabase.from("exercise_attempts").insert({
-    user_id: userId,
-    exercise_id: exerciseId,
-    daily_assignment_id: dailyAssignmentId ?? null,
-    response,
-    is_correct: isCorrect,
-    score,
-    graded_by: gradedBy ?? "auto",
-  });
+  const { data, error } = await supabase
+    .from("exercise_attempts")
+    .insert({
+      user_id: userId,
+      exercise_id: exerciseId,
+      daily_assignment_id: dailyAssignmentId ?? null,
+      response,
+      is_correct: isCorrect,
+      score,
+      graded_by: gradedBy ?? "auto",
+    })
+    .select()
+    .single();
   if (error) throw error;
+  return data;
+}
+
+/**
+ * Competency framework (docs/EDUCATIONAL_ARCHITECTURE.md /
+ * 00035_competency_framework.sql): derives typed evidence from one just-
+ * recorded exercise attempt, for whichever competencies that exercise is
+ * tagged into (`exercise.exercise_competencies`, embedded by
+ * getLessonDetail's query above -- nothing here queries for tags itself).
+ * Never throws into the caller's completion flow: a tagging gap or a
+ * transient RPC failure here must not block recording the attempt or
+ * completing the lesson, which already succeeded by the time this runs.
+ */
+export async function syncCompetencyEvidenceForAttempt(supabase, { exercise, attempt, result }) {
+  const tags = exercise?.exercise_competencies ?? [];
+  if (tags.length === 0) return;
+
+  try {
+    if (result.gradable) {
+      await supabase.rpc("sync_objective_evidence", { p_exercise_attempt_id: attempt.id });
+      return;
+    }
+    // Subjective (writing_prompt/speaking_prompt) exercises: only log
+    // self-assessed evidence when a rubric was actually checked off
+    // (result.score is not null) -- "succeeded" means every rubric
+    // criterion was met, per docs/SECURITY.md's self-assessment ceiling:
+    // this is still only ever self_assessed evidence, which can move a
+    // competency to 'practiced' at most, never past it on its own.
+    if (result.score === null || result.score === undefined) return;
+    const succeeded = result.maxScore ? result.score >= result.maxScore : result.score > 0;
+    await Promise.all(
+      tags.map((tag) =>
+        supabase.rpc("record_self_assessment", {
+          p_competency_id: tag.competency_id,
+          p_succeeded: succeeded,
+          p_exercise_attempt_id: attempt.id,
+        })
+      )
+    );
+  } catch {
+    // Best-effort: competency evidence is a secondary, additive signal:
+    // see this function's own doc comment above.
+  }
 }
 
 export async function logMistake(supabase, { userId, exerciseId, skillArea, description }) {
