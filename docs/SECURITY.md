@@ -623,6 +623,74 @@ changes -- the same `assessments.spec.js` case passed on `chromium-desktop` and 
 analytics-stack fix above, `lesson-completion.spec.js`, `assessments.spec.js` and `admin.spec.js` were
 re-run clean (12/12, both projects, no retries) as confirmation.
 
+## Competency framework: Phase C of the educational redesign (2026-12-20)
+
+Per the governing instruction to redesign the educational system first (`docs/EDUCATIONAL_ARCHITECTURE.md`)
+and only then its software consequences, this pass added the additive schema Phase C called for --
+`00035_competency_framework.sql` and `00036_retention_and_curriculum_versioning.sql` -- without
+touching the existing per-lesson mastery system (`complete_lesson()`, `lesson_progress`) at all; it
+is a second, additive progress axis existing and new content can be tagged into over time (Phase D).
+
+**New tables and their RLS shape:**
+
+- `competencies` (the 27-item CEFR A1 map), `competency_prerequisites`, `exercise_competencies`:
+  reference/tagging data -- authenticated-readable, admin-write-only, same pattern as
+  `languages`/`cefr_levels`/`courses`.
+- `competency_evidence`: an append-only ledger of typed performances (`objective`, `self_assessed`,
+  `partner_assessed`, `professionally_assessed`). A CHECK constraint ties each evidence_type to who
+  is allowed to have produced it (e.g. `partner_assessed` requires `assessed_by <> user_id`), enforced
+  at the data layer, not just in application logic. No UPDATE policy exists at all, for anyone,
+  including the row's own subject; only an admin can DELETE one (for genuine corrections). Direct
+  client INSERT is restricted by RLS to exactly `self_assessed` (by its own subject) and
+  `partner_assessed` (by a verified co-participant of the named `practice_sessions` row, never the
+  subject) -- `objective` and `professionally_assessed` evidence can only be produced via the
+  SECURITY DEFINER functions below, which enforce the same rules server-side.
+- `competency_progress`: fully derived, like `lesson_progress`'s mastery fields but with **no**
+  direct-write path at all, admin included -- mirrors `user_roles`'s existing zero-insert/update/
+  delete-policy pattern. The only writer is `recompute_competency_progress()` /
+  `recompute_competency_progress_for()`, both SECURITY DEFINER.
+
+**The central design requirement this exists to satisfy** (an explicit instruction from this pass):
+self-assessment must never be treated as equivalent to independently verified proficiency.
+`recompute_competency_progress()`'s status ladder enforces this structurally, not just by
+convention: `not_started` -> `practiced` (any evidence exists, including arbitrarily much
+self-assessed evidence alone) -> `demonstrated` (requires **two or more** independent
+objective/partner/professional successes -- self-assessed evidence is excluded from this count
+entirely, at any quantity) -> `verified` (requires at least one professionally-assessed success).
+A learner cannot self-assess their way past `practiced`, by construction.
+
+**Retention scheduling extended beyond vocabulary** (`00036`): `flashcards.vocabulary_id` is now
+nullable and a new nullable `competency_id` column was added, with a CHECK constraint requiring
+exactly one of the two to be set -- the same SM-2 scheduler and review UI can now schedule a
+competency/grammar-pattern review alongside a vocabulary word, per
+`docs/EDUCATIONAL_ARCHITECTURE.md` Section 7's "extend SM-2 beyond single words."
+
+**Curriculum versioning** (`00036`): `courses` gained `version` and `superseded_by` columns, so a
+new pedagogical design can be added as a new course row rather than edited in place -- existing
+enrollments/lesson_progress keep pointing at the old version's lessons, untouched. No migration of
+existing enrollments between versions happens automatically or is part of this pass.
+
+**Testing**: `tests/integration/competency-framework.test.js` (new, 12 tests) specifically exercises
+the self-assessment-cannot-reach-`demonstrated` guarantee (a loop of 5 successful self-assessments
+stays at `practiced`), the objective-evidence derivation function (`sync_objective_evidence`), the
+partner-assessment integrity checks (rejects self-as-partner and a non-co-participant), the
+professional-assessment admin gate (denied for a non-admin, via a real promoted test account, not
+the service-role test helper, which would trivially bypass RLS and not actually exercise the
+policy), full user-to-user RLS isolation on both new tables, the append-only/no-direct-write
+guarantees (including that even an app-admin cannot write `competency_progress` directly), and the
+`flashcards` subject CHECK constraint (exactly one of vocabulary/competency, never both or
+neither). Full suite after this pass: `npx vitest run` -- 16 files, **114/114** passing (102 before
+this pass). `npx eslint .` -- 0 errors, 0 warnings. `npx supabase db reset` applies both new
+migrations and the 27 seeded competency rows cleanly.
+
+**What this pass does not include**: no exercise in the existing weeks 1-16 content has actually
+been tagged to a competency yet (`exercise_competencies` has zero real rows outside this pass's own
+test fixtures) -- that tagging, plus authoring the net-new content (pronunciation, information-gap/
+jigsaw partner tasks, the new "Free time" unit) `docs/A1_SYLLABUS.md` calls for, is Phase D, not yet
+started. Nothing in this pass has been run against the hosted project; everything above was
+verified only against the local Supabase stack, per this repo's standing constraint against
+modifying remote Supabase data without approval.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

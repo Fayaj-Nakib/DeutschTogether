@@ -385,9 +385,14 @@ This document is Phase A. The phases that follow, each a separate, reviewable un
   deliberately don't belong to a single unit. This is the concrete content plan
   `docs/CURRICULUM.md` will be rewritten to reflect once Phases C-D give it real schema and
   content to describe.
-- **Phase C -- schema design.** Translate Section 9's implications into concrete, additive
-  migrations (new tables/columns, RLS policies, explicit grants per this project's own
-  conventions), reviewed before being applied anywhere beyond the local stack.
+- **Phase C -- schema design. Done -- see `supabase/migrations/00035_competency_framework.sql` and
+  `00036_retention_and_curriculum_versioning.sql`, and `docs/SECURITY.md`'s "Competency framework"
+  section for the full writeup.** Adds `competencies`, `competency_prerequisites`,
+  `exercise_competencies`, `competency_evidence` (the typed, append-only evidence ledger), and
+  `competency_progress` (fully derived, never directly written), plus extends `flashcards` to
+  schedule a competency alongside a vocabulary word and `courses` to support curriculum versioning.
+  Verified locally only (`npx supabase db reset`, `npx vitest run` 114/114, `npx eslint .` clean) --
+  nothing has been applied to the hosted project.
 - **Phase D -- content transition.** Re-tag existing weeks 1-16 content against the new competency
   map (keeping what qualifies, rewriting or supplementing what does not), and author net-new
   micro-lessons, pronunciation practice, and partner/information-gap tasks the map calls for.

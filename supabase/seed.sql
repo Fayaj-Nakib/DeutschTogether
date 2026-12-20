@@ -68,6 +68,48 @@ begin
     returning id into v_b2_id;
 
   -- -------------------------------------------------------------------
+  -- The 27-item CEFR A1 competency map (docs/A1_SYLLABUS.md Section 2;
+  -- see docs/EDUCATIONAL_ARCHITECTURE.md Section 2a for the count audit).
+  -- Genuinely safe to re-run, like languages/cefr_levels above: keyed on
+  -- `code`, which is unique and stable regardless of how many times this
+  -- file runs or what the course/module/lesson content below looks like.
+  -- -------------------------------------------------------------------
+  insert into public.competencies (cefr_level_id, code, mode, title, description, sort_order) values
+    (v_a1_id, 'L1', 'listening', 'Understand simple spoken instructions/questions', 'Understand very simple instructions and questions when spoken slowly and clearly (names, numbers, times, places).', 1),
+    (v_a1_id, 'L2', 'listening', 'Understand numbers, prices, dates, times aloud', 'Understand basic numbers, prices, dates and times stated aloud.', 2),
+    (v_a1_id, 'L3', 'listening', 'Follow simple spoken directions', 'Follow short, simple spoken directions.', 3),
+    (v_a1_id, 'L4', 'listening', 'Understand the gist of a short spoken exchange', 'Understand the gist of a short, simple spoken exchange on a familiar topic (greetings, shopping, ordering, transport, appointments).', 4),
+    (v_a1_id, 'R1', 'reading', 'Understand simple written signs and notices', 'Understand familiar names, words and very simple sentences, e.g. on notices, signs, menus and timetables.', 5),
+    (v_a1_id, 'R2', 'reading', 'Understand a short personal message', 'Understand short, simple personal messages (a text message, a short email, a postcard).', 6),
+    (v_a1_id, 'R3', 'reading', 'Pick out specific information from a short text', 'Pick out specific information (a time, a price, a place) from a short practical text.', 7),
+    (v_a1_id, 'R4', 'reading', 'Follow short written instructions/directions', 'Follow short, simple written instructions or directions (e.g. to go from X to Y, or for using a device, a simple recipe, or a safety/dosage notice).', 8),
+    (v_a1_id, 'SI1', 'spoken_interaction', 'Introduce self and others', 'Introduce self and others; greet and take leave appropriately for formality.', 9),
+    (v_a1_id, 'SI2', 'spoken_interaction', 'Ask/answer simple personal questions', 'Ask and answer simple personal questions (name, origin, age, where one lives, family, job).', 10),
+    (v_a1_id, 'SI3', 'spoken_interaction', 'Make simple purchases and requests', 'Make simple purchases and requests, including asking the price and handling money/quantities.', 11),
+    (v_a1_id, 'SI4', 'spoken_interaction', 'Ask for and understand directions', 'Ask for and understand simple directions.', 12),
+    (v_a1_id, 'SI5', 'spoken_interaction', 'Make or change a simple appointment', 'Make, confirm or change a simple appointment.', 13),
+    (v_a1_id, 'SI6', 'spoken_interaction', 'Handle a simple transactional exchange', 'Handle a simple transactional exchange in a shop, cafe, pharmacy, or on public transport.', 14),
+    (v_a1_id, 'SI7', 'spoken_interaction', 'Use basic repair strategies', 'Use basic repair strategies when communication breaks down ("Wie bitte?", "Koennen Sie das bitte wiederholen?", "Ich verstehe das nicht", "Koennen Sie das buchstabieren?").', 15),
+    (v_a1_id, 'SI8', 'spoken_interaction', 'Use correct formality register', 'Use the correct formality register (du/Sie) for the social situation.', 16),
+    (v_a1_id, 'SI9', 'spoken_interaction', 'Express and ask about likes/dislikes', 'Express and ask about likes and dislikes (food, sports, free-time activities) in a short informal exchange.', 17),
+    (v_a1_id, 'SP1', 'spoken_production', 'Describe home and where one lives', 'Describe where one lives and one''s home in a few simple sentences.', 18),
+    (v_a1_id, 'SP2', 'spoken_production', 'Describe people one knows', 'Describe people one knows (family, friends) in simple terms.', 19),
+    (v_a1_id, 'SP3', 'spoken_production', 'Describe one''s daily routine', 'Describe one''s daily routine.', 20),
+    (v_a1_id, 'SP4', 'spoken_production', 'Talk about job, studies or field', 'Talk about one''s job, studies, or field, in simple terms.', 21),
+    (v_a1_id, 'SP5', 'spoken_production', 'Talk about a simple past event', 'Talk about a simple past event or experience using basic past-tense forms.', 22),
+    (v_a1_id, 'SP6', 'spoken_production', 'Describe feelings and health needs', 'Describe how one feels and simple health needs.', 23),
+    (v_a1_id, 'W1', 'writing', 'Fill in a form with personal details', 'Fill in a form with personal details.', 24),
+    (v_a1_id, 'W2', 'writing', 'Write a short personal message', 'Write a short, simple personal message (e.g. introducing oneself, a short note).', 25),
+    (v_a1_id, 'W3', 'writing', 'Write a short formal message', 'Write a short, simple formal message (e.g. requesting an appointment, a brief job application) using correct opening/closing conventions.', 26),
+    (v_a1_id, 'W4', 'writing', 'Write connected sentences with a connector', 'Write a few connected sentences about a routine, a person, or a past event, using at least one connector.', 27)
+  on conflict (code) do update set
+    cefr_level_id = excluded.cefr_level_id,
+    mode = excluded.mode,
+    title = excluded.title,
+    description = excluded.description,
+    sort_order = excluded.sort_order;
+
+  -- -------------------------------------------------------------------
   -- Idempotency guard: everything below this point (the course, its 16
   -- modules, every lesson/exercise/vocabulary/resource/assessment row)
   -- has no natural unique key to put an `on conflict` on -- unlike
