@@ -30,13 +30,15 @@ export default function ResourcesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="page-intro">
+        <p className="eyebrow">Explore beyond your lesson</p>
         <h1 className="text-2xl font-bold">Resource library</h1>
         <p className="text-muted-foreground">
           Curated links to legitimate, mostly free external German-learning resources. We link to
           these providers&apos; own sites rather than reproducing their material.
         </p>
       </div>
+      {resources.length === 0 && <p>No resources are available yet. Your lessons include original examples and practice while this library is being prepared.</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         {Object.entries(byProvider).map(([provider, items]) => (
           <Card key={provider}>

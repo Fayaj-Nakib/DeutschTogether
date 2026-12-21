@@ -165,7 +165,57 @@ export async function findNextLesson(supabase, userId) {
   const alreadyCovered = await lessonsAlreadyCoveredElsewhere(supabase, userId, ordered, masteredIds);
 
   const next = ordered.find((l) => !masteredIds.has(l.id) && !alreadyCovered.has(l.id));
-  return next ?? ordered[ordered.length - 1] ?? null;
+  if (!next) return null;
+  const [tags, progress, edges] = await Promise.all([
+    supabase.from("exercises").select("lesson_id, exercise_competencies(competency_id)")
+      .in("lesson_id", ordered.map((l) => l.id)).eq("status", "published"),
+    supabase.from("competency_progress").select("competency_id, status").eq("user_id", userId),
+    supabase.from("competency_prerequisites").select("competency_id, prerequisite_id"),
+  ]);
+  for (const result of [tags, progress, edges]) if (result.error) throw result.error;
+  return selectPrerequisiteLesson(next, ordered, tags.data, progress.data, edges.data);
+}
+
+/** Follow missing foundations back to a teachable lesson; cycles cannot recurse forever. */
+export function selectPrerequisiteLesson(next, ordered, exercises = [], progress = [], edges = []) {
+  const practiced = new Set(progress.filter((p) => (COMPETENCY_STATUS_RANK[p.status] ?? 0) >= 1).map((p) => p.competency_id));
+  const tags = new Map();
+  for (const ex of exercises) {
+    const set = tags.get(ex.lesson_id) ?? new Set();
+    for (const tag of ex.exercise_competencies ?? []) set.add(tag.competency_id);
+    tags.set(ex.lesson_id, set);
+  }
+  function foundation(lesson, visited) {
+    if (visited.has(lesson.id)) return null;
+    const path = new Set([...visited, lesson.id]);
+    const taught = tags.get(lesson.id) ?? new Set();
+    for (const edge of edges) {
+      if (!taught.has(edge.competency_id) || taught.has(edge.prerequisite_id) || practiced.has(edge.prerequisite_id)) continue;
+      const source = ordered.find((l) => !path.has(l.id) && tags.get(l.id)?.has(edge.prerequisite_id));
+      if (source) return foundation(source, path) ?? source;
+    }
+    return lesson;
+  }
+  return foundation(next, new Set()) ?? next;
+}
+
+/** Session selection changes the activity, never its mastery or review due date. */
+export function recommendActivity({ lesson, minutes = 30, dueCount = 0, weakPatterns = [] }) {
+  const budget = Number.isFinite(Number(minutes)) ? Math.max(1, Number(minutes)) : 30;
+  const cards = Math.min(20, Math.max(1, Math.floor(budget / 2)), dueCount);
+  if (cards > 0 && (weakPatterns.length > 0 || !lesson || budget < (lesson.estimated_minutes ?? 20))) {
+    return { title: weakPatterns.length ? "Strengthen your foundations" : "A short retrieval session",
+      description: `Review up to ${cards} due cards, about ${cards * 2} minutes.${weakPatterns.length ? ` Start with ${weakPatterns[0].pattern.title}.` : ""}`,
+      href: `/practice?minutes=${budget}`, action: "Start focused review" };
+  }
+  if (weakPatterns[0]?.lesson && budget >= 10) {
+    return { title: "Revisit a recurring difficulty", description: `Practice ${weakPatterns[0].pattern.title} in context. Pause when your time is up; your answers are saved.`,
+      href: `/learn?lesson=${weakPatterns[0].lesson.id}`, action: "Practice this pattern" };
+  }
+  if (lesson) return { title: budget >= (lesson.estimated_minutes ?? 20) ? "Your next learning session" : "Make a little progress",
+    description: budget >= (lesson.estimated_minutes ?? 20) ? `About ${lesson.estimated_minutes ?? 20} minutes for ${lesson.title}.` : `Spend ${budget} minutes on ${lesson.title}, then pause. Your answers are saved.`,
+    href: `/learn?lesson=${lesson.id}`, action: "Open your lesson" };
+  return { title: "Choose your next challenge", description: "Review your can-do evidence and choose a skill to maintain.", href: "/progress", action: "Explore your progress" };
 }
 
 /**

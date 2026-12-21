@@ -57,8 +57,10 @@ export default function VocabularyPage() {
   }
 
   async function addToDeck(vocabularyId) {
-    await addVocabularyToFlashcards(supabase, user.id, [vocabularyId]);
-    toast.success("Added to your flashcard deck");
+    try {
+      await addVocabularyToFlashcards(supabase, user.id, [vocabularyId]);
+      toast.success("Added to your flashcard deck");
+    } catch (e) { toast.error(e.message); }
   }
 
   async function handleCreate(e) {
@@ -80,14 +82,16 @@ export default function VocabularyPage() {
   }
 
   async function handleDelete(id) {
-    await deleteCustomVocabulary(supabase, id);
+    const { error } = await deleteCustomVocabulary(supabase, id);
+    if (error) { toast.error(error.message); return; }
     refresh();
   }
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Vocabulary</h1>
+        <div className="page-intro"><p className="eyebrow">Words you can use</p><h1 className="text-2xl font-bold">Vocabulary</h1>
+          <p>Collect words in context, then retrieve them from memory in Practice.</p></div>
         {tab === "mine" && (
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <DialogTrigger asChild>

@@ -270,5 +270,8 @@ describe.skipIf(skip)("Grammar-pattern retention and weak-concept remediation", 
 
     const withPriority = await loadDueFlashcards(userA.client, userA.userId, 20, priorityIds);
     expect(withPriority[0].grammar_pattern_id).toBe(patternId); // reordered to the front despite its later due_at
+    const shortSession = await loadDueFlashcards(userA.client, userA.userId, 1, priorityIds);
+    expect(shortSession).toHaveLength(1);
+    expect(shortSession[0].grammar_pattern_id).toBe(patternId);
   });
 });

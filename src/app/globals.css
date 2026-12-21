@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-geist-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -64,7 +64,7 @@
   --muted-foreground: oklch(0.47 0.03 145);
   --accent: oklch(0.92 0.05 145);
   --accent-foreground: oklch(0.27 0.06 150);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.48 0.19 27.325);
   --border: oklch(0.9 0.02 140);
   --input: oklch(0.9 0.02 140);
   --ring: oklch(0.55 0.1 152);
@@ -82,6 +82,35 @@
   --sidebar-accent-foreground: oklch(0.27 0.05 150);
   --sidebar-border: oklch(0.9 0.02 140);
   --sidebar-ring: oklch(0.55 0.1 152);
+}
+
+@layer base {
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  button, a, input, select, textarea { touch-action: manipulation; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+}
+
+@layer components {
+  .app-content h1, .page-intro h1 {
+    font-size: clamp(1.65rem, 3vw, 2.25rem);
+    font-weight: 650;
+    letter-spacing: -0.035em;
+    line-height: 1.2;
+  }
+  .page-intro { display: grid; gap: 0.85rem; max-width: 48rem; }
+  .page-intro > p:not(.eyebrow) { color: var(--muted-foreground); line-height: 1.7; }
+  .eyebrow { color: var(--muted-foreground); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; }
+  .skip-link { position: fixed; top: 0.5rem; left: 0.5rem; z-index: 100; transform: translateY(-200%); background: var(--background); padding: 0.75rem 1rem; border: 2px solid var(--primary); }
+  .skip-link:focus { transform: translateY(0); }
+}
+
+@media (pointer: coarse) {
+  [data-slot="button"], [data-slot="select-trigger"], input:not([type="checkbox"]), select { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
 .dark {

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/providers/auth-provider";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { recommendActivity } from "@/lib/planner";
 import { loadDashboardData } from "@/lib/queries/dashboard";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -45,17 +46,6 @@ export default function DashboardPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  // Phase 7 "available time" planner input: a session is one whole lesson
-  // (20-40 min), so there's no content-level unit to swap in for a
-  // shorter session yet -- this doesn't re-scope what's assigned, it
-  // gives the learner an honest answer to "can I finish this right now?"
-  // using data already on this page (estimated_minutes, due flashcards,
-  // and pause/resume). Stored in localStorage, not a DB column: it's a
-  // same-device-only, zero-backend-cost preference, not a durable
-  // per-user fact. Derived at render time (merged with an explicit
-  // in-session override via Math.max-style precedence) rather than
-  // synced via a useEffect + setState, the same fix as the lesson
-  // pause/resume feature used for the same lint rule.
   const [overrideMinutes, setOverrideMinutes] = useState(null);
   const availableMinutes = overrideMinutes ?? readStoredAvailableMinutes(user?.id);
 
@@ -92,24 +82,11 @@ export default function DashboardPage() {
 
   const levelLabel = data.enrollment?.courses?.cefr_levels?.code;
   const courseTitle = data.enrollment?.courses?.title;
-  const lessonMinutes = data.assignment?.lesson?.estimated_minutes ?? null;
-  // Falls back to the learner's own stated daily budget (set at onboarding,
-  // editable in Settings) before this session has an explicit answer of
-  // its own -- the picker below still lets them override it per-session,
-  // but there's no reason to start from a blank slate when they already
-  // told the app how much time they usually have.
-  const effectiveAvailableMinutes = availableMinutes ?? data.preferences?.available_minutes_per_day ?? null;
-  const weakPatternNames = data.remediationGrammarPatterns.map((p) => p.pattern.title);
-  const timeRecommendation =
-    effectiveAvailableMinutes != null && lessonMinutes != null
-      ? effectiveAvailableMinutes >= lessonMinutes
-        ? `You have enough time to finish today's lesson (~${lessonMinutes} min) in one sitting.`
-        : data.dueFlashcardsCount > 0
-          ? weakPatternNames.length > 0
-            ? `That's less than today's lesson usually takes (~${lessonMinutes} min). Short on time? Review your ${data.dueFlashcardsCount} due flashcard${data.dueFlashcardsCount === 1 ? "" : "s"} first -- it'll prioritize ${weakPatternNames.join(" and ")}, which you've been getting wrong -- and come back to the full lesson later; it remembers exactly where you left off.`
-            : `That's less than today's lesson usually takes (~${lessonMinutes} min). Short on time? Review your ${data.dueFlashcardsCount} due flashcard${data.dueFlashcardsCount === 1 ? "" : "s"} instead, and come back to the full lesson later -- it remembers exactly where you left off.`
-          : `That's less than today's lesson usually takes (~${lessonMinutes} min). No problem -- start it now and pause whenever you need to; it remembers exactly where you left off.`
-      : null;
+  const effectiveAvailableMinutes = availableMinutes ?? data.preferences?.available_minutes_per_day ?? 30;
+  const recommendation = recommendActivity({
+    lesson: data.assignment?.lesson, minutes: effectiveAvailableMinutes,
+    dueCount: data.dueFlashcardsCount, weakPatterns: data.remediationGrammarPatterns,
+  });
 
   return (
     <div className="space-y-6">
@@ -175,7 +152,7 @@ export default function DashboardPage() {
             </div>
           ) : (
             <div className="flex items-center justify-between">
-              <p className="text-muted-foreground">No lesson assigned yet. Enroll in a course to get started.</p>
+              <p className="text-muted-foreground">No new lesson is waiting. Explore your learning path or revisit a skill.</p>
               <Button asChild variant="outline">
                 <Link href="/learn">Browse curriculum</Link>
               </Button>
@@ -184,7 +161,7 @@ export default function DashboardPage() {
           {data.dueFlashcardsCount > 0 && (
             <div className="mt-4 flex items-center justify-between rounded-md border bg-muted/40 px-4 py-3">
               <p className="text-sm">
-                <strong>{data.dueFlashcardsCount}</strong> vocabulary review{data.dueFlashcardsCount === 1 ? "" : "s"} due
+                <strong>{data.dueFlashcardsCount}</strong> spaced review{data.dueFlashcardsCount === 1 ? "" : "s"} due
               </p>
               <Button asChild size="sm" variant="secondary">
                 <Link href="/practice">Review now</Link>
@@ -206,7 +183,11 @@ export default function DashboardPage() {
                   </Button>
                 ))}
               </div>
-              {timeRecommendation && <p className="text-sm mt-3">{timeRecommendation}</p>}
+              <div className="mt-4 rounded-xl bg-accent p-4 space-y-2" aria-live="polite">
+                <h2 className="font-semibold">{recommendation.title}</h2>
+                <p className="text-sm leading-relaxed">{recommendation.description}</p>
+                <Button asChild variant="outline"><Link href={recommendation.href}>{recommendation.action}</Link></Button>
+              </div>
             </div>
           )}
         </CardContent>

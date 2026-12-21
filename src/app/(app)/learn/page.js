@@ -70,9 +70,18 @@ function CurriculumBrowser() {
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="page-intro">
+        <p className="eyebrow">Your A1 learning path</p>
         <h1 className="text-2xl font-bold">{tree.course?.title}</h1>
         <p className="text-muted-foreground">{tree.course?.cefr_levels?.title}</p>
+        <p>Build useful skills one conversation at a time. Each unit moves from examples to supported practice and an independent task. Your evidence determines the next step; there are no weekly deadlines.</p>
+      </div>
+      <div className="flex flex-wrap gap-3 text-sm rounded-xl bg-secondary p-4" aria-label="Learning path status guide">
+        <span className="flex gap-2 items-center"><Circle className="size-4" /> Not started</span>
+        <span className="flex gap-2 items-center"><CircleDot className="size-4" /> In progress</span>
+        <span className="flex gap-2 items-center"><CircleAlert className="size-4" /> Needs practice</span>
+        <span className="flex gap-2 items-center"><CheckCircle2 className="size-4" /> Mastered</span>
+        <span className="flex gap-2 items-center"><Sparkles className="size-4" /> Demonstrated elsewhere</span>
       </div>
       <div className="space-y-4">
         {tree.modules.map((m, idx) => {
@@ -84,7 +93,7 @@ function CurriculumBrowser() {
           }).length;
 
           return (
-            <Card key={m.id}>
+            <Card key={m.id} className="border-l-4 border-l-primary/40 shadow-none">
               <CardHeader>
                 <div className="flex items-center justify-between gap-2">
                   <CardTitle className="text-base">
@@ -99,10 +108,10 @@ function CurriculumBrowser() {
                     <Progress
                       value={(masteredCount / publishedLessons.length) * 100}
                       className="h-1.5"
-                      aria-label={`${masteredCount} of ${publishedLessons.length} lessons mastered`}
+                      aria-label={`${masteredCount} of ${publishedLessons.length} lessons mastered or demonstrated elsewhere`}
                     />
                     <p className="text-xs text-muted-foreground">
-                      {masteredCount}/{publishedLessons.length} lessons mastered
+                      {masteredCount}/{publishedLessons.length} lessons mastered or demonstrated elsewhere
                     </p>
                   </div>
                 )}
@@ -479,6 +488,7 @@ function LessonDetail({ lessonId }) {
       <div>
         <h1 className="text-2xl font-bold">{lesson.title}</h1>
         <p className="text-muted-foreground">{lesson.description}</p>
+        <p className="mt-3 text-sm text-muted-foreground">About {lesson.estimated_minutes ?? 20} minutes · Answers save as you go. You can pause and return at any time.</p>
       </div>
 
       {/* Stage tracker: the lesson's own teach -> demonstrate ->

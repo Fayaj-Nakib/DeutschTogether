@@ -11,23 +11,25 @@ import { computeNextReview } from "@/lib/srs";
  * order a short session encounters them in.
  */
 export async function loadDueFlashcards(supabase, userId, limit = 20, priorityPatternIds = []) {
-  const { data, error } = await supabase
+  const query = () => supabase
     .from("flashcards")
     .select(
       "*, vocabulary(*), competencies(id, code, mode, title, description), grammar_patterns(id, code, title, description, example_de, example_en)"
     )
     .eq("user_id", userId)
     .lte("due_at", new Date().toISOString())
-    .order("due_at", { ascending: true })
-    .limit(limit);
+    .order("due_at", { ascending: true });
+  // Select priority cards before applying the session limit: sorting an
+  // already-limited vocabulary queue could omit the weak pattern entirely.
+  const priorityResult = priorityPatternIds.length
+    ? await query().in("grammar_pattern_id", priorityPatternIds).limit(limit)
+    : { data: [], error: null };
+  if (priorityResult.error) throw priorityResult.error;
+  const { data, error } = await query().limit(limit);
   if (error) throw error;
-  const rows = data ?? [];
-  if (priorityPatternIds.length === 0) return rows;
-
-  const priority = new Set(priorityPatternIds);
-  const prioritized = rows.filter((r) => r.grammar_pattern_id && priority.has(r.grammar_pattern_id));
-  const rest = rows.filter((r) => !(r.grammar_pattern_id && priority.has(r.grammar_pattern_id)));
-  return [...prioritized, ...rest];
+  const prioritized = priorityResult.data ?? [];
+  const seen = new Set(prioritized.map((r) => r.id));
+  return [...prioritized, ...(data ?? []).filter((r) => !seen.has(r.id))].slice(0, limit);
 }
 
 export async function reviewFlashcard(supabase, flashcard, rating) {
@@ -42,7 +44,7 @@ export async function reviewFlashcard(supabase, flashcard, rating) {
 
   const dueAt = new Date(Date.now() + next.intervalDays * 24 * 60 * 60 * 1000).toISOString();
 
-  await supabase
+  const { error: updateError } = await supabase
     .from("flashcards")
     .update({
       repetitions: next.repetitions,
@@ -53,14 +55,16 @@ export async function reviewFlashcard(supabase, flashcard, rating) {
       last_reviewed_at: new Date().toISOString(),
     })
     .eq("id", flashcard.id);
+  if (updateError) throw updateError;
 
-  await supabase.from("flashcard_reviews").insert({
+  const { error: reviewError } = await supabase.from("flashcard_reviews").insert({
     flashcard_id: flashcard.id,
     user_id: flashcard.user_id,
     rating,
     interval_before: flashcard.interval_days,
     interval_after: next.intervalDays,
   });
+  if (reviewError) throw reviewError;
 
   return { ...next, dueAt };
 }

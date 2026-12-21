@@ -22,15 +22,8 @@ test("the lesson exercise screen (RadioGroup options + German keyboard) has no s
   await page.getByRole("button", { name: "Continue" }).first().click();
   await page.getByRole("button", { name: "Got it" }).click();
 
-  // color-contrast is disabled here deliberately: a scan turned up
-  // pre-existing, app-wide contrast gaps in the default Button theme and
-  // the sonner toast style, unrelated to anything this milestone changed.
-  // Fixing the design system's color tokens is a separate piece of work --
-  // tracked and reported as a remaining limitation, not silently patched
-  // here or masked by skipping axe altogether.
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
-    .disableRules(["color-contrast"])
     .analyze();
 
   const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
@@ -46,7 +39,6 @@ test("the landing page has no serious axe violations", async ({ page }) => {
 
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
-    .disableRules(["color-contrast"])
     .analyze();
 
   const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
@@ -70,7 +62,6 @@ test("the onboarding wizard has no serious axe violations", async ({ page }) => 
 
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
-    .disableRules(["color-contrast"])
     .analyze();
 
   const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
@@ -89,7 +80,6 @@ test("the dashboard has no serious axe violations", async ({ page }) => {
 
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
-    .disableRules(["color-contrast"])
     .analyze();
 
   const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
@@ -108,7 +98,6 @@ test("the curriculum browser has no serious axe violations", async ({ page }) =>
 
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
-    .disableRules(["color-contrast"])
     .analyze();
 
   const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
@@ -145,7 +134,6 @@ test("the graded assessment result view has no serious axe violations", async ({
 
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
-    .disableRules(["color-contrast"])
     .analyze();
 
   const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
@@ -174,11 +162,8 @@ test("the lesson-results view (mastery badge, skill breakdown, actions) has no s
   await page.getByRole("button", { name: "Finish lesson" }).click();
   await expect(page.getByText("Mastered", { exact: true })).toBeVisible();
 
-  // See the first test's comment: color-contrast is a pre-existing,
-  // app-wide design-system gap, reported separately rather than fixed here.
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
-    .disableRules(["color-contrast"])
     .analyze();
 
   const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");

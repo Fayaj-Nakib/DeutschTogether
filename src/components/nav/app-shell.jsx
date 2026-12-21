@@ -36,6 +36,7 @@ const NAV_ITEMS = [
   { href: "/learn", label: "Learn", icon: BookOpen },
   { href: "/practice", label: "Practice", icon: Repeat2 },
   { href: "/vocabulary", label: "Vocabulary", icon: Layers },
+  { href: "/grammar", label: "Grammar", icon: BookOpen },
   { href: "/groups", label: "Study Groups", icon: Users },
   { href: "/assessments", label: "Assessments", icon: ClipboardCheck },
   { href: "/progress", label: "Progress", icon: TrendingUp },
@@ -58,7 +59,8 @@ export function AppShell({ children }) {
   }
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-dvh">
+      <a href="#main-content" className="skip-link">Skip to content</a>
       <aside className="hidden md:flex w-60 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground">
         <SidebarContent items={items} pathname={pathname} />
       </aside>
@@ -110,7 +112,7 @@ export function AppShell({ children }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 md:p-6 bg-background">{children}</main>
+        <main id="main-content" tabIndex={-1} className="app-content flex-1 w-full max-w-6xl mx-auto p-4 md:p-8 lg:p-10 bg-background">{children}</main>
       </div>
     </div>
   );

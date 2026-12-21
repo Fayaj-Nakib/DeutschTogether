@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useAsyncData } from "@/hooks/use-async-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -23,10 +25,20 @@ const RATINGS = [
 ];
 
 export default function PracticePage() {
+  return <Suspense fallback={<Skeleton className="h-64" />}><PracticeSession /></Suspense>;
+}
+
+function PracticeSession() {
+  const params = useSearchParams();
+  const minutes = Number(params.get("minutes"));
+  const sessionLimit = minutes > 0 ? Math.min(20, Math.max(1, Math.floor(minutes / 2))) : 20;
   const { user } = useAuth();
   const supabase = getSupabaseBrowserClient();
   const [flipped, setFlipped] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+  const savingRef = useRef(false);
 
   const {
     data: queue,
@@ -43,18 +55,29 @@ export default function PracticePage() {
       loadDueFlashcards(
         supabase,
         user.id,
-        20,
+        sessionLimit,
         weak.filter((p) => p.mistakeCount >= RECURRING_MISTAKE_THRESHOLD).map((p) => p.pattern.id)
       )
     );
-  }, [user?.id]);
+  }, [user?.id, sessionLimit]);
 
   async function rate(ratingKey) {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setSaveError(null);
     const current = queue[0];
-    await reviewFlashcard(supabase, current, ratingKey);
-    setReviewedCount((c) => c + 1);
-    setFlipped(false);
-    setQueue((q) => q.slice(1));
+    try {
+      await reviewFlashcard(supabase, current, ratingKey);
+      setReviewedCount((c) => c + 1);
+      setFlipped(false);
+      setQueue((q) => q.slice(1));
+    } catch (e) {
+      setSaveError(e.message || "Could not save your review. Try again.");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   }
 
   if (error) return <ErrorState message={`Could not load your flashcards: ${error}`} onRetry={reload} />;
@@ -73,6 +96,7 @@ export default function PracticePage() {
           once you&apos;ve genuinely demonstrated it. Come back later, or add your own words on the
           Vocabulary page.
         </p>
+        <Button asChild variant="outline"><Link href="/dashboard">Back to your plan</Link></Button>
       </div>
     );
   }
@@ -147,10 +171,15 @@ export default function PracticePage() {
         </CardContent>
       </Card>
 
+      <Button variant="outline" className="w-full" onClick={() => setFlipped((f) => !f)} aria-pressed={flipped}>
+        {flipped ? "Show prompt" : "Reveal answer"}
+      </Button>
+      {saveError && <p role="alert" className="text-destructive text-sm">{saveError}</p>}
+
       {flipped && (
         <div className="grid grid-cols-4 gap-2">
           {RATINGS.map((r) => (
-            <Button key={r.key} variant={r.variant} onClick={() => rate(r.key)}>
+            <Button key={r.key} disabled={saving} variant={r.variant} onClick={() => rate(r.key)}>
               {r.label}
             </Button>
           ))}
