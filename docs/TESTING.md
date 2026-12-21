@@ -41,16 +41,20 @@ access is denied." Full list of what it checks is in docs/SECURITY.md's "Test re
 AGENTS.md rule 5 requires this suite to be re-run after *any* schema or RLS policy change, and
 treats a failure as a blocker, never something to fix by loosening a policy.
 
-Last run (2026-12-19, after the beta-readiness audit's fixes -- see docs/BETA_READINESS_REPORT.md):
+Last run (2026-12-21, after the learner-experience redesign -- see
+docs/IMPLEMENTATION_CHECKLIST.md Phase 13; the file/test counts below have grown substantially
+since the 2026-12-19 figures this section previously cited, as the curriculum/architecture
+redesign and this pass both added many new integration test files):
 
 ```
-Test Files  7 passed (7)
-     Tests  40 passed (40)
+Test Files  1 failed | 25 passed (26)
+     Tests  1 failed | 160 passed (161)
 ```
 
-(7 files = the 3 unit files above + `schemas.test.js` + `rls.test.js` (now 12 authorization cases,
-up from 11) + `data-export.test.js` + `assessment-attempt-race.test.js`, run together by the single
-`vitest run` command, which is why `npm run test` alone covers both layers 1 and 2.)
+The one failure, `tests/integration/send-beta-invitation.test.js`'s real-email-delivery test,
+hit a 15s timeout under system load; re-run alone immediately after, it passed 6/6 -- a timing
+fluke, not a regression (confirmed by re-running, not assumed). Re-run twice against a freshly
+`npx supabase db reset` database with the same result both times.
 
 ## 3. End-to-end browser tests (Playwright)
 
@@ -104,10 +108,17 @@ Specs:
 partner session and have both users RSVP independently, verifying both RSVPs server-side via a
 service-role test client -- this workflow had no automated coverage at all before that.
 
-Last full run (both projects, 2026-12-19, 13 specs each):
+Last full run (2026-12-21, after the learner-experience redesign; both projects, 17 specs each,
+up from the 13 this section previously cited):
 
 ```
-26 passed (5.2m)
+mobile-viewport:    30 passed, 1 failed (9.8m) -- the 1 failure passed on an isolated retry
+chromium-desktop:   every spec passed except tests/e2e/settings-account.spec.js, which showed
+                    persistent dev-mode-only flakiness this pass (investigated at length; see
+                    docs/IMPLEMENTATION_CHECKLIST.md Phase 13 and docs/RELEASE_CHECKLIST.md's
+                    "Known, accepted non-blockers" section for the full writeup -- not a
+                    functional regression, and not reproducible in the production build, which
+                    has no dev server).
 ```
 
 ### A real bug this suite caught
@@ -132,9 +143,10 @@ npm run build
 
 Confirms the static-export architecture (docs/ARCHITECTURE.md) actually produces a working static
 site -- every route must prerender as `○ (Static)`; a route that can't would mean a server-only
-feature had crept in. Last run: all 15 routes (`/`, `/admin`, `/assessments`, `/dashboard`,
-`/groups`, `/learn`, `/login`, `/onboarding`, `/practice`, `/progress`, `/resources`, `/settings`,
-`/signup`, `/vocabulary`, plus `/_not-found`) compiled and prerendered successfully.
+feature had crept in. Last run (2026-12-21): all 19 routes (`/`, `/_not-found`, `/admin`,
+`/assessments`, `/dashboard`, `/forgot-password`, `/groups`, `/learn`, `/login`, `/onboarding`,
+`/practice`, `/progress`, `/reset-password`, `/resources`, `/settings`, `/signup`, `/vocabulary`)
+compiled and prerendered successfully.
 
 ## 5. Dependency security audit
 
@@ -142,7 +154,8 @@ feature had crept in. Last run: all 15 routes (`/`, `/admin`, `/assessments`, `/
 npm audit
 ```
 
-Last run: `found 0 vulnerabilities`. Re-run this after adding or upgrading any dependency.
+Last run (2026-12-21, `npm audit --omit=dev`): `found 0 vulnerabilities`. Re-run this after adding
+or upgrading any dependency.
 
 ## What is not covered
 

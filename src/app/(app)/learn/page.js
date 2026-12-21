@@ -27,9 +27,11 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Progress } from "@/components/ui/progress";
 import { ErrorState } from "@/components/ui/error-state";
 import { ExerciseRunner } from "@/components/exercises/exercise-runner";
 import { getLessonDisplayStatus, LESSON_DISPLAY_STATUS, LESSON_STATUS_LABEL } from "@/lib/lesson-status";
+import { EXERCISE_STAGE_ORDER, EXERCISE_STAGE_LABEL, EXERCISE_STAGE_SHORT_LABEL, stagesPresentIn } from "@/lib/exercise-stage";
 import { CheckCircle2, Circle, CircleDot, CircleAlert, Sparkles, ArrowLeft, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 
@@ -73,24 +75,66 @@ function CurriculumBrowser() {
         <p className="text-muted-foreground">{tree.course?.cefr_levels?.title}</p>
       </div>
       <div className="space-y-4">
-        {tree.modules.map((m) => (
-          <Card key={m.id}>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-base">{m.title}</CardTitle>
-                {m.status === "planned" && <Badge variant="outline">Planned</Badge>}
-              </div>
-              {m.description && <CardDescription>{m.description}</CardDescription>}
-            </CardHeader>
-            {m.lessons.length > 0 && (
-              <CardContent className="space-y-1">
-                {m.lessons.map((l) => (
-                  <LessonRow key={l.id} lesson={l} />
-                ))}
-              </CardContent>
-            )}
-          </Card>
-        ))}
+        {tree.modules.map((m, idx) => {
+          const learningMap = tree.moduleSkills?.get(m.id);
+          const publishedLessons = m.lessons.filter((l) => l.status === "published");
+          const masteredCount = publishedLessons.filter((l) => {
+            const s = getLessonDisplayStatus(l.progress, { alreadyCoveredElsewhere: l.alreadyCoveredElsewhere });
+            return s === LESSON_DISPLAY_STATUS.MASTERED || s === LESSON_DISPLAY_STATUS.ALREADY_DEMONSTRATED;
+          }).length;
+
+          return (
+            <Card key={m.id}>
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="text-base">
+                    <span className="text-muted-foreground font-normal mr-1.5">Unit {idx + 1}</span>
+                    {m.title}
+                  </CardTitle>
+                  {m.status === "planned" && <Badge variant="outline">Planned</Badge>}
+                </div>
+                {m.description && <CardDescription>{m.description}</CardDescription>}
+                {publishedLessons.length > 0 && (
+                  <div className="space-y-1 pt-1">
+                    <Progress
+                      value={(masteredCount / publishedLessons.length) * 100}
+                      className="h-1.5"
+                      aria-label={`${masteredCount} of ${publishedLessons.length} lessons mastered`}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      {masteredCount}/{publishedLessons.length} lessons mastered
+                    </p>
+                  </div>
+                )}
+                {learningMap?.skills?.length > 0 && (
+                  <p className="text-xs text-muted-foreground pt-1">
+                    <span className="font-medium">You&apos;ll learn to:</span> {learningMap.skills.slice(0, 4).join(", ")}
+                    {learningMap.skills.length > 4 && ` +${learningMap.skills.length - 4} more`}
+                  </p>
+                )}
+                {learningMap?.prerequisites?.length > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    <span className="font-medium">Builds on:</span>{" "}
+                    {learningMap.prerequisites.map((p, i) => (
+                      <span key={p.title}>
+                        {i > 0 && ", "}
+                        {p.title}
+                        {p.met && <CheckCircle2 className="inline size-3 ml-0.5 mb-0.5 text-primary" />}
+                      </span>
+                    ))}
+                  </p>
+                )}
+              </CardHeader>
+              {m.lessons.length > 0 && (
+                <CardContent className="space-y-1">
+                  {m.lessons.map((l) => (
+                    <LessonRow key={l.id} lesson={l} isRecommended={l.id === tree.nextLessonId} />
+                  ))}
+                </CardContent>
+              )}
+            </Card>
+          );
+        })}
       </div>
     </div>
   );
@@ -167,7 +211,7 @@ const LESSON_ROW_ICON = {
   [LESSON_DISPLAY_STATUS.NOT_STARTED]: { Icon: Circle, className: "text-muted-foreground" },
 };
 
-function LessonRow({ lesson }) {
+function LessonRow({ lesson, isRecommended = false }) {
   const router = useRouter();
   // status alone ('completed') only means every required activity was
   // attempted -- it does not mean the learner passed. This confused the
@@ -189,13 +233,33 @@ function LessonRow({ lesson }) {
     <button
       disabled={disabled}
       onClick={() => router.push(`/learn?lesson=${lesson.id}`)}
-      className="w-full flex items-center justify-between rounded-md px-3 py-2 text-left hover:bg-accent disabled:opacity-50 disabled:hover:bg-transparent"
+      className={`w-full flex items-start justify-between gap-3 rounded-md px-3 py-2.5 text-left hover:bg-accent disabled:opacity-50 disabled:hover:bg-transparent ${
+        isRecommended ? "bg-accent/50 ring-1 ring-inset ring-primary/30" : ""
+      }`}
     >
-      <span className="flex items-center gap-2 text-sm">
-        <Icon className={`size-4 ${className}`} />
-        {lesson.title}
+      <span className="flex items-start gap-2 text-sm min-w-0">
+        <Icon className={`size-4 mt-0.5 shrink-0 ${className}`} />
+        <span className="min-w-0">
+          <span className="flex items-center gap-1.5 flex-wrap">
+            {lesson.title}
+            {/* Understandable progression: rather than hard-locking future
+                lessons (this app stays deliberately self-paced -- see
+                lessonsAlreadyCoveredElsewhere's own doc comment in
+                src/lib/planner.js), make the one lesson the planner would
+                actually hand out next clearly legible, so "what should I
+                do now" never requires guessing from a flat list. */}
+            {isRecommended && (
+              <Badge className="text-[10px]">Continue here</Badge>
+            )}
+          </span>
+          {lesson.description && (
+            <span className="block text-xs text-muted-foreground font-normal mt-0.5 line-clamp-1">
+              {lesson.description}
+            </span>
+          )}
+        </span>
       </span>
-      <span className="flex items-center gap-2 text-xs text-muted-foreground">
+      <span className="flex items-center gap-2 text-xs text-muted-foreground shrink-0 whitespace-nowrap">
         {displayStatus === LESSON_DISPLAY_STATUS.MASTERED && (
           <Badge variant="outline" className="text-[10px]">Mastered</Badge>
         )}
@@ -385,6 +449,26 @@ function LessonDetail({ lessonId }) {
   }
 
   const allDone = exercises.length > 0 && effectiveDoneCount >= exercises.length;
+  // Clamp to the last exercise once every one is done -- effectiveIndex
+  // itself keeps counting past exercises.length (one past the last
+  // exercise's own +1), which is correct for "how many are done" but
+  // would be an out-of-bounds array index for "which one is current."
+  const boundedIndex = Math.min(effectiveIndex, exercises.length - 1);
+  const currentExercise = allDone ? null : exercises[boundedIndex];
+  const stages = stagesPresentIn(exercises);
+  const currentStageRank = currentExercise ? EXERCISE_STAGE_ORDER.indexOf(currentExercise.stage) : EXERCISE_STAGE_ORDER.length;
+  // Found while testing this redesign against the existing E2E suite: an
+  // exercise's own feedback (ExerciseFeedback, inside ExerciseRunner) lives
+  // in that same component instance's local state, not in anything this
+  // page tracks -- unmounting it the instant it's answered (which an
+  // index-keyed "only render the current one" approach does, since the
+  // next exercise then occupies that position) would make the feedback
+  // disappear before it's ever visible. So every exercise *reached* so far
+  // (answered or in progress) still renders its own full card, exactly
+  // like before this redesign -- what changes is that an exercise not yet
+  // reached is no longer pre-rendered (dimmed and inert) at all. For a
+  // lesson with many exercises, that's most of the density reduction that
+  // matters: at exercise 1 of 9, a learner now sees one card, not nine.
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -397,29 +481,87 @@ function LessonDetail({ lessonId }) {
         <p className="text-muted-foreground">{lesson.description}</p>
       </div>
 
+      {/* Stage tracker: the lesson's own teach -> demonstrate ->
+          guided_practice -> independent_practice -> assessment sequence
+          (exercises.stage, 00021_lesson_pedagogy_stages.sql) has existed
+          since that migration but was never actually shown to a learner --
+          every exercise just appeared in one undifferentiated list. This
+          is the first UI surface that makes "first you learn it, then you
+          try it with help, then alone, then you're checked" visible. */}
+      {stages.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Lesson stages">
+          {stages.map((s) => {
+            const rank = EXERCISE_STAGE_ORDER.indexOf(s);
+            const done = rank < currentStageRank;
+            const active = rank === currentStageRank;
+            return (
+              <span
+                key={s}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${
+                  active
+                    ? "border-primary bg-primary text-primary-foreground font-medium"
+                    : done
+                      ? "border-primary/40 text-primary"
+                      : "border-border text-muted-foreground"
+                }`}
+              >
+                {done && <CheckCircle2 className="size-3" />}
+                {EXERCISE_STAGE_SHORT_LABEL[s] ?? s}
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="space-y-1.5">
+        <Progress
+          value={exercises.length > 0 ? (Math.min(effectiveDoneCount, exercises.length) / exercises.length) * 100 : 0}
+          aria-label={`${Math.min(effectiveDoneCount, exercises.length)} of ${exercises.length} activities completed`}
+        />
+        <p className="text-xs text-muted-foreground">
+          {Math.min(effectiveDoneCount, exercises.length)} of {exercises.length} activities
+        </p>
+      </div>
+
       <div className="space-y-6">
-        {exercises.map((ex, i) => (
-          <Card key={`${ex.id}-${retryVersion}`} className={i > effectiveIndex ? "opacity-50 pointer-events-none" : ""}>
-            <CardContent className="pt-6">
-              <ExerciseRunner
-                exercise={ex}
-                showEnglish={showEnglish}
-                previousResponse={retrying ? null : ex.previousResponse}
-                onChooseRole={(role) => chooseInformationGapRole(supabase, ex.id, role)}
-                onComplete={(result) => {
-                  // .catch(() => {}) before chaining on: one exercise's
-                  // handleComplete throwing (a transient network error)
-                  // must not poison the queue and silently skip every
-                  // later exercise's own writes too.
-                  completionQueueRef.current = completionQueueRef.current
-                    .catch(() => {})
-                    .then(() => handleComplete(ex, result));
-                  setIndex((idx) => Math.max(idx, i + 1));
-                }}
-              />
-            </CardContent>
-          </Card>
-        ))}
+        {exercises.map((ex, i) => {
+          if (!allDone && i > boundedIndex) return null; // not reached yet -- don't pre-render it at all
+          const isCurrent = !allDone && i === boundedIndex;
+          const showStageLabel = stages.length > 1 && (i === 0 || exercises[i - 1].stage !== ex.stage);
+          return (
+            <div key={`${ex.id}-${retryVersion}`} className="space-y-2">
+              {showStageLabel && (
+                <p className="text-sm font-medium text-muted-foreground">
+                  {EXERCISE_STAGE_LABEL[ex.stage] ?? ex.stage}
+                </p>
+              )}
+              <Card>
+                <CardContent className="pt-6">
+                  <ExerciseRunner
+                    exercise={ex}
+                    showEnglish={showEnglish}
+                    previousResponse={retrying ? null : ex.previousResponse}
+                    onChooseRole={(role) => chooseInformationGapRole(supabase, ex.id, role)}
+                    onComplete={
+                      isCurrent
+                        ? (result) => {
+                            // .catch(() => {}) before chaining on: one exercise's
+                            // handleComplete throwing (a transient network error)
+                            // must not poison the queue and silently skip every
+                            // later exercise's own writes too.
+                            completionQueueRef.current = completionQueueRef.current
+                              .catch(() => {})
+                              .then(() => handleComplete(ex, result));
+                            setIndex((idx) => Math.max(idx, i + 1));
+                          }
+                        : () => {}
+                    }
+                  />
+                </CardContent>
+              </Card>
+            </div>
+          );
+        })}
       </div>
 
       {resources.length > 0 && (

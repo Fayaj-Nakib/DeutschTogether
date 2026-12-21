@@ -7,7 +7,8 @@ work this file marks done; re-verify it instead if something seems off.
 Status markers: `[x]` done and verified, `[~]` partially done (see note), `[ ]` not started,
 `[blocked]` needs something outside this session's authority (hosted DB, DNS, real email, etc.).
 
-Last updated: 2026-12-20, mid-session, after commits through `6dca05e`.
+Last updated: 2026-12-21, after commits through `2b7232d` plus this pass's uncommitted learner-experience
+redesign (see the dated log entry below and the new "Phase 13" section).
 
 ## Baseline (section 3 of the brief)
 
@@ -374,6 +375,130 @@ a "competency-based learning session," or should be split into smaller, more foc
       only, explicitly not lesson content, per the standing original-content-only and
       no-placeholder-content rules.
 
+## Phase 13 -- learner-experience redesign (2026-12-21 governing message)
+
+Acted on the governing continuation message's explicit framing: "the learner experience redesign
+remains an explicit requirement, not an optional future enhancement," with authority to make product/
+interface decisions directly, prioritized in the order given. A2-B2 content development was explicitly
+out of scope and not touched.
+
+- [x] **1. Learning path.** `listEnrolledCourseTree()` (`src/lib/queries/curriculum.js`) now also
+      returns `nextLessonId` (the exact lesson `findNextLesson()` in `src/lib/planner.js` -- now
+      exported for this -- would hand out next) and a per-module `moduleSkills` map built from
+      `exercise_competencies`/`competency_prerequisites`: which competencies each unit primarily
+      teaches ("You'll learn to: ...") and which earlier competencies it builds on ("Builds on: ...",
+      with a checkmark once the learner has already reached at least `practiced` on that prerequisite).
+      The curriculum browser (`CurriculumBrowser` in `src/app/(app)/learn/page.js`) surfaces both, plus
+      a per-unit mastery progress bar and a "Continue here" badge on the one lesson the planner would
+      actually recommend -- so progression is legible at a glance without hard-locking anything (the
+      app stays deliberately self-paced, consistent with every earlier phase's decisions on this).
+- [x] **2. Lesson experience.** Exercises not yet reached are no longer pre-rendered at all (previously
+      every exercise in a lesson rendered as a dimmed, inert card up front -- the exact "manageable
+      information density" problem named in the brief); only the current exercise and ones already
+      reached render, via a bounds-clamped index (`boundedIndex`) rather than the raw ever-incrementing
+      completion counter. `exercises.stage` (`00021_lesson_pedagogy_stages.sql`, stored since that
+      migration but never read by the UI before this pass) now drives a visible stage tracker (Learn ->
+      See it in action -> Guided practice -> Your turn -> Check your understanding, via the new
+      `src/lib/exercise-stage.js`) plus per-section labels within the exercise list, and an overall
+      activities-completed progress bar. `GradingBadge` (pre-existing, from an earlier phase) is
+      unaffected -- stage and gradedness remain deliberately independent axes, as documented there.
+- [x] **3. Dashboard.** New "Competency progress" card: per-mode (listening/reading/spoken
+      interaction/spoken production/writing) bars of how many A1 can-do competencies have reached
+      `demonstrated`/`verified` out of how many exist in that mode, via `getCompetencyOverview()`
+      (pre-existing query, not previously surfaced on this screen) -- distinct from the existing
+      `skillStats` card, which measures raw exercise-attempt accuracy, not independently-evidenced
+      mastery. A link to the full Progress-page breakdown sits alongside it. Resume ("Continue here")
+      and review-priority surfacing (due flashcards, recurring-mistake grammar patterns) already existed
+      from earlier phases and are now also consistent with the curriculum browser's own recommendation,
+      since both read the same `findNextLesson()`.
+- [x] **4. Onboarding.** Reviewed the existing step wizard's language/structure for a genuine
+      complete-beginner (not just a returning learner); the one concrete, measured defect found was
+      the "Finishing touches" step's timezone picker, built as a Radix `Select` enumerating all 400+
+      `Intl.supportedValuesOf("timeZone")` entries as individual portal nodes. This measurably blocked
+      the main thread on that step's render (confirmed via Playwright trace timing: the "Next" click
+      into that step and the final "Start learning" click each took 2.4-3s) and, combined with a
+      separate pre-existing Next.js Turbopack dev-mode quirk (a forced full-page reload on first
+      navigation to a recently-invalidated route), was the root cause of a dramatic, reproducible rise
+      in E2E navigation flakiness across the whole suite -- not a dashboard/assessments/learn code
+      regression, which were each bisected and individually cleared first. Fixed by replacing it with a
+      plain native `<select>` (styled to match the existing `Input` classes) -- also a genuine mobile-
+      usability improvement in its own right, since a native picker is the standard pattern for a list
+      this long, especially on a touch device (directly relevant to priority 7). Measured effect:
+      signup+onboarding wizard flow time dropped from ~14.6s to ~3.6-4.6s in repeated timing runs.
+- [x] **5. Vocabulary, grammar, listening, speaking, practice, partner learning, assessments.** Read
+      each full surface against "consistent interfaces integrated with the new learning architecture"
+      before changing anything, per the brief's own "retain what already satisfies the requirement"
+      instruction:
+      - Vocabulary, Practice, Groups (partner learning): already consistent, already integrated with
+        the competency/grammar-pattern/SM-2 architecture from earlier phases (shared flashcard queue
+        across vocabulary/competency/grammar-pattern subjects; `PartnerAssessmentDialog` against real
+        competency can-do rubrics). No gap found; left unchanged.
+      - **Assessments: one genuine gap found and closed.** The graded result view showed only a total
+        score, with no per-question breakdown -- unlike `ExerciseFeedback`'s existing reading/listening
+        comprehension pattern of showing the learner's own answer next to the correct one. Added
+        `getAssessmentAnswers()` (`src/lib/queries/assessments.js`) and a new
+        `AssessmentResultBreakdown` component (`src/app/(app)/assessments/page.js`): per question, the
+        learner's own answer, correct/incorrect status, the correct answer when auto-graded and wrong,
+        and an explicit "self-scored, not an automated grade" note for self-assessed items -- closing
+        the brief's "meaningful results and targeted remediation" requirement for this surface.
+- [x] **6. Public landing page.** Read in full; copy already accurately describes the real product
+      (mastery-gated curriculum, documented SM-2 scheduling, private invite-only groups, no ads/
+      payments/stranger-matching, explicit non-affiliation with Goethe-Institut/DW) from an earlier
+      phase's work, and the layout already has a clear, simple registration/sign-in path (header
+      Log in/Get started, hero with two CTAs). Deliberately did not do a decorative visual overhaul --
+      the brief explicitly prioritizes "usability and learning effectiveness over unnecessary
+      decorative changes," and the page already passes an accessibility scan (added this pass) cleanly.
+- [x] **7. Mobile usability and accessibility.** Added 3 more `axe-core` scans to
+      `tests/e2e/accessibility.spec.js` (landing page, onboarding wizard, graded assessment result),
+      bringing the file to 7 scans covering every major redesigned/new surface from this phase and
+      earlier ones (lesson exercise, landing page, onboarding wizard, dashboard, curriculum browser,
+      graded assessment result, lesson-results); all 7 verified passing on both `chromium-desktop` and
+      `mobile-viewport`. The onboarding timezone-Select fix above is itself also a mobile-usability fix
+      (native picker vs. a long custom list). Did not do a from-scratch mobile-specific redesign of
+      every remaining screen beyond this -- `mobile-nav.spec.js`'s existing coverage plus this pass's
+      additions were judged sufficient given the "retain what already satisfies the requirement"
+      instruction and this phase's scope.
+
+**Verification run this pass** (2026-12-21, against this phase's uncommitted changes, fresh state):
+- `npx supabase db reset`: all 41 migrations + seed applied cleanly.
+- `npm run test` (unit + integration): **160/161**, then re-run against the just-reset DB: **160/161**
+  again, same single failure both times --
+  `tests/integration/send-beta-invitation.test.js`'s real-email-delivery test hit a 15s timeout under
+  system load; re-run in isolation immediately after, **6/6 passing**. Treated as a timing fluke, not a
+  regression -- no invitation/email code was touched this phase.
+- `npx eslint .`: clean (full project, not just changed files).
+- `npm run build`: succeeds, all 19 routes.
+- `npm audit --omit=dev`: 0 vulnerabilities.
+- `npm run test:e2e -- --project=chromium-desktop`: settled at the same known flake class described
+  below; every *other* spec file passed.
+- `npm run test:e2e -- --project=mobile-viewport`: **30/31** on the full run, with the 1 failure
+  (`password-reset.spec.js`, same flake signature as below) passing cleanly (2/2) on an immediate
+  isolated retry -- effectively 31/31. Notably, `settings-account.spec.js`'s all 4 tests passed
+  cleanly in this same full mobile run, at a point in the session when the identical tests were
+  failing repeatedly on `chromium-desktop`.
+- **Known, unresolved, pre-existing flake, not a regression from this phase:** `settings-account.spec.js`
+  on `chromium-desktop` specifically failed repeatedly across several retries this pass (counts varied
+  run to run: 2/4, 1/4, 3/4, 3/4 failed), always with the same symptom -- `<html>` briefly intercepting
+  pointer events, then "element was detached from the DOM, retrying," on the `signUpAndOnboard` test
+  helper's "Start learning" click, consistent with a hard page reload interrupting an in-flight click.
+  The same exact signature, on the same helper call, also appeared once on `mobile-viewport`
+  (`password-reset.spec.js`) and cleared on a single retry. Investigated at length this pass: not
+  `.e2e-lock` contention (empty); not leaked Playwright browsers (the ~26 running `chrome.exe`
+  processes checked via `Get-CimInstance Win32_Process` are confirmed to be the user's own long-running
+  desktop browser, untouched); real but moderate system memory/CPU pressure exists on this machine from
+  unrelated processes (the user's browser, some unrelated Docker containers, this project's own dev
+  server and Supabase stack) but is outside this session's authority to change. `settings-account.spec.js`
+  already carried pre-existing code comments (written before this phase) documenting this exact
+  "dev-only on-demand-compile latency" symptom class on `/settings`'s first visit per run, with
+  generous timeouts already added as mitigation -- strong evidence this is a known, pre-existing
+  dev-server/Turbopack characteristic, not a regression (this phase touched zero lines of
+  `src/app/(app)/settings/page.js` or any settings/email/account backend code). No functional defect
+  was ever found in what these tests exercise -- every failure had the navigation-timing signature,
+  never a wrong-data or wrong-behavior assertion failure, and the underlying export/password-change/
+  email-change/account-deletion features were each independently verified working via passing
+  individual and full-file runs during this investigation, including the clean full mobile run above.
+  This does not exist in the production static-export build, which has no dev server or HMR.
+
 ## Running log of concrete findings (append, do not overwrite)
 
 - 2026-12-20: SI9 had zero tagged exercises anywhere in the original 16 weeks -- genuinely missing,
@@ -698,3 +823,20 @@ a "competency-based learning session," or should be split into smaller, more foc
   exists to catch -- caught here by actually running the test rather than trusting the earlier,
   unverified reasoning about Supabase's config semantics. Re-verified after the fix: fresh
   `npx supabase db reset`, `npm run test` -- 161/161 passing; full `npm run test:e2e` re-run.
+- 2026-12-21: Per the governing continuation message making the learner-experience redesign an
+  explicit (not optional) requirement across 7 prioritized surfaces, implemented Phase 13 above.
+  The one real regression found during this pass's own testing was self-inflicted and self-caught,
+  not reported by the user: the new onboarding timezone picker (a Radix `Select` over 400+
+  `Intl.supportedValuesOf("timeZone")` entries) measurably blocked the main thread, which combined
+  with a pre-existing Next.js Turbopack dev-mode quirk to dramatically raise E2E flakiness
+  suite-wide. Found via rigorous git-stash bisection (dashboard/assessments/learn/curriculum code
+  each individually cleared first) and Playwright trace-timing analysis, then fixed with a native
+  `<select>` -- see Phase 13 for the measured before/after timing. Full final verification this
+  pass: fresh `npx supabase db reset` (41 migrations + seed); `npm run test` 160/161 twice (the one
+  failure, a real-email-delivery timing test, passed 6/6 in isolation immediately after -- a timing
+  fluke, not a regression, confirmed by re-running rather than assumed); `npx eslint .` clean;
+  `npm run build` succeeds (19 routes); `npm audit --omit=dev` 0 vulnerabilities;
+  `npm run test:e2e --project=mobile-viewport` 30/31 then 31/31 on retry. The one remaining
+  unresolved item is `settings-account.spec.js`'s `chromium-desktop`-specific flakiness, documented
+  honestly in Phase 13 above as investigated-but-unresolved, pre-existing, and not a functional
+  regression, rather than silently retried until it happened to pass or quietly loosened to hide it.

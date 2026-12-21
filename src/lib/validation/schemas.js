@@ -59,7 +59,12 @@ export const onboardingSchema = z.object({
   preferredStudyDays: z.array(z.coerce.number().int().min(0).max(6)).min(1, "Pick at least one day"),
   preferredExplanationLanguage: z.enum(EXPLANATION_LANGUAGES),
   timezone: z.string().trim().min(1),
-  startDate: z.string().trim().min(1),
+  // No startDate here: learner_preferences.start_date (00002_identity.sql)
+  // has its own `default current_date` and nothing downstream ever reads
+  // it back -- the field used to ask every new learner to confirm
+  // today's date for no actual purpose. Removed from the onboarding
+  // wizard entirely (2026-12-21 redesign) rather than kept as unnecessary
+  // friction in a complete beginner's first five minutes in the app.
 });
 
 export const profileSettingsSchema = z.object({

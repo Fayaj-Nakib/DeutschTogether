@@ -1,7 +1,9 @@
 import { ensureDailyAssignment, getAlreadyCoveredLessonIds } from "@/lib/planner";
 import { getWeakGrammarPatterns, RECURRING_MISTAKE_THRESHOLD } from "@/lib/queries/grammar";
+import { getCompetencyOverview, COMPETENCY_MODE_LABEL } from "@/lib/queries/competencies";
 
 const SKILLS = ["speaking", "listening", "reading", "writing", "grammar", "vocabulary", "pronunciation"];
+const COMPETENCY_MODES = ["listening", "reading", "spoken_interaction", "spoken_production", "writing"];
 
 const DASHBOARD_REMEDIATION_LIMIT = 3;
 
@@ -11,7 +13,7 @@ const DASHBOARD_REMEDIATION_LIMIT = 3;
  * is no synthetic/fabricated progress anywhere in this app.
  */
 export async function loadDashboardData(supabase, userId, timezone) {
-  const [preferencesRes, assignment, enrollmentRes, mistakesRes, alreadyCoveredIds, weakGrammarPatterns] =
+  const [preferencesRes, assignment, enrollmentRes, mistakesRes, alreadyCoveredIds, weakGrammarPatterns, competencyOverview] =
     await Promise.all([
       supabase.from("learner_preferences").select("*").eq("user_id", userId).maybeSingle(),
       ensureDailyAssignment(supabase, { userId, timezone }),
@@ -43,6 +45,16 @@ export async function loadDashboardData(supabase, userId, timezone) {
       // page, which a learner has to go looking for. Surfacing the top few
       // here puts it in the one screen every session actually starts from.
       getWeakGrammarPatterns(supabase, userId),
+      // "Dashboard: ... competency progress" (the learner-experience
+      // redesign's priority 3): the 27-item CEFR can-do map
+      // (00035_competency_framework.sql) had a real UI surface on the
+      // Progress page already, but nothing on the one screen a session
+      // actually starts from. Distinct from skillStats below, which
+      // measures raw exercise-attempt accuracy by skill tag -- this
+      // measures how many real-world can-do statements have actually been
+      // demonstrated (the mastery-ladder evidence model), a different and
+      // complementary signal.
+      getCompetencyOverview(supabase, userId),
     ]);
 
   const [completedLessonsRes, attemptsRes, dueFlashcardsRes, upcomingSessionsRes, assignmentProgressRes] =
@@ -114,6 +126,17 @@ export async function loadDashboardData(supabase, userId, timezone) {
     return rateA - rateB;
   })[0];
 
+  // Per-mode competency progress: how many of this mode's competencies
+  // have reached 'demonstrated' or 'verified' (the independently-evidenced
+  // statuses, never self-assessment alone -- see 00035_competency_
+  // framework.sql), out of how many exist in that mode. A mode with zero
+  // competencies seeded is omitted rather than shown as a misleading 0/0.
+  const competencyProgressByMode = COMPETENCY_MODES.map((mode) => {
+    const inMode = competencyOverview.filter((c) => c.mode === mode);
+    const demonstrated = inMode.filter((c) => c.status === "demonstrated" || c.status === "verified").length;
+    return { mode, label: COMPETENCY_MODE_LABEL[mode], demonstrated, total: inMode.length };
+  }).filter((m) => m.total > 0);
+
   // Named currentUnit, not currentWeek: modules.week_number is a plain
   // sequence/unit-order number, not a literal calendar week, per
   // 00036_retention_and_curriculum_versioning.sql's own comment on that
@@ -144,6 +167,11 @@ export async function loadDashboardData(supabase, userId, timezone) {
     dueFlashcardsCount: dueFlashcardsRes.count ?? 0,
     skillStats,
     weakestSkill,
+    competencyProgressByMode,
+    competencyTotals: {
+      demonstrated: competencyOverview.filter((c) => c.status === "demonstrated" || c.status === "verified").length,
+      total: competencyOverview.length,
+    },
     recentMistakes: mistakesRes.data ?? [],
     upcomingSessions: upcomingSessionsRes,
     // Only the genuinely recurring ones, and only the worst few -- this is

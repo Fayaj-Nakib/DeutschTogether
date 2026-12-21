@@ -88,6 +88,19 @@ export async function submitAnswer(supabase, attemptId, questionId, response, sc
   );
 }
 
+// Powers the per-question result breakdown on the graded view, mirroring
+// the same correct/incorrect-with-reference pattern ExerciseFeedback already
+// uses for reading/listening comprehension, so a learner's assessment result
+// looks and reads like the rest of the app's result screens.
+export async function getAssessmentAnswers(supabase, attemptId) {
+  const { data, error } = await supabase
+    .from("assessment_answers")
+    .select("question_id, response, score, graded_by")
+    .eq("attempt_id", attemptId);
+  if (error) throw error;
+  return data ?? [];
+}
+
 export async function finalizeAttempt(supabase, attemptId) {
   const { data: answers, error: answersError } = await supabase.from("assessment_answers").select("score").eq("attempt_id", attemptId);
   if (answersError) throw answersError;

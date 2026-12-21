@@ -241,6 +241,34 @@ export default function DashboardPage() {
         </Card>
       )}
 
+      {data.competencyProgressByMode.length > 0 && (
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="text-base">Competency progress</CardTitle>
+              <Link href="/progress" className="text-xs text-primary hover:underline shrink-0">
+                See full breakdown
+              </Link>
+            </div>
+            <CardDescription>
+              {data.competencyTotals.demonstrated} of {data.competencyTotals.total} A1 can-do skills demonstrated with
+              real, independent evidence (not self-assessment alone).
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {data.competencyProgressByMode.map(({ mode, label, demonstrated, total }) => (
+              <div key={mode}>
+                <div className="flex justify-between text-sm mb-1">
+                  <span>{label}</span>
+                  <span className="text-muted-foreground">{demonstrated}/{total}</span>
+                </div>
+                <Progress value={(demonstrated / total) * 100} aria-label={`${label}: ${demonstrated} of ${total} demonstrated`} />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -258,7 +286,10 @@ export default function DashboardPage() {
                       {stat.attempts ? `${pct}% (${stat.attempts} attempt${stat.attempts === 1 ? "" : "s"})` : "No data yet"}
                     </span>
                   </div>
-                  <Progress value={pct} />
+                  <Progress
+                    value={pct}
+                    aria-label={`${SKILL_LABELS[skill]}: ${stat.attempts ? `${pct}% correct across ${stat.attempts} attempts` : "no data yet"}`}
+                  />
                 </div>
               );
             })}

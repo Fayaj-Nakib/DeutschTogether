@@ -1,4 +1,7 @@
 import { getAlreadyCoveredLessonIds } from "@/lib/planner";
+import { getLessonDisplayStatus, LESSON_DISPLAY_STATUS } from "@/lib/lesson-status";
+
+const COMPETENCY_STATUS_RANK = { not_started: 0, practiced: 1, demonstrated: 2, verified: 3 };
 
 export async function listEnrolledCourseTree(supabase, userId) {
   const { data: enrollment, error: enrollmentError } = await supabase
@@ -18,7 +21,9 @@ export async function listEnrolledCourseTree(supabase, userId) {
     await Promise.all([
       supabase
         .from("modules")
-        .select("id, title, description, week_number, status, lessons(id, title, status, sort_order, estimated_minutes, skill_focus)")
+        .select(
+          "id, title, description, week_number, status, lessons(id, title, description, status, sort_order, estimated_minutes, skill_focus)"
+        )
         .eq("course_id", courseId)
         .order("week_number", { ascending: true }),
       supabase.from("lesson_progress").select("lesson_id, status, score, is_mastered").eq("user_id", userId),
@@ -46,7 +51,104 @@ export async function listEnrolledCourseTree(supabase, userId) {
       })),
   }));
 
-  return { course: enrollment.courses, modules: modulesWithProgress };
+  // The first published, not-yet-mastered-or-covered lesson, in course
+  // order -- exactly what the planner would hand out next (findNextLesson
+  // in src/lib/planner.js), recomputed here from data already fetched
+  // above instead of a second round-trip, so the curriculum browser can
+  // mark it "Continue here" and make progression legible at a glance,
+  // without hard-locking anything the self-paced design doesn't lock.
+  let nextLessonId = null;
+  for (const m of modulesWithProgress) {
+    for (const l of m.lessons) {
+      if (l.status !== "published") continue;
+      const displayStatus = getLessonDisplayStatus(l.progress, { alreadyCoveredElsewhere: l.alreadyCoveredElsewhere });
+      if (displayStatus !== LESSON_DISPLAY_STATUS.MASTERED && displayStatus !== LESSON_DISPLAY_STATUS.ALREADY_DEMONSTRATED) {
+        nextLessonId = l.id;
+        break;
+      }
+    }
+    if (nextLessonId) break;
+  }
+
+  const moduleSkills = await getModuleLearningMap(supabase, userId, modulesWithProgress);
+
+  return { course: enrollment.courses, modules: modulesWithProgress, nextLessonId, moduleSkills };
+}
+
+/**
+ * "Clear learning objectives and prerequisites" for the curriculum
+ * browser: for each module, which competencies (00035_competency_
+ * framework.sql) its exercises primarily teach, and which OTHER
+ * competencies (from an earlier module, via competency_prerequisites)
+ * those build on. competencies/exercise_competencies/
+ * competency_prerequisites are all small reference tables (the full A1 set
+ * is ~27 competencies), so this is a handful of cheap queries, not a
+ * per-lesson N+1 -- one exercises->exercise_competencies query for the
+ * whole course, two small reference-table queries, and the learner's own
+ * competency_progress, all joined client-side. Returns a Map keyed by
+ * module id: { skills: [title, ...], prerequisites: [{title, met}, ...] }.
+ * A module with no tagged exercises at all (content that predates the
+ * competency framework) gets an empty entry -- never a crash or a made-up
+ * objective.
+ */
+async function getModuleLearningMap(supabase, userId, modulesWithProgress) {
+  const lessonToModule = new Map();
+  for (const m of modulesWithProgress) {
+    for (const l of m.lessons) lessonToModule.set(l.id, m.id);
+  }
+  const lessonIds = [...lessonToModule.keys()];
+  if (lessonIds.length === 0) return new Map();
+
+  const [{ data: taggedExercises }, { data: competencies }, { data: prereqRows }, { data: progressRows }] = await Promise.all([
+    supabase
+      .from("exercises")
+      .select("lesson_id, exercise_competencies(competency_id, is_primary)")
+      .in("lesson_id", lessonIds)
+      .eq("status", "published"),
+    supabase.from("competencies").select("id, title, sort_order").order("sort_order"),
+    supabase.from("competency_prerequisites").select("competency_id, prerequisite_id"),
+    supabase.from("competency_progress").select("competency_id, status").eq("user_id", userId),
+  ]);
+
+  const titleById = new Map((competencies ?? []).map((c) => [c.id, c.title]));
+  const statusRankByCompetency = new Map(
+    (progressRows ?? []).map((p) => [p.competency_id, COMPETENCY_STATUS_RANK[p.status] ?? 0])
+  );
+  const prereqsByCompetency = new Map();
+  for (const row of prereqRows ?? []) {
+    const list = prereqsByCompetency.get(row.competency_id) ?? [];
+    list.push(row.prerequisite_id);
+    prereqsByCompetency.set(row.competency_id, list);
+  }
+
+  const competencyIdsByModule = new Map();
+  for (const ex of taggedExercises ?? []) {
+    const moduleId = lessonToModule.get(ex.lesson_id);
+    if (!moduleId) continue;
+    const primaryTags = (ex.exercise_competencies ?? []).filter((t) => t.is_primary);
+    if (primaryTags.length === 0) continue;
+    const set = competencyIdsByModule.get(moduleId) ?? new Set();
+    for (const t of primaryTags) set.add(t.competency_id);
+    competencyIdsByModule.set(moduleId, set);
+  }
+
+  const result = new Map();
+  for (const [moduleId, competencyIds] of competencyIdsByModule) {
+    const skills = [...competencyIds].map((id) => titleById.get(id)).filter(Boolean);
+
+    const prereqIds = new Set();
+    for (const id of competencyIds) {
+      for (const p of prereqsByCompetency.get(id) ?? []) {
+        if (!competencyIds.has(p)) prereqIds.add(p); // only cross-module prerequisites are worth surfacing
+      }
+    }
+    const prerequisites = [...prereqIds]
+      .map((id) => ({ title: titleById.get(id), met: (statusRankByCompetency.get(id) ?? 0) >= COMPETENCY_STATUS_RANK.practiced }))
+      .filter((p) => p.title);
+
+    result.set(moduleId, { skills, prerequisites });
+  }
+  return result;
 }
 
 export async function listPublishedCourses(supabase) {

@@ -154,7 +154,11 @@ async function getOrderedLessonsAndMastery(supabase, userId) {
   return { ordered, masteredIds };
 }
 
-async function findNextLesson(supabase, userId) {
+/** Exported for the Learn page's curriculum browser (CurriculumBrowser in
+ * src/app/(app)/learn/page.js), so it can highlight exactly the lesson the
+ * dashboard/planner would hand out next as "Continue here" -- the same
+ * recommendation, not a second, potentially-divergent guess at it. */
+export async function findNextLesson(supabase, userId) {
   const { ordered, masteredIds } = await getOrderedLessonsAndMastery(supabase, userId);
   if (ordered.length === 0) return null;
 

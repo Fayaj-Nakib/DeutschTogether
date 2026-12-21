@@ -159,6 +159,15 @@ export async function signUpAndOnboard(page, { displayName, email, password = "T
   await page.getByRole("button", { name: "Create account" }).click();
 
   await page.waitForURL("**/onboarding", { timeout: 15000 });
+  // The onboarding wizard (2026-12-21 redesign, learner-experience
+  // priority 4) has four steps, each with sensible defaults already
+  // filled in -- clicking through with no other interaction completes it
+  // exactly like before, just across four screens instead of one long
+  // form. "Next" appears 3 times (steps 1-3); the 4th step's button is
+  // "Start learning".
+  for (let i = 0; i < 3; i++) {
+    await page.getByRole("button", { name: "Next" }).click();
+  }
   await page.getByRole("button", { name: "Start learning" }).click();
   await page.waitForURL("**/dashboard", { timeout: 15000 });
   // Every test built on this helper should start from a shell that has

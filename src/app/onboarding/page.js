@@ -8,7 +8,6 @@ import { onboardingSchema, CEFR_LEVELS, EXPLANATION_LANGUAGES } from "@/lib/vali
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
@@ -18,6 +17,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 
 const DAYS = [
@@ -30,6 +31,23 @@ const DAYS = [
   { value: 6, label: "Sat" },
 ];
 
+// Common reasons learners say they're here, as quick-select chips instead
+// of an empty free-text box -- the single biggest source of a blank
+// "learning goals" field in practice (most people, especially a true
+// beginner who hasn't thought about it yet, skip an open text prompt).
+// "Other" still exists for anything these don't cover.
+const GOAL_OPTIONS = [
+  "Travel to a German-speaking country",
+  "Talk with family or friends",
+  "Work or study in Germany",
+  "Pass an exam",
+  "Just for fun",
+];
+
+const MINUTE_OPTIONS = [15, 30, 45, 60];
+
+const TARGET_LEVEL_OPTIONS = CEFR_LEVELS.filter((l) => l !== "A1");
+
 function getTimezoneOptions() {
   try {
     return Intl.supportedValuesOf("timeZone");
@@ -38,22 +56,39 @@ function getTimezoneOptions() {
   }
 }
 
+const STEPS = ["About you", "Your goal", "Your schedule", "Finishing touches"];
+
+/**
+ * Redesigned as a short wizard, not one long settings-style form (learner-
+ * experience redesign priority 4: "an understandable starting experience
+ * for complete beginners"). The single-page version asked a brand-new
+ * learner to make eight decisions at once, several in terms a true
+ * beginner has no way to evaluate yet ("target level: B1?" before they've
+ * seen a single lesson) -- and included one field, start date, that
+ * nothing downstream ever reads back (see the comment on onboardingSchema
+ * in src/lib/validation/schemas.js). Every field still writes to the same
+ * columns as before; only the sequencing, defaults and a few field types
+ * changed. All of `form` is one piece of state carried across steps, so
+ * going back and forth never loses an earlier answer, and the final
+ * submit still validates the whole thing at once, same as before.
+ */
 export default function OnboardingPage() {
   const { session, loading, refreshProfile } = useAuth();
   const router = useRouter();
   const supabase = getSupabaseBrowserClient();
   const timezones = useMemo(() => getTimezoneOptions(), []);
 
+  const [step, setStep] = useState(0);
   const [form, setForm] = useState({
     displayName: "",
     currentLevel: "A1",
     targetLevel: "B1",
-    learningGoalsText: "",
+    learningGoals: [],
+    customGoal: "",
     availableMinutesPerDay: 30,
     preferredStudyDays: [0, 2, 4, 5],
     preferredExplanationLanguage: "en",
     timezone: "Asia/Dhaka",
-    startDate: new Date().toISOString().slice(0, 10),
   });
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -84,19 +119,32 @@ export default function OnboardingPage() {
     }));
   }
 
+  function toggleGoal(goal) {
+    setForm((f) => ({
+      ...f,
+      learningGoals: f.learningGoals.includes(goal)
+        ? f.learningGoals.filter((g) => g !== goal)
+        : [...f.learningGoals, goal],
+    }));
+  }
+
+  const hasPriorExperience = form.currentLevel !== "A1";
+
   async function handleSubmit(e) {
     e.preventDefault();
 
-    const goals = form.learningGoalsText
-      .split(",")
-      .map((g) => g.trim())
-      .filter(Boolean);
+    const goals = [...form.learningGoals, ...(form.customGoal.trim() ? [form.customGoal.trim()] : [])];
 
     const result = onboardingSchema.safeParse({ ...form, learningGoals: goals });
     if (!result.success) {
       const fieldErrors = {};
       for (const issue of result.error.issues) fieldErrors[issue.path[0]] = issue.message;
       setErrors(fieldErrors);
+      // A validation problem can only come from the schedule step
+      // (preferredStudyDays, the one field with a real constraint left) --
+      // send the learner back to where they can actually fix it, instead
+      // of leaving them on step 4 looking at fields that are all fine.
+      setStep(2);
       return;
     }
     setErrors({});
@@ -122,7 +170,6 @@ export default function OnboardingPage() {
           learning_goals: data.learningGoals,
           available_minutes_per_day: data.availableMinutesPerDay,
           preferred_study_days: data.preferredStudyDays,
-          start_date: data.startDate,
           onboarding_completed_at: new Date().toISOString(),
         })
         .eq("user_id", userId),
@@ -134,25 +181,43 @@ export default function OnboardingPage() {
       return;
     }
 
-    // Auto-enroll in the published A1 course matching the chosen level.
+    // Auto-enroll in the published course matching the chosen level --
+    // falling back to the lowest-level published course available at all
+    // if there isn't one (found via this redesign's own new wizard test:
+    // only A1 exists today, so every learner who honestly picked "I know
+    // some German" and a level above A1 landed on an empty "no course"
+    // dashboard instead of actually starting). Mastery-gating means
+    // starting below your real level costs little time either way.
     const { data: level } = await supabase
       .from("cefr_levels")
       .select("id")
       .eq("code", data.currentLevel)
       .maybeSingle();
+    let course = null;
     if (level) {
-      const { data: course } = await supabase
+      const { data: matchedCourse } = await supabase
         .from("courses")
         .select("id")
         .eq("cefr_level_id", level.id)
         .eq("status", "published")
         .limit(1)
         .maybeSingle();
-      if (course) {
-        await supabase
-          .from("enrollments")
-          .upsert({ user_id: userId, course_id: course.id }, { onConflict: "user_id,course_id" });
-      }
+      course = matchedCourse;
+    }
+    if (!course) {
+      const { data: fallbackCourse } = await supabase
+        .from("courses")
+        .select("id")
+        .eq("status", "published")
+        .order("sort_order", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      course = fallbackCourse;
+    }
+    if (course) {
+      await supabase
+        .from("enrollments")
+        .upsert({ user_id: userId, course_id: course.id }, { onConflict: "user_id,course_id" });
     }
 
     await refreshProfile();
@@ -163,144 +228,260 @@ export default function OnboardingPage() {
 
   if (loading || !session) return null;
 
+  const isLastStep = step === STEPS.length - 1;
+
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
-      <h1 className="text-2xl font-bold mb-1">Set up your learning profile</h1>
-      <p className="text-muted-foreground mb-6">
-        This helps us build your daily plan. You can change all of this later in Settings.
+      <h1 className="text-2xl font-bold mb-1">Welcome to DeutschTogether</h1>
+      <p className="text-muted-foreground mb-4">
+        A few quick questions to build your plan. You can change any of this later in Settings.
       </p>
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">About you</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="displayName">Display name</Label>
-              <Input
-                id="displayName"
-                value={form.displayName}
-                onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))}
-              />
-              {errors.displayName && <p className="text-sm text-destructive">{errors.displayName}</p>}
-            </div>
-            <div className="grid grid-cols-2 gap-4">
+      <div className="mb-6 space-y-1.5">
+        <Progress value={((step + 1) / STEPS.length) * 100} aria-label={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`} />
+        <p className="text-xs text-muted-foreground">
+          Step {step + 1} of {STEPS.length}: {STEPS[step]}
+        </p>
+      </div>
+
+      <form onSubmit={handleSubmit}>
+        {step === 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">About you</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5">
               <div className="space-y-2">
-                <Label htmlFor="onboarding-current-level">Current level</Label>
-                <Select value={form.currentLevel} onValueChange={(v) => setForm((f) => ({ ...f, currentLevel: v }))}>
-                  <SelectTrigger id="onboarding-current-level"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {CEFR_LEVELS.map((l) => (
-                      <SelectItem key={l} value={l}>{l}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label htmlFor="displayName">What should we call you?</Label>
+                <Input
+                  id="displayName"
+                  value={form.displayName}
+                  onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))}
+                />
+                {errors.displayName && <p className="text-sm text-destructive">{errors.displayName}</p>}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="onboarding-target-level">Target level</Label>
-                <Select value={form.targetLevel} onValueChange={(v) => setForm((f) => ({ ...f, targetLevel: v }))}>
-                  <SelectTrigger id="onboarding-target-level"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {CEFR_LEVELS.map((l) => (
-                      <SelectItem key={l} value={l}>{l}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label>Have you studied German before?</Label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, currentLevel: "A1" }))}
+                    className={`rounded-md border px-4 py-3 text-left text-sm transition-colors ${
+                      !hasPriorExperience ? "border-primary bg-accent" : "hover:bg-accent/50"
+                    }`}
+                  >
+                    <span className="font-medium block">No, I&apos;m a complete beginner</span>
+                    <span className="text-muted-foreground text-xs">We&apos;ll start from the very basics.</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, currentLevel: hasPriorExperience ? f.currentLevel : "A2" }))}
+                    className={`rounded-md border px-4 py-3 text-left text-sm transition-colors ${
+                      hasPriorExperience ? "border-primary bg-accent" : "hover:bg-accent/50"
+                    }`}
+                  >
+                    <span className="font-medium block">Yes, I know some German</span>
+                    <span className="text-muted-foreground text-xs">We&apos;ll ask which level fits you.</span>
+                  </button>
+                </div>
+                {hasPriorExperience && (
+                  <div className="pt-1">
+                    <Label htmlFor="onboarding-current-level" className="text-xs text-muted-foreground">
+                      Which level is closest to where you are now?
+                    </Label>
+                    <Select value={form.currentLevel} onValueChange={(v) => setForm((f) => ({ ...f, currentLevel: v }))}>
+                      <SelectTrigger id="onboarding-current-level" className="mt-1"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {CEFR_LEVELS.filter((l) => l !== "A1").map((l) => (
+                          <SelectItem key={l} value={l}>{l}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      We only have a complete course for A1 so far -- you&apos;ll start there either way,
+                      and since lessons are mastery-gated, you&apos;ll move quickly through anything
+                      you already know.
+                    </p>
+                  </div>
+                )}
               </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="goals">Learning goals (comma-separated)</Label>
-              <Textarea
-                id="goals"
-                placeholder="e.g. Pass A1 exam, Speak confidently with classmates, Travel to Germany"
-                value={form.learningGoalsText}
-                onChange={(e) => setForm((f) => ({ ...f, learningGoalsText: e.target.value }))}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="onboarding-explanation-lang">Preferred explanation language</Label>
-              <Select
-                value={form.preferredExplanationLanguage}
-                onValueChange={(v) => setForm((f) => ({ ...f, preferredExplanationLanguage: v }))}
-              >
-                <SelectTrigger id="onboarding-explanation-lang"><SelectValue /></SelectTrigger>
-                <SelectContent>
+            </CardContent>
+          </Card>
+        )}
+
+        {step === 1 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Your goal</CardTitle>
+              <CardDescription>Optional, but it helps us understand what matters to you.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div className="space-y-2">
+                <Label>What brings you to German? (pick any that fit)</Label>
+                <div className="flex flex-wrap gap-2">
+                  {GOAL_OPTIONS.map((goal) => (
+                    <button
+                      key={goal}
+                      type="button"
+                      onClick={() => toggleGoal(goal)}
+                      className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${
+                        form.learningGoals.includes(goal) ? "border-primary bg-primary text-primary-foreground" : "hover:bg-accent"
+                      }`}
+                    >
+                      {goal}
+                    </button>
+                  ))}
+                </div>
+                <Input
+                  placeholder="Something else? Add it here (optional)"
+                  value={form.customGoal}
+                  onChange={(e) => setForm((f) => ({ ...f, customGoal: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>What level would you like to reach?</Label>
+                <div className="flex gap-2">
+                  {TARGET_LEVEL_OPTIONS.map((l) => (
+                    <button
+                      key={l}
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, targetLevel: l }))}
+                      className={`flex-1 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
+                        form.targetLevel === l ? "border-primary bg-accent" : "hover:bg-accent/50"
+                      }`}
+                    >
+                      {l}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Not sure? B1 (conversational everyday German) is a common first target -- you can change this anytime.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {step === 2 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Your study schedule</CardTitle>
+              <CardDescription>This just sets a starting point -- your own pace is what actually matters.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div className="space-y-2">
+                <Label>How much time can you study most days?</Label>
+                <div className="flex flex-wrap gap-2">
+                  {MINUTE_OPTIONS.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, availableMinutesPerDay: m }))}
+                      className={`rounded-md border px-4 py-2 text-sm font-medium transition-colors ${
+                        form.availableMinutesPerDay === m ? "border-primary bg-accent" : "hover:bg-accent/50"
+                      }`}
+                    >
+                      ~{m} min
+                    </button>
+                  ))}
+                </div>
+                {errors.availableMinutesPerDay && (
+                  <p className="text-sm text-destructive">{errors.availableMinutesPerDay}</p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label>Which days work best?</Label>
+                <div className="flex flex-wrap gap-3">
+                  {DAYS.map((d) => (
+                    <label key={d.value} className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={form.preferredStudyDays.includes(d.value)}
+                        onCheckedChange={() => toggleDay(d.value)}
+                      />
+                      {d.label}
+                    </label>
+                  ))}
+                </div>
+                {errors.preferredStudyDays && <p className="text-sm text-destructive">{errors.preferredStudyDays}</p>}
+                <p className="text-xs text-muted-foreground">
+                  Sun, Tue, Thu and Fri are pre-selected for the initial study group&apos;s 12:00 AM
+                  (Bangladesh time) partner sessions. Edit freely.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {step === 3 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Finishing touches</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div className="space-y-2">
+                <Label>Which language should we explain things in?</Label>
+                <div className="flex gap-2">
                   {EXPLANATION_LANGUAGES.map((l) => (
-                    <SelectItem key={l} value={l}>
+                    <button
+                      key={l}
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, preferredExplanationLanguage: l }))}
+                      className={`flex-1 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
+                        form.preferredExplanationLanguage === l ? "border-primary bg-accent" : "hover:bg-accent/50"
+                      }`}
+                    >
                       {{ en: "English", de: "Deutsch" }[l]}
-                    </SelectItem>
+                    </button>
                   ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Your study schedule</CardTitle>
-            <CardDescription>Suggested session length is 15-45 minutes a day.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="minutes">Minutes available per day</Label>
-              <Input
-                id="minutes"
-                type="number"
-                min={5}
-                max={240}
-                value={form.availableMinutesPerDay}
-                onChange={(e) => setForm((f) => ({ ...f, availableMinutesPerDay: Number(e.target.value) }))}
-              />
-              {errors.availableMinutesPerDay && (
-                <p className="text-sm text-destructive">{errors.availableMinutesPerDay}</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label>Preferred study days</Label>
-              <div className="flex flex-wrap gap-3">
-                {DAYS.map((d) => (
-                  <label key={d.value} className="flex items-center gap-2 text-sm">
-                    <Checkbox
-                      checked={form.preferredStudyDays.includes(d.value)}
-                      onCheckedChange={() => toggleDay(d.value)}
-                    />
-                    {d.label}
-                  </label>
-                ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  This only affects instructions and explanations -- German lessons are always in German.
+                </p>
               </div>
-              {errors.preferredStudyDays && <p className="text-sm text-destructive">{errors.preferredStudyDays}</p>}
-              <p className="text-xs text-muted-foreground">
-                Sun, Tue, Thu and Fri are pre-selected for the initial study group&apos;s 12:00 AM
-                (Bangladesh time) partner sessions. Edit freely.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="onboarding-timezone">Timezone (IANA)</Label>
-              <Select value={form.timezone} onValueChange={(v) => setForm((f) => ({ ...f, timezone: v }))}>
-                <SelectTrigger id="onboarding-timezone"><SelectValue /></SelectTrigger>
-                <SelectContent className="max-h-72">
+              <div className="space-y-2">
+                <Label htmlFor="onboarding-timezone">Timezone</Label>
+                <p className="text-xs text-muted-foreground">We detected this automatically -- change it if it&apos;s wrong.</p>
+                {/* A plain native <select>, not the Radix Select used elsewhere on
+                    this page -- Intl.supportedValuesOf("timeZone") returns 400+
+                    entries, and mounting that many custom SelectItem/portal nodes
+                    measurably blocked the main thread on this step's first render
+                    (worse on low-end mobile, the exact surface priority 7 of this
+                    redesign cares about). A native <select> handles hundreds of
+                    options natively and for a list this long is also the more
+                    familiar mobile picker pattern. */}
+                <select
+                  id="onboarding-timezone"
+                  value={form.timezone}
+                  onChange={(e) => setForm((f) => ({ ...f, timezone: e.target.value }))}
+                  className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
+                >
                   {timezones.map((tz) => (
-                    <SelectItem key={tz} value={tz}>{tz}</SelectItem>
+                    <option key={tz} value={tz}>{tz}</option>
                   ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="startDate">Start date</Label>
-              <Input
-                id="startDate"
-                type="date"
-                value={form.startDate}
-                onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))}
-              />
-            </div>
-          </CardContent>
-        </Card>
+                </select>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
-        <Button type="submit" className="w-full" size="lg" disabled={submitting}>
-          {submitting ? "Saving..." : "Start learning"}
-        </Button>
+        <div className="flex items-center justify-between mt-6">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => setStep((s) => Math.max(0, s - 1))}
+            disabled={step === 0}
+          >
+            <ArrowLeft className="size-4" /> Back
+          </Button>
+          {isLastStep ? (
+            <Button type="submit" size="lg" disabled={submitting}>
+              {submitting ? "Saving..." : "Start learning"}
+            </Button>
+          ) : (
+            <Button type="button" size="lg" onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}>
+              Next <ArrowRight className="size-4" />
+            </Button>
+          )}
+        </div>
       </form>
     </div>
   );

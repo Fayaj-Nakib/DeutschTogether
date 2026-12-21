@@ -11,17 +11,19 @@ import {
   getAssessmentWithQuestions,
   submitAnswer,
   finalizeAttempt,
+  getAssessmentAnswers,
 } from "@/lib/queries/assessments";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { GermanCharKeys } from "@/components/exercises/german-char-keys";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 export default function AssessmentsPage() {
@@ -122,6 +124,7 @@ function AssessmentAttempt({ assessmentId }) {
   const [attempt, setAttempt] = useState(undefined);
   const [responses, setResponses] = useState({});
   const [result, setResult] = useState(null);
+  const [answers, setAnswers] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [loadVersion, setLoadVersion] = useState(0);
 
@@ -144,6 +147,7 @@ function AssessmentAttempt({ assessmentId }) {
       if (graded) {
         setAttempt(graded);
         setResult(graded);
+        setAnswers(await getAssessmentAnswers(supabase, graded.id));
       } else {
         const att = await startOrResumeAttempt(supabase, assessmentId, user.id);
         if (active) setAttempt(att);
@@ -191,6 +195,7 @@ function AssessmentAttempt({ assessmentId }) {
       return;
     }
     setResult(finalAttempt);
+    setAnswers(await getAssessmentAnswers(supabase, finalAttempt.id));
     toast.success("Assessment submitted");
   }
 
@@ -207,13 +212,20 @@ function AssessmentAttempt({ assessmentId }) {
       <h1 className="text-2xl font-bold">{assessment.title}</h1>
 
       {result ? (
-        <Card>
-          <CardHeader><CardTitle>Result</CardTitle></CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">{result.total_score} / {result.max_score}</p>
-            <p className="text-sm text-muted-foreground">Submitted {new Date(result.submitted_at).toLocaleString()}</p>
-          </CardContent>
-        </Card>
+        <div className="space-y-4">
+          <Card>
+            <CardHeader><CardTitle>Result</CardTitle></CardHeader>
+            <CardContent>
+              <p className="text-2xl font-bold">{result.total_score} / {result.max_score}</p>
+              <p className="text-sm text-muted-foreground">Submitted {new Date(result.submitted_at).toLocaleString()}</p>
+            </CardContent>
+          </Card>
+          {answers === null ? (
+            <Skeleton className="h-32" />
+          ) : (
+            <AssessmentResultBreakdown assessment={assessment} answers={answers} showEnglish={showEnglish} />
+          )}
+        </div>
       ) : (
         <div className="space-y-4">
           {assessment.assessment_questions
@@ -260,6 +272,74 @@ function AssessmentAttempt({ assessmentId }) {
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+// Mirrors ExerciseFeedback's per-question breakdown for reading/listening
+// comprehension exercises, so a graded assessment reads the same way a
+// graded lesson does: what you answered, whether it was right, and the
+// correct answer when it wasn't -- real remediation signal, not just a
+// total score.
+function AssessmentResultBreakdown({ assessment, answers, showEnglish }) {
+  const answerByQuestion = new Map(answers.map((a) => [a.question_id, a]));
+  const questions = (assessment.assessment_questions ?? []).slice().sort((a, b) => a.sort_order - b.sort_order);
+
+  return (
+    <div className="space-y-3">
+      <h2 className="text-sm font-medium text-muted-foreground">Answer breakdown</h2>
+      {questions.map((q) => {
+        const answer = answerByQuestion.get(q.id);
+        const prompt = showEnglish && q.prompt_en ? q.prompt_en : q.prompt;
+        if (!answer) {
+          return (
+            <Alert key={q.id}>
+              <AlertDescription>
+                <p className="font-medium">{prompt}</p>
+                <p className="text-sm text-muted-foreground mt-1">Not answered.</p>
+              </AlertDescription>
+            </Alert>
+          );
+        }
+        const isAuto = answer.graded_by === "auto";
+        const isCorrect = isAuto ? Number(answer.score) >= Number(q.max_score) : null;
+        return (
+          <Alert key={q.id} variant={isAuto && !isCorrect ? "destructive" : "default"}>
+            {isAuto ? (
+              isCorrect ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />
+            ) : (
+              <CheckCircle2 className="size-4" />
+            )}
+            <AlertDescription>
+              <p className="font-medium text-foreground">{prompt}</p>
+              <p className="text-sm mt-1">
+                Your answer:{" "}
+                <strong>
+                  {q.content?.options
+                    ? (q.content.options[answer.response?.value] ?? "—")
+                    : (answer.response?.text ?? answer.response?.value ?? "—")}
+                </strong>
+              </p>
+              {isAuto ? (
+                !isCorrect && (
+                  <p className="text-sm mt-1">
+                    Correct answer:{" "}
+                    <strong>
+                      {q.content?.options
+                        ? (q.content.options[q.correct_answer?.index] ?? q.correct_answer?.accepted?.[0])
+                        : q.correct_answer?.accepted?.[0]}
+                    </strong>
+                  </p>
+                )
+              ) : (
+                <p className="text-sm mt-1">
+                  Self-scored: {answer.score}/{q.max_score} (not an automated grade)
+                </p>
+              )}
+            </AlertDescription>
+          </Alert>
+        );
+      })}
     </div>
   );
 }
