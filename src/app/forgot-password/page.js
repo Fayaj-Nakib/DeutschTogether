@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { AuthLayout } from "@/components/brand/auth-layout";
 
 export default function ForgotPasswordPage() {
   const supabase = getSupabaseBrowserClient();
@@ -46,8 +47,8 @@ export default function ForgotPasswordPage() {
 
   if (sent) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
-        <Card className="w-full max-w-md">
+      <AuthLayout eyebrow="Password reset" title="Schau in dein Postfach." blurb="Check your inbox for the reset link.">
+        <Card>
           <CardHeader>
             <CardTitle>Check your email</CardTitle>
             <CardDescription>
@@ -60,13 +61,13 @@ export default function ForgotPasswordPage() {
             </Button>
           </CardContent>
         </Card>
-      </div>
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
-      <Card className="w-full max-w-md">
+    <AuthLayout eyebrow="Password reset" title="Kein Problem." blurb="No problem -- we'll send you a link to set a new one.">
+      <Card>
         <CardHeader>
           <CardTitle>Reset your password</CardTitle>
           <CardDescription>We&apos;ll email you a link to set a new password.</CardDescription>
@@ -99,6 +100,6 @@ export default function ForgotPasswordPage() {
           </p>
         </CardContent>
       </Card>
-    </div>
+    </AuthLayout>
   );
 }

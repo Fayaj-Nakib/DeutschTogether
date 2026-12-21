@@ -1,4 +1,4 @@
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Fraunces } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/providers/auth-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
@@ -16,6 +16,18 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// Editorial display face for headings and German example sentences --
+// loaded for latin + latin-ext only (covers German umlauts/ß) and limited
+// to the weights actually used, to keep the self-hosted woff2 payload small.
+const fraunces = Fraunces({
+  variable: "--font-display",
+  subsets: ["latin", "latin-ext"],
+  weight: "variable",
+  style: ["normal", "italic"],
+  axes: ["opsz"],
+  display: "swap",
+});
+
 export const metadata = {
   title: "DeutschTogether - Learn German Together",
   description:
@@ -24,7 +36,7 @@ export const metadata = {
 };
 
 export const viewport = {
-  themeColor: "#3f6b4a",
+  themeColor: "#223A30",
 };
 
 export default function RootLayout({ children }) {
@@ -32,7 +44,7 @@ export default function RootLayout({ children }) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${fraunces.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>

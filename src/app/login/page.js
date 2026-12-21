@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { AuthLayout } from "@/components/brand/auth-layout";
 
 export default function LoginPage() {
   const supabase = getSupabaseBrowserClient();
@@ -44,8 +45,12 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
-      <Card className="w-full max-w-md">
+    <AuthLayout
+      eyebrow="Welcome back"
+      title="Schön, dich wiederzusehen."
+      blurb="Good to see you again. Pick up where you left off."
+    >
+      <Card>
         <CardHeader>
           <CardTitle>Welcome back</CardTitle>
           <CardDescription>Log in to continue your German practice.</CardDescription>
@@ -96,6 +101,6 @@ export default function LoginPage() {
           </p>
         </CardContent>
       </Card>
-    </div>
+    </AuthLayout>
   );
 }

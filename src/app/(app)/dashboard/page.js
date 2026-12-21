@@ -6,7 +6,6 @@ import { useAuth } from "@/components/providers/auth-provider";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { recommendActivity } from "@/lib/planner";
 import { loadDashboardData } from "@/lib/queries/dashboard";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -89,10 +88,11 @@ export default function DashboardPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold">Welcome back, {profile?.display_name || "learner"} 👋</h1>
-        <p className="text-muted-foreground">
+        <p className="eyebrow mb-1">Today</p>
+        <h1>Welcome back, {profile?.display_name || "learner"}</h1>
+        <p className="text-muted-foreground mt-1">
           {courseTitle ? (
             <>
               {courseTitle}
@@ -105,40 +105,31 @@ export default function DashboardPage() {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard icon={<BookOpen className="size-4" />} label="Lessons mastered" value={data.masteredLessonsCount} />
-        {data.demonstratedElsewhereCount > 0 && (
-          <StatCard
-            icon={<Sparkles className="size-4" />}
-            label="Also demonstrated"
-            value={data.demonstratedElsewhereCount}
-          />
-        )}
-        <StatCard icon={<Clock className="size-4" />} label="Study minutes (est.)" value={data.studyMinutes} />
-        <StatCard icon={<Repeat2 className="size-4" />} label="Flashcards due" value={data.dueFlashcardsCount} />
-        <StatCard icon={<Users className="size-4" />} label="Upcoming sessions" value={data.upcomingSessions.length} />
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Today&apos;s assignment</CardTitle>
-          <CardDescription>Generated from your current progress and schedule.</CardDescription>
-        </CardHeader>
-        <CardContent>
+      {/* Asymmetric bento: the recommended activity gets the dominant
+          surface (it is the one decision that matters most right now,
+          per the dashboard philosophy in the brief); the four counters
+          ride along as a compact rail rather than four identical cards
+          competing for the same attention. */}
+      <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
+        <section className="atelier-panel p-5 sm:p-7">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <h2 className="text-lg font-medium">Today&apos;s assignment</h2>
+            <span className="eyebrow">From your plan</span>
+          </div>
           {data.assignment?.lesson ? (
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mt-3">
               <div>
-                <p className="font-medium">{data.assignment.lesson.title}</p>
-                <p className="text-sm text-muted-foreground">
+                <p className="font-medium text-base">{data.assignment.lesson.title}</p>
+                <p className="text-sm text-muted-foreground mt-0.5">
                   {data.assignment.lesson.modules?.title} &middot; ~{data.assignment.lesson.estimated_minutes} min
                 </p>
-                <div className="flex gap-1 mt-2 flex-wrap">
+                <div className="flex gap-1.5 mt-2.5 flex-wrap">
                   {(data.assignment.lesson.skill_focus ?? []).map((s) => (
                     <Badge key={s} variant="secondary">{SKILL_LABELS[s] ?? s}</Badge>
                   ))}
                 </div>
               </div>
-              <Button asChild>
+              <Button asChild size="lg" className="bg-terracotta text-terracotta-foreground hover:bg-terracotta/90 shrink-0">
                 <Link href={`/learn?lesson=${data.assignment.lesson.id}`}>
                   {
                     ASSIGNMENT_BUTTON_LABEL[
@@ -151,15 +142,15 @@ export default function DashboardPage() {
               </Button>
             </div>
           ) : (
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between mt-3 gap-3">
               <p className="text-muted-foreground">No new lesson is waiting. Explore your learning path or revisit a skill.</p>
-              <Button asChild variant="outline">
+              <Button asChild variant="outline" className="shrink-0">
                 <Link href="/learn">Browse curriculum</Link>
               </Button>
             </div>
           )}
           {data.dueFlashcardsCount > 0 && (
-            <div className="mt-4 flex items-center justify-between rounded-md border bg-muted/40 px-4 py-3">
+            <div className="mt-4 flex items-center justify-between rounded-lg border border-border/80 bg-muted/40 px-4 py-3">
               <p className="text-sm">
                 <strong>{data.dueFlashcardsCount}</strong> spaced review{data.dueFlashcardsCount === 1 ? "" : "s"} due
               </p>
@@ -169,7 +160,7 @@ export default function DashboardPage() {
             </div>
           )}
           {data.assignment?.lesson && (
-            <div className="mt-4 border-t pt-4">
+            <div className="mt-5 atelier-rule pt-4">
               <p className="text-sm text-muted-foreground mb-2">How much time do you have right now?</p>
               <div className="flex flex-wrap gap-2">
                 {TIME_OPTIONS.map((m) => (
@@ -183,29 +174,43 @@ export default function DashboardPage() {
                   </Button>
                 ))}
               </div>
-              <div className="mt-4 rounded-xl bg-accent p-4 space-y-2" aria-live="polite">
-                <h2 className="font-semibold">{recommendation.title}</h2>
+              <div className="mt-4 rounded-lg bg-accent p-4 space-y-2" aria-live="polite">
+                <h3 className="font-semibold">{recommendation.title}</h3>
                 <p className="text-sm leading-relaxed">{recommendation.description}</p>
                 <Button asChild variant="outline"><Link href={recommendation.href}>{recommendation.action}</Link></Button>
               </div>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </section>
+
+        <div className="grid grid-cols-2 gap-3 content-start">
+          <StatTile icon={<BookOpen className="size-4" />} label="Lessons mastered" value={data.masteredLessonsCount} />
+          <StatTile icon={<Clock className="size-4" />} label="Study minutes (est.)" value={data.studyMinutes} />
+          <StatTile icon={<Repeat2 className="size-4" />} label="Flashcards due" value={data.dueFlashcardsCount} />
+          <StatTile icon={<Users className="size-4" />} label="Upcoming sessions" value={data.upcomingSessions.length} />
+          {data.demonstratedElsewhereCount > 0 && (
+            <StatTile
+              icon={<Sparkles className="size-4" />}
+              label="Also demonstrated"
+              value={data.demonstratedElsewhereCount}
+              className="col-span-2"
+            />
+          )}
+        </div>
+      </div>
 
       {data.remediationGrammarPatterns.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <Target className="size-4" /> Needs practice
-            </CardTitle>
-            <CardDescription>
-              Grammar patterns you keep getting wrong, already queued in your flashcard reviews.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2">
+        <section className="atelier-panel p-5 sm:p-7">
+          <div className="flex items-center gap-2 mb-1">
+            <Target className="size-4 text-terracotta" />
+            <h2 className="text-lg font-medium">Needs practice</h2>
+          </div>
+          <p className="text-sm text-muted-foreground mb-3">
+            Grammar patterns you keep getting wrong, already queued in your flashcard reviews.
+          </p>
+          <div className="space-y-0">
             {data.remediationGrammarPatterns.map(({ pattern, mistakeCount }) => (
-              <div key={pattern.id} className="flex items-center justify-between gap-3 text-sm border-b last:border-0 py-2">
+              <div key={pattern.id} className="flex items-center justify-between gap-3 text-sm atelier-rule py-2.5 first:border-t-0 first:pt-0">
                 <span>
                   <Badge variant="secondary" className="mr-2">{pattern.code}</Badge>
                   {pattern.title}
@@ -215,48 +220,44 @@ export default function DashboardPage() {
                 </span>
               </div>
             ))}
-            <Button asChild size="sm" variant="secondary" className="mt-1">
-              <Link href="/practice">Review now</Link>
-            </Button>
-          </CardContent>
-        </Card>
+          </div>
+          <Button asChild size="sm" variant="secondary" className="mt-3">
+            <Link href="/practice">Review now</Link>
+          </Button>
+        </section>
       )}
 
-      {data.competencyProgressByMode.length > 0 && (
-        <Card>
-          <CardHeader>
+      <div className="grid gap-5 lg:grid-cols-2">
+        {data.competencyProgressByMode.length > 0 && (
+          <section className="atelier-panel p-5 sm:p-7">
             <div className="flex items-center justify-between gap-2">
-              <CardTitle className="text-base">Competency progress</CardTitle>
+              <h2 className="text-base font-medium">Competency progress</h2>
               <Link href="/progress" className="text-xs text-primary hover:underline shrink-0">
                 See full breakdown
               </Link>
             </div>
-            <CardDescription>
+            <p className="text-sm text-muted-foreground mt-1 mb-3">
               {data.competencyTotals.demonstrated} of {data.competencyTotals.total} A1 can-do skills demonstrated with
               real, independent evidence (not self-assessment alone).
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {data.competencyProgressByMode.map(({ mode, label, demonstrated, total }) => (
-              <div key={mode}>
-                <div className="flex justify-between text-sm mb-1">
-                  <span>{label}</span>
-                  <span className="text-muted-foreground">{demonstrated}/{total}</span>
+            </p>
+            <div className="space-y-3">
+              {data.competencyProgressByMode.map(({ mode, label, demonstrated, total }) => (
+                <div key={mode}>
+                  <div className="flex justify-between text-sm mb-1">
+                    <span>{label}</span>
+                    <span className="text-muted-foreground">{demonstrated}/{total}</span>
+                  </div>
+                  <Progress value={(demonstrated / total) * 100} aria-label={`${label}: ${demonstrated} of ${total} demonstrated`} />
                 </div>
-                <Progress value={(demonstrated / total) * 100} aria-label={`${label}: ${demonstrated} of ${total} demonstrated`} />
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
+              ))}
+            </div>
+          </section>
+        )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Skill progress</CardTitle>
-            <CardDescription>Based on your own exercise attempts.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
+        <section className="atelier-panel p-5 sm:p-7">
+          <h2 className="text-base font-medium">Skill progress</h2>
+          <p className="text-sm text-muted-foreground mt-1 mb-3">Based on your own exercise attempts.</p>
+          <div className="space-y-3">
             {Object.entries(data.skillStats).map(([skill, stat]) => {
               const pct = stat.attempts ? Math.round((stat.correct / stat.attempts) * 100) : 0;
               return (
@@ -279,74 +280,71 @@ export default function DashboardPage() {
                 Recommended revision focus: <strong>{SKILL_LABELS[data.weakestSkill]}</strong>
               </p>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </section>
+      </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <AlertTriangle className="size-4" /> Recent mistakes to revisit
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className="atelier-panel p-5 sm:p-7">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="size-4 text-terracotta" />
+            <h2 className="text-base font-medium">Recent mistakes to revisit</h2>
+          </div>
+          <div className="mt-3">
             {data.recentMistakes.length === 0 ? (
               <p className="text-sm text-muted-foreground">No open mistakes logged. Nice work!</p>
             ) : (
               <ul className="space-y-2">
                 {data.recentMistakes.map((m) => (
-                  <li key={m.id} className="text-sm border-l-2 pl-3">
+                  <li key={m.id} className="text-sm border-l-2 border-terracotta/40 pl-3">
                     <span className="font-medium">{SKILL_LABELS[m.skill_area] ?? m.skill_area}:</span> {m.description}
                   </li>
                 ))}
               </ul>
             )}
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Upcoming partner sessions</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {data.upcomingSessions.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No sessions scheduled. <Link href="/groups" className="underline">Visit your study group</Link> to plan one.
-            </p>
-          ) : (
-            <ul className="space-y-2">
-              {data.upcomingSessions.map((s) => (
-                <li key={s.id} className="flex justify-between text-sm">
-                  <span>{s.study_groups?.name} &middot; {s.topic || "Practice session"}</span>
-                  <span className="text-muted-foreground">
-                    {new Date(s.scheduled_at).toLocaleString(undefined, {
-                      weekday: "short",
-                      month: "short",
-                      day: "numeric",
-                      hour: "numeric",
-                      minute: "2-digit",
-                    })}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+        <section className="atelier-panel p-5 sm:p-7">
+          <h2 className="text-base font-medium">Upcoming partner sessions</h2>
+          <div className="mt-3">
+            {data.upcomingSessions.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No sessions scheduled. <Link href="/groups" className="underline">Visit your study group</Link> to plan one.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {data.upcomingSessions.map((s) => (
+                  <li key={s.id} className="flex justify-between text-sm">
+                    <span>{s.study_groups?.name} &middot; {s.topic || "Practice session"}</span>
+                    <span className="text-muted-foreground">
+                      {new Date(s.scheduled_at).toLocaleString(undefined, {
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }
 
-function StatCard({ icon, label, value }) {
+function StatTile({ icon, label, value, className = "" }) {
   return (
-    <Card>
-      <CardContent className="pt-6">
-        <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
-          {icon} {label}
-        </div>
-        <p className="text-2xl font-bold">{value}</p>
-      </CardContent>
-    </Card>
+    <div className={`atelier-panel p-4 ${className}`}>
+      <div className="flex items-center gap-2 text-muted-foreground text-xs mb-1.5">
+        {icon} {label}
+      </div>
+      <p className="text-2xl font-[var(--font-display)]">{value}</p>
+    </div>
   );
 }
 

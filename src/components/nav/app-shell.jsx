@@ -30,6 +30,7 @@ import {
   Sun,
 } from "lucide-react";
 import { useTheme } from "next-themes";
+import { Logo } from "@/components/brand/logo";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -42,6 +43,17 @@ const NAV_ITEMS = [
   { href: "/progress", label: "Progress", icon: TrendingUp },
   { href: "/resources", label: "Resources", icon: Library },
   { href: "/settings", label: "Settings", icon: Settings },
+];
+
+// The four destinations a learner reaches for most often, surfaced as a
+// thumb-reach bottom bar on small screens (section 10). Everything else
+// -- including these same four -- stays reachable through the existing
+// "Open navigation" sheet, so no destination is bottom-bar-exclusive.
+const BOTTOM_NAV_ITEMS = [
+  { href: "/dashboard", label: "Today", icon: LayoutDashboard },
+  { href: "/learn", label: "Learn", icon: BookOpen },
+  { href: "/practice", label: "Practice", icon: Repeat2 },
+  { href: "/groups", label: "Groups", icon: Users },
 ];
 
 export function AppShell({ children }) {
@@ -79,7 +91,7 @@ export function AppShell({ children }) {
                 <SidebarContent items={items} pathname={pathname} onNavigate={() => setOpen(false)} />
               </SheetContent>
             </Sheet>
-            <span className="font-semibold md:hidden">DeutschTogether</span>
+            <Logo className="md:hidden" markClassName="size-5" />
           </div>
 
           <div className="flex items-center gap-2">
@@ -112,7 +124,14 @@ export function AppShell({ children }) {
           </div>
         </header>
 
-        <main id="main-content" tabIndex={-1} className="app-content flex-1 w-full max-w-6xl mx-auto p-4 md:p-8 lg:p-10 bg-background">{children}</main>
+        <main id="main-content" tabIndex={-1} className="app-content flex-1 w-full max-w-6xl mx-auto p-4 pb-24 md:p-8 md:pb-8 lg:p-10 bg-background">{children}</main>
+
+        {/* Hidden while the full nav sheet is open: otherwise "Learn" and
+            "Practice" would exist twice in the accessibility tree at once
+            (sheet + bottom bar), which is both a confusing duplicate
+            landmark for screen reader users and breaks getByRole("link")
+            lookups in tests that open the sheet before navigating. */}
+        {!open && <BottomNav pathname={pathname} onMore={() => setOpen(true)} />}
       </div>
     </div>
   );
@@ -121,8 +140,8 @@ export function AppShell({ children }) {
 function SidebarContent({ items, pathname, onNavigate }) {
   return (
     <div className="flex h-full flex-col">
-      <div className="px-5 py-4 font-semibold text-lg flex items-center gap-2">
-        <span aria-hidden>🌳</span> DeutschTogether
+      <div className="px-5 py-5">
+        <Logo markClassName="size-6" />
       </div>
       <nav className="flex-1 px-3 space-y-1">
         {items.map((item) => {
@@ -146,5 +165,49 @@ function SidebarContent({ items, pathname, onNavigate }) {
         })}
       </nav>
     </div>
+  );
+}
+
+/**
+ * Thumb-reach tab bar for small screens: the four most-used destinations
+ * plus a "More" trigger that opens the same sheet as the header's
+ * hamburger (no parallel nav implementation to keep in sync). Fixed to
+ * the viewport bottom with safe-area padding for notched/gesture-bar
+ * phones and installed-PWA mode. Hidden at md+ where the sidebar takes
+ * over.
+ */
+function BottomNav({ pathname, onMore }) {
+  return (
+    <nav
+      aria-label="Primary"
+      className="atelier-glass md:hidden fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around px-1 pt-1.5"
+      style={{ paddingBottom: "max(0.375rem, env(safe-area-inset-bottom))" }}
+    >
+      {BOTTOM_NAV_ITEMS.map((item) => {
+        const active = pathname === item.href || pathname?.startsWith(item.href + "/");
+        const Icon = item.icon;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={active ? "page" : undefined}
+            className={`flex min-w-14 flex-1 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[0.7rem] font-medium transition-colors ${
+              active ? "text-primary" : "text-muted-foreground"
+            }`}
+          >
+            <Icon className="size-5" />
+            {item.label}
+          </Link>
+        );
+      })}
+      <button
+        type="button"
+        onClick={onMore}
+        className="flex min-w-14 flex-1 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[0.7rem] font-medium text-muted-foreground"
+      >
+        <Menu className="size-5" />
+        More
+      </button>
+    </nav>
   );
 }

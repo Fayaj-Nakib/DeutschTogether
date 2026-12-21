@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
+import { AuthLayout } from "@/components/brand/auth-layout";
 
 /**
  * Landed on from the password-reset email link. The Supabase client
@@ -99,8 +100,8 @@ export default function ResetPasswordPage() {
 
   if (!ready) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
-        <Card className="w-full max-w-md">
+      <AuthLayout eyebrow="Password reset" title="Dieser Link ist abgelaufen." blurb="This link has expired -- request a fresh one.">
+        <Card>
           <CardHeader>
             <CardTitle>This link is invalid or has expired</CardTitle>
             <CardDescription>Request a new password reset link and try again.</CardDescription>
@@ -111,13 +112,13 @@ export default function ResetPasswordPage() {
             </Button>
           </CardContent>
         </Card>
-      </div>
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
-      <Card className="w-full max-w-md">
+    <AuthLayout eyebrow="Password reset" title="Fast fertig." blurb="Almost done -- choose a new password to finish.">
+      <Card>
         <CardHeader>
           <CardTitle>Set a new password</CardTitle>
           <CardDescription>Choose a new password for your account.</CardDescription>
@@ -155,6 +156,6 @@ export default function ResetPasswordPage() {
           </form>
         </CardContent>
       </Card>
-    </div>
+    </AuthLayout>
   );
 }

@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
+import { AuthLayout } from "@/components/brand/auth-layout";
 
 // Supabase's GoTrue wraps any error raised inside the handle_new_user()
 // trigger (including the private-beta invitation check in
@@ -192,8 +193,8 @@ function SignUpContent() {
 
   if (linkToken && linkState && !linkState.valid) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
-        <Card className="w-full max-w-md">
+      <AuthLayout eyebrow="Registration" title="Fast, aber nicht ganz." blurb="Almost -- this particular link needs attention first.">
+        <Card>
           <CardHeader>
             <CardTitle>This link isn&apos;t valid</CardTitle>
             <CardDescription>
@@ -209,14 +210,14 @@ function SignUpContent() {
             </Button>
           </CardContent>
         </Card>
-      </div>
+      </AuthLayout>
     );
   }
 
   if (pendingState === "confirm") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
-        <Card className="w-full max-w-md">
+      <AuthLayout eyebrow="One more step" title="Fast geschafft." blurb="Almost there -- confirm your email to start learning.">
+        <Card>
           <CardHeader>
             <CardTitle>Check your email</CardTitle>
             <CardDescription>
@@ -233,14 +234,14 @@ function SignUpContent() {
             </Button>
           </CardContent>
         </Card>
-      </div>
+      </AuthLayout>
     );
   }
 
   if (pendingState === "maybe-existing") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
-        <Card className="w-full max-w-md">
+      <AuthLayout eyebrow="One more step" title="Fast geschafft." blurb="Almost there -- check your inbox to continue.">
+        <Card>
           <CardHeader>
             <CardTitle>Check your email</CardTitle>
             <CardDescription>
@@ -257,13 +258,17 @@ function SignUpContent() {
             </Button>
           </CardContent>
         </Card>
-      </div>
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
-      <Card className="w-full max-w-md">
+    <AuthLayout
+      eyebrow="Create your account"
+      title="Willkommen bei uns."
+      blurb="Welcome. Original A1 lessons, spaced review, and private practice with people you already know."
+    >
+      <Card>
         <CardHeader>
           <CardTitle>Create your account</CardTitle>
           <CardDescription>
@@ -338,6 +343,6 @@ function SignUpContent() {
           </p>
         </CardContent>
       </Card>
-    </div>
+    </AuthLayout>
   );
 }
