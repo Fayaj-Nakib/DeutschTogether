@@ -473,11 +473,11 @@ export default function OnboardingPage() {
             <ArrowLeft className="size-4" /> Back
           </Button>
           {isLastStep ? (
-            <Button type="submit" size="lg" disabled={submitting}>
+            <Button key="submit" type="submit" size="lg" disabled={submitting}>
               {submitting ? "Saving..." : "Start learning"}
             </Button>
           ) : (
-            <Button type="button" size="lg" onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}>
+            <Button key="next" type="button" size="lg" onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}>
               Next <ArrowRight className="size-4" />
             </Button>
           )}

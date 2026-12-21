@@ -1,0 +1,38 @@
+-- Fixes a real, previously-undetected authorization gap in
+-- apply_curriculum_transition() (00041), found during this stabilization
+-- pass's explicit recheck of that migration's "execution permissions"
+-- (see docs/RELEASE_CHECKLIST.md and docs/IMPLEMENTATION_CHECKLIST.md for
+-- the full writeup).
+--
+-- 00041 ended with `revoke execute on function
+-- public.apply_curriculum_transition() from public;`, on the mistaken
+-- assumption that this was sufficient to restrict the function to
+-- postgres/service_role only. It is not: as 00016_explicit_api_grants.sql's
+-- own comment already documents, Supabase's function-level default grants
+-- EXECUTE on every new function `postgres` creates in schema public to
+-- anon, authenticated AND service_role individually, at CREATE FUNCTION
+-- time -- a separate mechanism from the vanilla Postgres "PUBLIC gets a
+-- default grant" that a bare `revoke ... from public` addresses. Every
+-- other privileged function in this codebase that must not be directly
+-- client-callable revokes from all three roles explicitly (see
+-- 00035_competency_framework.sql's `revoke ... from public, anon,
+-- authenticated` on recompute_competency_progress_for(), and
+-- 00039_information_gap_data_boundary.sql) -- 00041 simply missed this,
+-- and was never caught until this pass's rehearsal explicitly queried
+-- has_function_privilege() for each role and found anon, authenticated AND
+-- service_role could all actually invoke it via the Data API/`.rpc()`,
+-- despite the misleading comment claiming otherwise.
+--
+-- apply_curriculum_transition() is additive/idempotent and never touches a
+-- learner-owned table, so this was not an immediate data-safety
+-- catastrophe the way an unrestricted DELETE/UPDATE on learner data would
+-- have been -- but it is still a real authorization bug: it has no business
+-- being callable by any application code path at all, including a
+-- service-role-authenticated one, since its only intended invocation is a
+-- human running raw SQL once, by hand, against the hosted project
+-- (docs/DEPLOYMENT.md's documented, approval-gated procedure). Revoking
+-- from service_role too, not just anon/authenticated, enforces that: the
+-- function remains callable only by a direct, privileged Postgres
+-- connection (the `postgres` role, which bypasses grants as the owner),
+-- never through PostgREST under any API role.
+revoke execute on function public.apply_curriculum_transition() from public, anon, authenticated, service_role;

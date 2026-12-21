@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /* eslint-disable react-hooks/refs -- this file builds its test host with
  * React.createElement instead of JSX (see below), and that plain-object
  * call shape is indistinguishable, to this lint rule's static analysis,

@@ -49,4 +49,27 @@ describe.skipIf(skip)("Data export completeness", () => {
     expect(result.profiles.length).toBe(1);
     expect(result.profiles[0].id).toBe(user.userId);
   });
+
+  it("paginates long histories and exports the new educational records without another user's data", async () => {
+    const other = await createSignedInUser(admin);
+    try {
+      const rows = Array.from({ length: 1001 }, (_, i) => ({
+        user_id: user.userId, type: "admin_notice", title: `Export notice ${i}`, body: "Export fixture",
+      }));
+      const { error } = await admin.from("notifications").insert(rows);
+      expect(error).toBeNull();
+      const { error: otherError } = await admin.from("notifications").insert({
+        user_id: other.userId, type: "admin_notice", title: "Private notice", body: "Must not export",
+      });
+      expect(otherError).toBeNull();
+      const result = await exportUserData(user.client, user.userId);
+      expect(result.notifications).toHaveLength(1001);
+      expect(result.notifications.every((r) => r.user_id === user.userId)).toBe(true);
+      for (const table of ["competency_evidence", "competency_progress", "information_gap_roles", "assessment_answers", "session_feedback"]) {
+        expect(Array.isArray(result[table])).toBe(true);
+      }
+    } finally {
+      await deleteUser(admin, other.userId);
+    }
+  });
 });
