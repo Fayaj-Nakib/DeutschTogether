@@ -1960,6 +1960,84 @@ standing original-content-only and no-placeholder-content rules).
 clean; full `npm run test:e2e` re-run after the `test.slow()` fix. Nothing in this pass touched the
 hosted project.
 
+## Class-scale registration: configurable modes, reusable links, and branded auth emails (2026-12-21)
+
+Per the user's explicit request: the individual-email-invitation system (`00015_beta_invitations.sql`)
+does not scale to inviting a whole class one address at a time. `00043_registration_modes.sql`
+adds two more admin-selectable registration paths that coexist with it rather than replacing it:
+
+- `invite_only` -- today's exact behaviour, unchanged.
+- `link` (new default) -- the allow-list above, **plus** any signup carrying a valid, unexpired,
+  unrevoked, not-yet-exhausted registration-link token.
+- `open` -- no gate at all.
+
+**The allow-list is checked first, unconditionally, in every mode except `open`** -- every
+already-pending or already-accepted individual invitation, and every existing E2E/integration test
+fixture (`inviteToBeta()`, `createSignedInUser()`), keeps working completely unchanged regardless
+of which mode is active, confirmed by running the full pre-existing suite unmodified alongside the
+new tests. The real enforcement, as with the original beta gate, is entirely inside
+`handle_new_user()` -- a trigger on `auth.users`, fires in the same transaction as account
+creation, regardless of which client called `signUp()`. `registration_settings` (an admin-only
+singleton row) holds the active mode; `registration_links` holds one row per admin-generated link
+(a random token, a label, optional expiry, optional max-use count, and a `use_count` the trigger
+increments under `for update` locking, the same pattern `00015` already used for `beta_invitations`,
+so two concurrent signups one use away from a link's limit can never both succeed). Both tables are
+admin-only on every policy and grant; the two pre-authenticated reads a signup page genuinely needs
+(`get_registration_mode()`, `validate_registration_link()`) are the first functions in this
+codebase ever granted to `anon`, and are read-only, `SECURITY DEFINER`, UX pre-checks only -- never
+the actual boundary (see docs/ARCHITECTURE.md's "Who may register at all").
+
+**A real bug found and fixed during this pass, by direct `psql` testing before trusting the
+migration at all:** the first draft of `handle_new_user()`'s rewrite tested `if invite is not null`
+to decide whether a matching allow-list row existed, and that branch was never taken even for a
+row that unquestionably existed and was visible in the same transaction -- a classic SQL
+composite-row NULL-semantics gotcha (`beta_invitations` has some nullable columns, e.g. `note`,
+`accepted_at`; for a row with mixed nullness, **both** `IS NULL` and `IS NOT NULL` evaluate false).
+Fixed by testing only the negative form (`if invite is null`), matching the pattern `00015`'s
+original trigger already used. 10 direct-SQL scenarios (both branches of all three modes, token
+validity/expiry/revocation/exhaustion, the max-uses exact boundary, and all 6 new RPCs as both an
+admin and a non-admin) were run and passed before any client code was written against it.
+
+**A second real bug, found only once the automated test suite included a test that mutates the new
+global singleton row:** `registration_settings` has exactly one row, shared by the whole database
+-- the first integration test ever to change it, run alongside every other integration test file
+(which Vitest runs concurrently, each in its own worker process, against the same local database),
+intermittently left the live mode on `"open"` for the rest of the suite's run whenever its own
+cleanup step ran after another file's signup assertion already needed the default allow-list gate
+back. Reproduced twice via a full suite run (first clean, then two unrelated-looking
+`beta-invitations.test.js` failures), root-caused by direct inspection of the live
+`registration_settings` row mid-investigation, and fixed by having every test that changes the mode
+restore it immediately within its own test body (not deferred to the file's `afterAll`), shrinking
+the shared-state exposure window to a single HTTP round trip instead of the rest of the file's
+runtime. Confirmed by four consecutive clean full-suite runs afterward.
+
+**Branded auth emails:** five HTML templates (`supabase/templates/`) for confirmation, individual
+invitation, password reset, email-address change, and (mapped from "account security
+notifications," since Supabase has no literal slot for that) reauthentication, wired via
+`supabase/config.toml`. All five verified by actually triggering each one against the local stack
+and reading the real captured message back from Mailpit (not just reading the template source) --
+including, for the confirmation template specifically, a deliberate temporary
+`enable_confirmations = true` + full stack restart to exercise it, then reverted back to this
+project's established `false` default and restarted again. See docs/DEPLOYMENT.md's "Branded email
+templates and the intended sender identity" for the intended hosted-project sender identity
+(`DeutschTogether` / `noreply@deutsch.fayajnakib.com`) and why it is documented, not configured --
+no SMTP provider has been set up on the hosted project, per the user's explicit instruction not to
+assume one is.
+
+**Verification this pass:** full unit+integration suite, 185/185 (169 pre-existing + 16 new),
+across four consecutive clean runs after the race-condition fix above; full E2E suite, 76/76 on
+both `chromium-desktop` and `mobile-viewport`, run twice -- once against the dev server, once
+against the actual production static export (`npm run build` + `scripts/serve-static.mjs`), per
+AGENTS.md/docs/TESTING.md; `npm run lint` and `npm run build` both clean. One real, unrelated UI
+regression was found and fixed along the way: a 6th admin tab (`Registration`) no longer fit the
+existing `TabsList`'s `inline-flex w-fit` layout at mobile widths, and Playwright caught the actual
+consequence -- a tab's position shifting mid-click-animation made a click land on the wrong tab;
+fixed by letting the admin page's tab row wrap (`className="h-auto flex-wrap"`) instead of
+overflowing. One pre-existing, unrelated flake was also observed once (a Sonner toast caught by
+`axe-core` mid fade-out on the lesson exercise page) and confirmed non-reproducible across repeat
+runs -- noted here for honesty, not treated as a blocker, since it predates this pass and touches
+no file this pass changed.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

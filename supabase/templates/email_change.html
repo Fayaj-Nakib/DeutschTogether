@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Confirm your new DeutschTogether email address</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#f3f5f1;font-family:Helvetica,Arial,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f3f5f1;padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" style="max-width:480px;background-color:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e3e8e2;">
+            <tr>
+              <td style="background-color:#3f6b4a;padding:20px 24px;">
+                <span style="color:#ffffff;font-size:18px;font-weight:bold;letter-spacing:0.2px;">DeutschTogether</span>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:32px 24px;color:#1f2a22;font-size:15px;line-height:1.6;">
+                <h1 style="margin:0 0 16px;font-size:20px;color:#1f2a22;">Confirm your new email address</h1>
+                <p style="margin:0 0 20px;">
+                  Someone requested changing the email address on a DeutschTogether account from
+                  <strong>{{ .Email }}</strong> to <strong>{{ .NewEmail }}</strong>. Click below to
+                  confirm this change and start signing in with the new address.
+                </p>
+                <p style="text-align:center;margin:28px 0;">
+                  <a
+                    href="{{ .ConfirmationURL }}"
+                    style="background-color:#3f6b4a;color:#ffffff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block;"
+                    >Confirm new email</a
+                  >
+                </p>
+                <p style="font-size:13px;color:#5b6660;margin:0 0 4px;">
+                  If the button above doesn't work, paste this link into your browser:
+                </p>
+                <p style="font-size:13px;word-break:break-all;margin:0 0 20px;">
+                  <a href="{{ .ConfirmationURL }}" style="color:#3f6b4a;">{{ .ConfirmationURL }}</a>
+                </p>
+                <p style="font-size:13px;color:#5b6660;margin:0;">
+                  If you didn't request this change, you can safely ignore this email -- the
+                  address on the account won't change unless this link is clicked. If you think
+                  someone else has access to your account, sign in and change your password as a
+                  precaution.
+                </p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:20px 24px;background-color:#f3f5f1;font-size:12px;color:#7a847d;text-align:center;">
+                DeutschTogether &middot;
+                <a href="https://deutsch.fayajnakib.com" style="color:#3f6b4a;">deutsch.fayajnakib.com</a>
+                <br />
+                Free German practice for small classes and study groups.
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

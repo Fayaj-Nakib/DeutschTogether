@@ -123,6 +123,50 @@ This complements, not replaces, the app's own password-recovery flow already shi
 `src/app/forgot-password/page.js` / `src/app/reset-password/page.js` -- that code works
 independent of which SMTP provider actually sends the email.
 
+### Branded email templates and the intended sender identity
+
+Five branded, green-themed HTML templates live in `supabase/templates/` (`confirmation.html`,
+`invite.html`, `recovery.html`, `email_change.html`, `reauthentication.html`), wired to Supabase's
+real built-in email slots via `supabase/config.toml`'s `[auth.email.template.*]` sections. Locally
+(`npx supabase start`), these already render and are captured by Mailpit
+(`http://127.0.0.1:54324`) with no provider configured at all -- verified directly against the
+local stack for all five (each one triggered for real: a signup, an admin invite, a password
+reset, an email-address change, and GoTrue's raw `/reauthenticate` endpoint), not just read as
+HTML source.
+
+**`enable_confirmations = false` is this project's deliberate local-dev default** (so a fresh
+signup is immediately usable without clicking an email) -- the confirmation template still needs a
+restart (`npx supabase stop && npx supabase start`, not `db reset`, which only resets data, not
+the running auth service's config) to verify by hand, since `config.toml` changes don't take
+effect on a running stack until it restarts.
+
+Supabase has no literal "security notification" email slot. `reauthentication` (a short
+verification code, not a link) is the closest real, wireable one for a sensitive account action,
+so that's where "account security notifications" is mapped. **The app does not currently call
+`supabase.auth.reauthenticate()` anywhere** -- this template is prepared and will render correctly
+the instant something in the app does, but nothing today triggers it as a live "new sign-in"
+alert; building that would be a separate, unrequested feature.
+
+**Intended sender identity for the hosted project** (prepare, do not assume configured):
+
+- Sender name: `DeutschTogether`
+- Sender address: `noreply@deutsch.fayajnakib.com`
+
+Setting this on the hosted project, once a custom SMTP provider (above) is configured, is done
+under **Authentication > Emails > SMTP Settings** (sender name/address fields) in the Supabase
+dashboard -- entirely a dashboard setting, not something any file in this repo can set. The
+sender address's domain (`deutsch.fayajnakib.com`, see "Domain" section below) needs its own SPF/
+DKIM/DMARC DNS records for the chosen SMTP provider before real delivery will pass spam filters
+reliably; the provider's own setup flow generates the exact records to add. **No such DNS record
+has been created** -- this is a configuration step to do deliberately when actually enabling
+production email, not something to infer is already done.
+
+Supabase's dashboard email-template editor (where these same five templates would eventually be
+pasted for the hosted project) is reportedly gated behind having a custom SMTP provider configured
+first on a Free-plan project -- this has not been independently re-verified against the hosted
+project this pass (no SMTP provider has been set up there), so treat it as the reason to do SMTP
+setup first, not as something already confirmed blocking anyone right now.
+
 ## Step 2: apply the schema and the initial curriculum seed
 
 **On the production project, the migration half of this now happens automatically** on every

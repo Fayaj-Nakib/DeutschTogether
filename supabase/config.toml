@@ -27,6 +27,39 @@ enabled = true
 double_confirm_changes = false
 enable_confirmations = false
 
+# Branded templates (docs/DEPLOYMENT.md "Step 1b" has the full sender-
+# identity/SMTP-provider setup these need before they take effect against
+# the hosted project -- GoTrue's SMTP provider config, not this file,
+# decides whether a confirmation email even needs to go out, but once it
+# does, these control its subject/body). Locally (`npx supabase start`),
+# every one of these is already captured by Mailpit at
+# http://127.0.0.1:54324 with no provider needed. Supabase has no literal
+# "security notification" slot; reauthentication (a short verification
+# code, not a link) is the closest real, wireable one for a sensitive
+# account action, per docs/SECURITY.md -- the app itself does not yet call
+# supabase.auth.reauthenticate() anywhere, so this template is prepared and
+# will render correctly the moment something in the app does, not fired by
+# anything today.
+[auth.email.template.confirmation]
+subject = "Confirm your DeutschTogether account"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.invite]
+subject = "You're invited to DeutschTogether"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.recovery]
+subject = "Reset your DeutschTogether password"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.email_change]
+subject = "Confirm your new DeutschTogether email address"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.email.template.reauthentication]
+subject = "Your DeutschTogether verification code"
+content_path = "./supabase/templates/reauthentication.html"
+
 [storage]
 enabled = true
 file_size_limit = "10MiB"
