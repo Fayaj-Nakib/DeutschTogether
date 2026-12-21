@@ -6,7 +6,12 @@
 // connection. That tradeoff is intentional for the MVP (see docs/ROADMAP.md
 // for an offline-data-sync upgrade path) rather than something to silently
 // paper over.
-const CACHE_NAME = "deutschtogether-shell-v1";
+// v2: bumped for the brand refresh (new icons/manifest colors) -- the
+// /icons/ fetch handler below is cache-first with static (non-hashed)
+// filenames, so an already-installed PWA would otherwise keep serving the
+// old icon PNGs forever; bumping this forces the activate handler to drop
+// the stale v1 cache and recache under the new name.
+const CACHE_NAME = "deutschtogether-shell-v2";
 const SHELL_PATHS = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {

@@ -75,7 +75,13 @@
   --border: oklch(0.87 0.014 85);
   --input: oklch(0.87 0.014 85);
   --ring: oklch(0.55 0.08 152);
-  --terracotta: oklch(0.6 0.135 40);
+  /* L=0.54 (down from an initial 0.6, which axe's color-contrast rule
+     caught at 4.04:1 against --terracotta-foreground -- below the 4.5:1
+     AA minimum for normal-weight text) computed to clear 4.5:1 both as a
+     button background against --terracotta-foreground (5.22:1) and as
+     plain text on the ivory background/card (4.99:1, the .atelier-index
+     numerals' case), each with a real margin rather than a bare pass. */
+  --terracotta: oklch(0.54 0.135 40);
   --terracotta-foreground: oklch(0.99 0.01 85);
   --gold: oklch(0.76 0.1 80);
   --chart-1: oklch(0.42 0.1 152);

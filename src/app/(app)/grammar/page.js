@@ -56,11 +56,11 @@ export default function GrammarPage() {
       </div>
       <div className="grid gap-5 lg:grid-cols-2">
         {patterns.map((p) => (
-          <article key={p.id} className="rounded-2xl border bg-card p-6 space-y-4">
+          <article key={p.id} className="atelier-panel p-6 space-y-4">
             <div><p className="eyebrow">{p.code}</p><h2 className="text-xl font-semibold">{p.title}</h2></div>
             <p className="text-sm leading-relaxed text-muted-foreground">{p.description}</p>
-            <blockquote className="border-l-2 border-primary pl-4 space-y-1">
-              <p lang="de" className="font-medium">{p.example_de}</p>
+            <blockquote className="border-l-2 border-terracotta/50 pl-4 space-y-1">
+              <p lang="de" className="text-serif-de text-lg">{p.example_de}</p>
               <p className="text-sm text-muted-foreground">{p.example_en}</p>
             </blockquote>
             <Button variant="outline" disabled={saving !== null} onClick={() => schedule(p)}>

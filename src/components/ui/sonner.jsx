@@ -62,6 +62,17 @@ const Toaster = ({
           toast: "cn-toast",
         },
       }}
+      // Sonner's mobile breakpoint (<=600px) makes the toaster full-width
+      // with only a 16px bottom offset by default -- fine on its own, but
+      // this app now has two things that can sit in that same bottom band:
+      // the mobile bottom tab bar (src/components/nav/app-shell.jsx, fixed
+      // to the viewport bottom on every authenticated page) and, on short
+      // pages, an ordinary bottom-of-form action row (this is what broke
+      // tests/e2e/onboarding-wizard.spec.js's "Next" button -- Playwright's
+      // real click was blocked by the success toast's full-width hit area
+      // for the whole 4s it was visible). Lifting the toast well clear of
+      // that band fixes both, instead of special-casing either screen.
+      mobileOffset={{ bottom: "64px" }}
       {...props}
     />
   );

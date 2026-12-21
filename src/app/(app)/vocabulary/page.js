@@ -156,7 +156,7 @@ export default function VocabularyPage() {
                   <CardContent className="pt-4">
                     <div className="flex items-start justify-between">
                       <div>
-                        <p className="font-semibold">{v.article ? `${v.article} ` : ""}{v.german_word}</p>
+                        <p lang="de" className="text-serif-de text-lg">{v.article ? `${v.article} ` : ""}{v.german_word}</p>
                         <p className="text-sm text-muted-foreground">{v.english_meaning}</p>
                       </div>
                       {tab === "mine" ? (

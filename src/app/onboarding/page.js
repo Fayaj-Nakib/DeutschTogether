@@ -233,12 +233,14 @@ export default function OnboardingPage() {
 
   return (
     <div className="min-h-dvh bg-secondary/30">
-      <div className="mx-auto max-w-2xl px-4 py-10">
-        <Logo className="mb-6" />
-        <div className="page-intro mb-4">
-          <p className="eyebrow">Let&apos;s set up your plan</p>
-          <h1>Welcome to DeutschTogether</h1>
-          <p>A few quick questions to build your plan. You can change any of this later in Settings.</p>
+      <div className="mx-auto max-w-2xl px-4 py-8">
+        <div className="page-intro mb-3 flex items-start justify-between gap-4">
+          <div>
+            <p className="eyebrow">Let&apos;s set up your plan</p>
+            <h1>Welcome to DeutschTogether</h1>
+            <p>A few quick questions to build your plan. You can change any of this later in Settings.</p>
+          </div>
+          <Logo withWordmark={false} className="hidden sm:flex shrink-0 mt-1" />
         </div>
         <div className="mb-6 space-y-1.5">
         <Progress value={((step + 1) / STEPS.length) * 100} aria-label={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`} />

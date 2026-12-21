@@ -150,7 +150,9 @@ function SignUpContent() {
 
     if (data.session) {
       // Confirmations disabled (e.g. local dev) -- already signed in.
-      toast.success("Account created! Let's set up your learning profile.");
+      // No toast here: the onboarding wizard below is reached immediately
+      // and its own heading already confirms success, so a toast would
+      // only sit in the way of the first "Next" click on short viewports.
       router.push("/onboarding");
       return;
     }
