@@ -1,30 +1,61 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { getRegistrationMode, validateRegistrationLink } from "@/lib/queries/registration";
 import { signUpSchema } from "@/lib/validation/schemas";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 
 // Supabase's GoTrue wraps any error raised inside the handle_new_user()
 // trigger (including the private-beta invitation check in
-// 00015_beta_invitations.sql) into this generic message, so a real
-// database error and "you weren't invited" look identical at the HTTP
-// layer. In this codebase the trigger has exactly one way to raise during
-// a normal signup, so it's safe to treat this specific message as the
-// beta-invite rejection rather than a generic failure -- confirmed
-// empirically against the local stack (see docs/BETA_READINESS_REPORT.md).
-const BETA_REJECTION_PATTERN = /database error saving new user/i;
+// 00015_beta_invitations.sql, and the link-token checks added by
+// 00043_registration_modes.sql) into this generic message, so a real
+// database error and "you weren't invited"/"your link didn't work" look
+// identical at the HTTP layer. In this codebase the trigger has exactly
+// one way to raise during a normal signup, so it's safe to treat this
+// specific message as a registration-gate rejection rather than a generic
+// failure -- confirmed empirically against the local stack (see
+// docs/BETA_READINESS_REPORT.md). The link-specific pre-checks below
+// (getRegistrationMode/validateRegistrationLink) exist precisely so a
+// visitor sees a specific reason *before* hitting this generic wall,
+// rather than relying on parsing it further.
+const REGISTRATION_REJECTION_PATTERN = /database error saving new user/i;
+
+const LINK_INVALID_COPY = {
+  not_found: "That registration link doesn't exist. Double-check the link your class or group shared with you.",
+  revoked: "That registration link has been revoked. Ask whoever shared it for a current one.",
+  expired: "That registration link has expired. Ask whoever shared it for a current one.",
+  exhausted: "That registration link has already reached its maximum number of signups. Ask whoever shared it for a current one.",
+};
 
 export default function SignUpPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
+          <Skeleton className="h-96 w-full max-w-md" />
+        </div>
+      }
+    >
+      <SignUpContent />
+    </Suspense>
+  );
+}
+
+function SignUpContent() {
   const supabase = getSupabaseBrowserClient();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const linkToken = searchParams.get("link");
+
   const [form, setForm] = useState({ displayName: "", email: "", password: "", confirmPassword: "" });
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -35,6 +66,42 @@ export default function SignUpPage() {
   // confirmed account -- deliberately worded not to confirm or deny that.
   const [pendingState, setPendingState] = useState(null);
   const [resending, setResending] = useState(false);
+
+  // Registration-gate state, resolved before the visitor fills in
+  // anything: undefined while loading, then either a validated link
+  // ({ valid, reason, label }) or, with no `?link=` param, the admin's
+  // current mode string. A UX pre-check only (docs/ARCHITECTURE.md) --
+  // handle_new_user() re-validates everything server-side at actual
+  // signup time regardless of what this resolves to.
+  const [linkState, setLinkState] = useState(undefined);
+  const [mode, setMode] = useState(undefined);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        if (linkToken) {
+          const result = await validateRegistrationLink(supabase, linkToken);
+          if (!cancelled) setLinkState(result);
+        } else {
+          const result = await getRegistrationMode(supabase);
+          if (!cancelled) setMode(result);
+        }
+      } catch {
+        // Fails open to the plain signup form -- a transient network/RPC
+        // error here must never block a legitimate signup; the real gate
+        // (handle_new_user()) still enforces everything server-side.
+        if (!cancelled) {
+          if (linkToken) setLinkState({ valid: true, reason: "ok", label: null });
+          else setMode("invite_only");
+        }
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase, linkToken]);
 
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
@@ -59,15 +126,22 @@ export default function SignUpPage() {
     const { data, error } = await supabase.auth.signUp({
       email: result.data.email,
       password: result.data.password,
-      options: { data: { display_name: result.data.displayName } },
+      options: {
+        data: {
+          display_name: result.data.displayName,
+          ...(linkToken ? { registration_link_token: linkToken } : {}),
+        },
+      },
     });
 
     setSubmitting(false);
 
     if (error) {
       setFormError(
-        BETA_REJECTION_PATTERN.test(error.message)
-          ? "This app is in a private beta. Ask the person who invited you to send an invitation to this email address, then try again."
+        REGISTRATION_REJECTION_PATTERN.test(error.message)
+          ? linkToken
+            ? "That registration link didn't work -- it may have just expired, been revoked, or reached its use limit. Ask whoever shared it for a current one."
+            : "This app requires an invitation or a registration link to sign up. Ask the person who invited you, then try again."
           : error.message
       );
       return;
@@ -104,6 +178,39 @@ export default function SignUpPage() {
     setResending(false);
     if (error) toast.error(error.message);
     else toast.success("Confirmation email re-sent.");
+  }
+
+  const stillResolvingGate = linkToken ? linkState === undefined : mode === undefined;
+
+  if (stillResolvingGate) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
+        <Skeleton className="h-96 w-full max-w-md" />
+      </div>
+    );
+  }
+
+  if (linkToken && linkState && !linkState.valid) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
+        <Card className="w-full max-w-md">
+          <CardHeader>
+            <CardTitle>This link isn&apos;t valid</CardTitle>
+            <CardDescription>
+              {LINK_INVALID_COPY[linkState.reason] ?? LINK_INVALID_COPY.not_found}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex gap-2">
+            <Button variant="outline" className="flex-1" asChild>
+              <Link href="/login">Log in</Link>
+            </Button>
+            <Button variant="outline" className="flex-1" asChild>
+              <Link href="/signup">I have a different way in</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   if (pendingState === "confirm") {
@@ -159,7 +266,15 @@ export default function SignUpPage() {
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle>Create your account</CardTitle>
-          <CardDescription>Free, no ads, no payment details required.</CardDescription>
+          <CardDescription>
+            {linkToken && linkState?.valid
+              ? linkState.label
+                ? `Registering via the "${linkState.label}" invitation link. Free, no ads, no payment details required.`
+                : "Registering via an invitation link. Free, no ads, no payment details required."
+              : !linkToken && mode === "link"
+                ? "Free, no ads, no payment details required. Registration currently needs an invitation link or a direct invite -- ask whoever runs your class or group if you don't have one yet."
+                : "Free, no ads, no payment details required."}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>

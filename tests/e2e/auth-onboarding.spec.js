@@ -50,10 +50,13 @@ test("a confirmed user who never finished onboarding is redirected there instead
   await page.waitForURL("**/onboarding", { timeout: 15000 });
 });
 
-test("signup for an email with no beta invitation is rejected, not silently hidden", async ({ page }) => {
-  // Deliberately does NOT call inviteToBeta() first -- this is the direct
-  // UI path a real uninvited visitor would hit, proving rejection happens
-  // at the database, not just by the signup link being hard to find.
+test("signup with no invitation and no registration link is rejected, not silently hidden", async ({ page }) => {
+  // Deliberately does NOT call inviteToBeta() and visits /signup with no
+  // ?link= param -- this is the direct UI path a real visitor would hit
+  // with neither an individual invitation nor a registration link, under
+  // the default registration mode (00043_registration_modes.sql: "link"),
+  // proving rejection happens at the database, not just by the signup
+  // link being hard to find.
   const email = freshEmail("uninvited");
   await page.goto("/signup");
   await page.getByLabel("Display name").fill("Uninvited Visitor");
@@ -62,7 +65,22 @@ test("signup for an email with no beta invitation is rejected, not silently hidd
   await page.getByLabel("Confirm password").fill("Test-password-123!");
   await page.getByRole("button", { name: "Create account" }).click();
 
-  await expect(page.getByText("This app is in a private beta.", { exact: false })).toBeVisible();
+  await expect(
+    page.getByText("This app requires an invitation or a registration link to sign up.", { exact: false })
+  ).toBeVisible();
   // Never left the signup page -- no onboarding/dashboard navigation happened.
   await expect(page).toHaveURL(/\/signup$/);
+});
+
+test("signup carrying an invalid registration link shows a specific reason before the form is even shown", async ({ page }) => {
+  await page.goto("/signup?link=this-token-does-not-exist");
+  // CardTitle renders as a styled <div>, not a semantic heading (see
+  // src/components/ui/card.jsx) -- getByText, not getByRole("heading").
+  await expect(page.getByText("This link isn't valid", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("That registration link doesn't exist.", { exact: false })
+  ).toBeVisible();
+  // The button is a Button-styled <Link> (asChild), so its accessible role
+  // is "link", not "button".
+  await expect(page.getByRole("link", { name: "I have a different way in" })).toBeVisible();
 });

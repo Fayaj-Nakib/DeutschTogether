@@ -50,6 +50,47 @@ export async function revokeBetaInvitation(supabase, email) {
   return supabase.rpc("revoke_beta_invitation", { invite_email: email });
 }
 
+/**
+ * The three class-scale registration modes (supabase/migrations/
+ * 00043_registration_modes.sql): 'invite_only' (today's exact allow-list
+ * behaviour -- kept for an admin who wants to go back to it),
+ * 'link' (the default -- the allow-list still works, plus any signup
+ * carrying a valid registration link token), 'open' (no gate at all).
+ */
+export async function getAdminRegistrationMode(supabase) {
+  const { data, error } = await supabase.rpc("get_registration_mode");
+  if (error) throw error;
+  return data;
+}
+
+export async function setRegistrationMode(supabase, mode) {
+  return supabase.rpc("set_registration_mode", { new_mode: mode });
+}
+
+export async function listRegistrationLinks(supabase) {
+  const { data, error } = await supabase.rpc("list_registration_links");
+  if (error) throw error;
+  return data ?? [];
+}
+
+/**
+ * expiresAt: an ISO string or null (no expiry). maxUses: a positive
+ * integer or null (unlimited).
+ */
+export async function createRegistrationLink(supabase, label, expiresAt, maxUses) {
+  const { data, error } = await supabase.rpc("create_registration_link", {
+    link_label: label,
+    link_expires_at: expiresAt || null,
+    link_max_uses: maxUses || null,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function revokeRegistrationLink(supabase, token) {
+  return supabase.rpc("revoke_registration_link", { link_token: token });
+}
+
 export async function listCourseTree(supabase) {
   const { data, error } = await supabase
     .from("courses")

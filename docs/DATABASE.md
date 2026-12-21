@@ -49,6 +49,10 @@ user_blocks, reports (abuse handling)
 
 assessments -> assessment_questions
             -> assessment_attempts -> assessment_answers
+
+beta_invitations (individual email allow-list, 00015)
+registration_settings (singleton: active registration_mode, 00043)
+registration_links (admin-generated reusable signup links, 00043)
 ```
 
 ## Row Level Security
@@ -68,6 +72,17 @@ Every table has RLS enabled. The pattern, consistently:
   let a token-guesser enumerate groups. Instead `get_invitation_preview()` and
   `accept_group_invitation()` (SECURITY DEFINER RPCs) resolve a token server-side and return only
   what's needed to render an accept/decline screen.
+- **Registration gate** (`00043_registration_modes.sql`): `registration_settings` (one row,
+  `id boolean primary key default true check (id)`) and `registration_links` are admin-only on
+  every column -- `anon` has no table grant on either. A pre-authenticated signup page still needs
+  to read the active mode and validate a link token before the visitor has any session at all, so
+  `get_registration_mode()` and `validate_registration_link()` are the first two functions in this
+  codebase granted to `anon` (the rest of this file's functions are `authenticated`-only); both are
+  `SECURITY DEFINER`, read-only, and return nothing beyond a mode string or a token's validity/
+  label. The actual gate is enforced inside `handle_new_user()` itself (same trigger `00015`
+  already used for the individual-invitation allow-list, which this migration extends rather than
+  replaces -- see its own header comment), so hiding or disabling the signup page's pre-checks
+  changes nothing about whether a signup is actually accepted.
 
 Full policy-by-policy reasoning and the authorization test results are in docs/SECURITY.md.
 

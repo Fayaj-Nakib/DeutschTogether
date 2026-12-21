@@ -20,6 +20,11 @@ import {
   listBetaInvitations,
   sendBetaInvitation,
   revokeBetaInvitation,
+  getAdminRegistrationMode,
+  setRegistrationMode,
+  listRegistrationLinks,
+  createRegistrationLink,
+  revokeRegistrationLink,
 } from "@/lib/queries/admin";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -50,14 +55,23 @@ export default function AdminPage() {
         <p className="text-muted-foreground">Content publishing, reports, resources, and anonymised usage metrics.</p>
       </div>
       <Tabs defaultValue="overview">
-        <TabsList>
+        {/* A 6th tab (Registration, 00043_registration_modes.sql) no longer
+            fits on one line at mobile widths with the default inline-flex,
+            w-fit TabsList (src/components/ui/tabs.jsx) -- it silently
+            overflowed/auto-scrolled instead of wrapping, and Playwright
+            caught a real consequence: a tab's position shifting mid-click
+            animation made a click land on the wrong tab. Wrapping keeps
+            every tab visible and reachable without horizontal scrolling. */}
+        <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="registration">Registration</TabsTrigger>
           <TabsTrigger value="invitations">Invitations</TabsTrigger>
           <TabsTrigger value="content">Content</TabsTrigger>
           <TabsTrigger value="reports">Reports</TabsTrigger>
           <TabsTrigger value="resources">Resources</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" className="mt-4"><Overview /></TabsContent>
+        <TabsContent value="registration" className="mt-4"><Registration /></TabsContent>
         <TabsContent value="invitations" className="mt-4"><Invitations /></TabsContent>
         <TabsContent value="content" className="mt-4"><ContentManager /></TabsContent>
         <TabsContent value="reports" className="mt-4"><Reports /></TabsContent>
@@ -94,6 +108,223 @@ function Overview() {
           </CardContent>
         </Card>
       ))}
+    </div>
+  );
+}
+
+// Three admin-configurable registration modes (supabase/migrations/
+// 00043_registration_modes.sql), for classes/groups too large to invite
+// one email at a time: invite_only (today's allow-list, below, unchanged),
+// link (the default -- the allow-list still works, plus any signup
+// carrying a valid link token), open (no gate at all). The individual
+// allow-list in the Invitations tab keeps working no matter which mode is
+// selected here.
+const MODE_LABELS = {
+  invite_only: "Invite-only (individual email invitations)",
+  link: "Registration links (default)",
+  open: "Open to the public",
+};
+
+function Registration() {
+  const supabase = getSupabaseBrowserClient();
+  const [label, setLabel] = useState("");
+  const [expiresAt, setExpiresAt] = useState("");
+  const [maxUses, setMaxUses] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [modeSaving, setModeSaving] = useState(false);
+
+  const {
+    data: mode,
+    error: modeError,
+    reload: reloadMode,
+  } = useAsyncData(() => getAdminRegistrationMode(supabase), []);
+
+  const {
+    data: links,
+    error: linksError,
+    reload: reloadLinks,
+  } = useAsyncData(() => listRegistrationLinks(supabase), []);
+
+  async function handleModeChange(newMode) {
+    setModeSaving(true);
+    const { error } = await setRegistrationMode(supabase, newMode);
+    setModeSaving(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(`Registration mode set to "${MODE_LABELS[newMode]}".`);
+    reloadMode();
+  }
+
+  async function handleCreateLink(e) {
+    e.preventDefault();
+    if (!label.trim()) return;
+    setCreating(true);
+    try {
+      await createRegistrationLink(
+        supabase,
+        label,
+        expiresAt ? new Date(expiresAt).toISOString() : null,
+        maxUses ? Number(maxUses) : null
+      );
+      toast.success("Registration link created.");
+      setLabel("");
+      setExpiresAt("");
+      setMaxUses("");
+      reloadLinks();
+    } catch (err) {
+      toast.error(err.message || "Could not create the registration link.");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleCopyLink(token) {
+    const link = `${window.location.origin}/signup?link=${token}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success("Registration link copied.");
+    } catch {
+      toast.error("Could not copy to clipboard. The link is " + link);
+    }
+  }
+
+  async function handleRevokeLink(token) {
+    const { error } = await revokeRegistrationLink(supabase, token);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success("Registration link revoked.");
+    reloadLinks();
+  }
+
+  if (modeError) return <ErrorState message={`Could not load registration mode: ${modeError}`} onRetry={reloadMode} />;
+  if (linksError) return <ErrorState message={`Could not load registration links: ${linksError}`} onRetry={reloadLinks} />;
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Registration mode</CardTitle>
+          <CardDescription>
+            Controls how a brand-new learner may create an account. Changing this never affects
+            an existing account, a pending/accepted individual invitation, or an existing
+            registration link&apos;s own validity -- it only changes what a *new* signup, with no
+            link and no individual invitation, is allowed to do.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {mode === undefined ? (
+            <Skeleton className="h-10 w-full max-w-sm" />
+          ) : (
+            <Select value={mode} onValueChange={handleModeChange} disabled={modeSaving}>
+              <SelectTrigger aria-label="Registration mode" className="w-full max-w-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(MODE_LABELS).map(([value, text]) => (
+                  <SelectItem key={value} value={value}>
+                    {text}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Registration links</CardTitle>
+          <CardDescription>
+            Share one link with an entire class or group -- each person registers, verifies their
+            own email, and completes onboarding independently. Set an expiry date, a maximum
+            number of signups, both, or neither (unlimited, no expiry). A link still works for
+            new signups even while the mode above is set to something else, as long as it&apos;s
+            not expired, revoked, or at its use limit, and the signup includes the link.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleCreateLink} className="flex flex-wrap gap-2">
+            <Input
+              aria-label="Link label"
+              placeholder="Label (e.g. Fall 2026 German A1 class)"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              className="min-w-56 flex-1"
+            />
+            <Input
+              aria-label="Expires on"
+              type="date"
+              value={expiresAt}
+              onChange={(e) => setExpiresAt(e.target.value)}
+              className="w-40"
+            />
+            <Input
+              aria-label="Maximum signups"
+              type="number"
+              min="1"
+              placeholder="Max signups"
+              value={maxUses}
+              onChange={(e) => setMaxUses(e.target.value)}
+              className="w-32"
+            />
+            <Button type="submit" disabled={creating}>
+              <Plus className="size-4" /> {creating ? "Creating..." : "Create link"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      {links === undefined ? (
+        <Skeleton className="h-48" />
+      ) : links.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No registration links yet.</p>
+      ) : (
+        <div className="space-y-2">
+          {links.map((link) => {
+            const expired = link.expires_at && new Date(link.expires_at) <= new Date();
+            const exhausted = link.max_uses != null && link.use_count >= link.max_uses;
+            const effectivelyActive = link.status === "active" && !expired && !exhausted;
+            return (
+              <Card key={link.id}>
+                <CardContent className="pt-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-medium">{link.label}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {link.use_count} {link.max_uses != null ? `/ ${link.max_uses}` : ""} signup
+                      {link.use_count === 1 && link.max_uses == null ? "" : "s"}
+                      {link.expires_at && <> &middot; expires {new Date(link.expires_at).toLocaleDateString()}</>}
+                      {" "}&middot; created {new Date(link.created_at).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      variant={
+                        effectivelyActive ? "secondary" : link.status === "revoked" ? "outline" : "destructive"
+                      }
+                    >
+                      {link.status === "revoked" ? "revoked" : expired ? "expired" : exhausted ? "exhausted" : "active"}
+                    </Badge>
+                    {effectivelyActive && (
+                      <Button size="sm" variant="ghost" onClick={() => handleCopyLink(link.token)}>
+                        <Copy className="size-3" /> Copy link
+                      </Button>
+                    )}
+                    {link.status === "active" && (
+                      <Button size="sm" variant="ghost" onClick={() => handleRevokeLink(link.token)}>
+                        Revoke
+                      </Button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

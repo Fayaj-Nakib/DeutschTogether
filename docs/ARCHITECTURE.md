@@ -40,6 +40,16 @@ site is built.
   docs/SECURITY.md). The frontend never "trusts" its own checks for access control -- the
   database is the actual enforcement point. UI-level guards exist only for UX (don't show a
   signed-out user the dashboard), not as a security boundary.
+- **Who may register at all** is the same pattern applied to signup itself
+  (`supabase/migrations/00015_beta_invitations.sql`, extended by `00043_registration_modes.sql`):
+  `handle_new_user()`, a trigger on `auth.users`, decides inside the same transaction as the
+  account's creation, regardless of which client called `signUp()`. The admin-configurable
+  registration mode (individual invitations / reusable links / open) and the allow-list it
+  coexists with are both re-read there, not trusted from anything the signup page sent except the
+  one opaque link token itself (which the trigger independently validates against
+  `registration_links`). `/signup`'s own `getRegistrationMode()`/`validateRegistrationLink()` calls
+  exist only so a visitor sees an honest, specific reason before filling in a form -- same
+  never-the-real-boundary caveat as every other client-side guard in this app.
 - **Privileged operations** that an RLS policy cannot safely express as "the current user may do
   this" -- namely deleting a whole account -- are a Supabase Edge Function
   (`supabase/functions/delete-account`) that verifies the caller's own JWT, then uses the
