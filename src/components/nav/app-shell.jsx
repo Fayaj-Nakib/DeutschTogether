@@ -61,7 +61,7 @@ export function AppShell({ children }) {
   const { profile, isAdmin, signOut } = useAuth();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
 
   const items = isAdmin ? [...NAV_ITEMS, { href: "/admin", label: "Admin", icon: ShieldCheck }] : NAV_ITEMS;
 
@@ -99,7 +99,7 @@ export function AppShell({ children }) {
               variant="ghost"
               size="icon"
               aria-label="Toggle dark mode"
-              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
             >
               <Sun className="size-5 dark:hidden" />
               <Moon className="size-5 hidden dark:block" />
@@ -124,7 +124,7 @@ export function AppShell({ children }) {
           </div>
         </header>
 
-        <main id="main-content" tabIndex={-1} className="app-content flex-1 w-full max-w-6xl mx-auto p-4 pb-24 md:p-8 md:pb-8 lg:p-10 bg-background">{children}</main>
+        <main id="main-content" tabIndex={-1} className="app-content flex-1 w-full max-w-6xl mx-auto p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:p-8 md:pb-8 lg:p-10 bg-background">{children}</main>
 
         {/* Hidden while the full nav sheet is open: otherwise "Learn" and
             "Practice" would exist twice in the accessibility tree at once
@@ -151,6 +151,7 @@ function SidebarContent({ items, pathname, onNavigate }) {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               onClick={onNavigate}
               className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
                 active

@@ -255,7 +255,7 @@ export default function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1>Settings</h1>
+      <div><p className="eyebrow mb-1">Your account</p><h1>Settings</h1></div>
 
       <Card>
         <CardHeader><CardTitle className="text-base">Profile</CardTitle></CardHeader>
@@ -440,7 +440,7 @@ export default function SettingsPage() {
           <CardTitle className="text-base">Your data</CardTitle>
           <CardDescription>Export everything you&apos;ve stored, or permanently delete your account.</CardDescription>
         </CardHeader>
-        <CardContent className="flex gap-2">
+        <CardContent className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={handleExport}>Export my data (JSON)</Button>
           <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
             <Button variant="destructive" onClick={() => setDeleteOpen(true)}>Delete my account</Button>
@@ -453,7 +453,8 @@ export default function SettingsPage() {
                   your data first.
                 </CardDescription>
               </DialogHeader>
-              <Input placeholder='Type "DELETE" to confirm' value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} />
+              <Label htmlFor="delete-confirmation">Type DELETE to confirm</Label>
+              <Input id="delete-confirmation" placeholder='Type "DELETE" to confirm' value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} />
               <DialogFooter>
                 <Button variant="destructive" disabled={deleteConfirm !== "DELETE"} onClick={handleDelete}>
                   Permanently delete

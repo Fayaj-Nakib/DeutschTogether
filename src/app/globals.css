@@ -104,6 +104,7 @@
   h1, h2, h3 { text-wrap: balance; }
   p { text-wrap: pretty; }
   button, a, input, select, textarea { touch-action: manipulation; }
+  p, h1, h2, h3 { overflow-wrap: anywhere; }
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 }
 
@@ -151,7 +152,7 @@
 }
 
 @media (pointer: coarse) {
-  [data-slot="button"], [data-slot="select-trigger"], input:not([type="checkbox"]), select { min-height: 44px; }
+  button, [data-slot="button"], [data-slot="select-trigger"], input:not([type="checkbox"]), select { min-height: 44px; }
 }
 
 @keyframes card-reveal {

@@ -4,6 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { mkdirSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { signUpAndOnboard, freshEmail, adminTestClient, promoteToAdminByEmail } from "../tests/e2e/helpers.js";
+import { completeSayingHelloLessonCorrectly } from "../tests/e2e/lesson-flows.js";
 
 const stage = process.argv[2] || "final";
 if (!["baseline", "final"].includes(stage)) throw new Error("Use baseline or final");
@@ -63,14 +64,86 @@ try {
   if (stage === "final") {
     for (const width of [320, 360, 390, 430, 768, 1024, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
-      for (const route of ["dashboard", "lesson", "settings", "admin"]) {
+      for (const theme of ["light", "dark"]) {
+      await page.evaluate((theme) => localStorage.setItem("theme", theme), theme);
+      for (const route of routes) {
         await page.goto(route === "lesson" ? lessonURL : `/${route}`);
         await page.locator("main h1").waitFor();
-        report.checks.push({ route, width, theme: "dark", overflow: await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1) });
+        report.checks.push({ route, width, theme, overflow: await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1) });
+      }
       }
     }
     await page.emulateMedia({ reducedMotion: "reduce" });
     report.reducedMotion = await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+    async function captureState(route) {
+      await page.evaluate(() => document.fonts.ready);
+      const width = page.viewportSize().width;
+      const theme = await page.evaluate(() => document.documentElement.classList.contains("dark") ? "dark" : "light");
+      const violations = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze()).violations.map(({ id, impact, nodes }) => ({ id, impact, nodes: nodes.map((n) => ({ target: n.target, summary: n.failureSummary })) }));
+      report.checks.push({ route, width, theme, overflow: await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), violations });
+      await page.screenshot({ path: `${directory}/${route}-${width}-${theme}.png`, fullPage: true });
+    }
+    // Each interaction-state capture is independent evidence (its own
+    // screenshot + axe scan); a single flaky step (e.g. a slow click
+    // somewhere mid-sequence) must not sacrifice every capture after it,
+    // nor the public-page sweep and perf sampling that follow this block.
+    try {
+      for (const [width, theme] of [[390, "dark"], [1440, "light"]]) {
+        await page.setViewportSize({ width, height: 1000 });
+        await page.evaluate((theme) => localStorage.setItem("theme", theme), theme);
+        await page.goto("/onboarding");
+        await page.locator("h1").waitFor();
+        for (let step = 1; step <= 4; step++) {
+          await captureState(`onboarding-step-${step}`);
+          if (step < 4) await page.getByRole("button", { name: "Next", exact: true }).click();
+        }
+        await page.goto("/admin");
+        for (const tab of ["Registration", "Invitations", "Content", "Reports", "Resources"]) {
+          await page.getByRole("tab", { name: tab, exact: true }).click();
+          await captureState(`admin-${tab.toLowerCase()}`);
+        }
+        await page.goto("/settings");
+        await page.getByRole("button", { name: "Delete my account" }).click();
+        await captureState("account-delete-dialog");
+        await page.keyboard.press("Escape");
+        await page.goto("/groups");
+        await page.getByRole("button", { name: "New group" }).click();
+        await captureState("group-create-dialog");
+        await page.keyboard.press("Escape");
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(lessonURL);
+      await completeSayingHelloLessonCorrectly(page);
+      await page.getByRole("button", { name: "Finish lesson" }).click();
+      await page.getByText("Mastered", { exact: true }).waitFor();
+      await captureState("lesson-results");
+      await page.getByRole("button", { name: "Retry lesson" }).click();
+      await page.getByRole("button", { name: "Continue" }).first().click();
+      await page.getByRole("button", { name: "Continue" }).first().click();
+      await page.getByRole("button", { name: "Got it" }).click();
+      const choice = page.locator('[data-slot="card"]').filter({ hasText: 'Wie sagt man "Hello"' });
+      await choice.getByRole("radio").last().click();
+      await choice.getByRole("button", { name: "Submit" }).click();
+      await page.getByText("Not quite.", { exact: true }).waitFor();
+      await choice.scrollIntoViewIfNeeded();
+      await captureState("lesson-incorrect-feedback");
+      await page.goto("/practice?minutes=2");
+      await page.getByRole("button", { name: "Reveal answer" }).click();
+      await captureState("practice-revealed");
+      await page.getByRole("button", { name: "Good", exact: true }).click();
+      await page.getByRole("heading", { name: "Reviewed 1 card!" }).waitFor();
+      await captureState("practice-results");
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      for (const route of ["dashboard", "lesson", "settings"]) {
+        await page.goto(route === "lesson" ? lessonURL : `/${route}`);
+        await page.locator("main h1").waitFor();
+        await page.evaluate(() => document.documentElement.style.fontSize = "200%");
+        await captureState(`${route}-text-200pct`);
+      }
+    } catch (interactionError) {
+      report.interactionStateError = String(interactionError?.stack || interactionError);
+      console.error("Interaction-state capture failed partway through -- continuing to the public-page sweep and perf sampling with whatever was captured.", interactionError);
+    }
   }
   await context.close();
   for (const width of [390, 1440]) {
@@ -101,7 +174,13 @@ try {
       });
       await perfPage.goto(route);
       await perfPage.locator("h1").waitFor();
-      if (route === "/dashboard") await perfPage.getByRole("link", { name: "Start lesson", exact: true }).waitFor();
+      // Not "Start lesson" specifically: by the time perf sampling runs,
+      // this audit account has already completed/retried a lesson in the
+      // interaction-state section above, so the assignment CTA's label
+      // depends on lesson status (ASSIGNMENT_BUTTON_LABEL in dashboard/
+      // page.js) -- "Today's assignment" is the one heading that always
+      // renders regardless of that status.
+      if (route === "/dashboard") await perfPage.getByRole("heading", { name: "Today's assignment" }).waitFor();
       await perfPage.evaluate(() => document.fonts.ready);
       report.performance.push({ route, sample, ...(await perfPage.evaluate(() => ({ ...window.auditMetrics, readyMs: performance.now(), transferBytes: performance.getEntriesByType("resource").reduce((n, r) => n + r.transferSize, 0), domNodes: document.querySelectorAll("*").length }))) });
       await perfContext.close();

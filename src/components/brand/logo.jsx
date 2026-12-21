@@ -29,7 +29,7 @@ export function LogoMark({ className }) {
 export function Logo({ className = "", markClassName = "size-6", withWordmark = true }) {
   return (
     <span className={`inline-flex items-center gap-2 ${className}`}>
-      <LogoMark className={`${markClassName} text-primary shrink-0`} />
+      <LogoMark className={`${markClassName} shrink-0`} />
       {withWordmark && (
         <span className="font-[var(--font-display)] text-lg font-medium tracking-tight">
           DeutschTogether

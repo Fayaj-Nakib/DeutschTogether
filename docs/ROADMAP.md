@@ -52,10 +52,15 @@ content (docs/CURRICULUM.md's recommendation, repeated at every content-authorin
 
 Roughly in order of value for a small private beta, not in order of effort:
 
-- **Push/email notifications** for upcoming partner sessions and due flashcard reviews
-  (`notifications` table already exists and is populated for in-app display; there is no delivery
-  mechanism beyond the in-app list yet, intentionally, since any notification-sending service is
-  either paid or requires its own account setup the brief says not to do unprompted).
+- **Push/email/in-app notifications** for upcoming partner sessions and due flashcard reviews
+  (a `notifications` table with RLS already exists -- invitation/session_reminder/assignment_ready/
+  review_due/group_update/admin_notice types -- but, confirmed by grep across `src` and
+  `supabase/migrations` 2026-12-21, nothing anywhere inserts into it and no UI reads from it; the
+  one hit in `src/lib/queries/account.js` is just the table's name in the account-data-export/
+  deletion list. Deliberately not built out this session: a permanently-empty list is not a
+  feature, and wiring only one side -- e.g. a UI with nothing to populate it, or vice versa -- would
+  be exactly the "nonfunctional interface" the brief says not to introduce. Needs both a delivery/
+  population mechanism *and* an in-app list, as one piece of work, not two separate ones).
 - **Richer admin content authoring** (see limitation 3 above).
 - **A proper offline queue** (see limitation 2 above).
 - **Exercise-grading Edge Function** (see limitation 1 above), if this app is ever used somewhere

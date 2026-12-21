@@ -51,6 +51,7 @@ export default function AdminPage() {
   return (
     <div className="space-y-6">
       <div>
+        <p className="eyebrow mb-1">Operate the platform</p>
         <h1>Admin</h1>
         <p className="text-muted-foreground">Content publishing, reports, resources, and anonymised usage metrics.</p>
       </div>
@@ -739,7 +740,7 @@ function Resources() {
         {resources.map((r) => (
           <div key={r.id} className="flex items-center justify-between text-sm border-b py-2">
             <span>{r.title} <span className="text-muted-foreground">({r.provider})</span></span>
-            <Button size="icon" variant="ghost" onClick={() => handleDelete(r.id)}><Trash2 className="size-4" /></Button>
+            <Button size="icon" variant="ghost" aria-label={`Delete resource: ${r.title}`} onClick={() => handleDelete(r.id)}><Trash2 className="size-4" /></Button>
           </div>
         ))}
       </div>

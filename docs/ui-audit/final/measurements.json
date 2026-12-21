@@ -1,0 +1,1859 @@
+{
+  "stage": "final",
+  "capturedAt": "2026-12-21T17:58:28.390Z",
+  "checks": [
+    {
+      "route": "dashboard",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "lesson",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "learn",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "practice",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "vocabulary",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "grammar",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "groups",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "assessments",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "progress",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "resources",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "settings",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "admin",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "dashboard",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "lesson",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "learn",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "practice",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "vocabulary",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "grammar",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "groups",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "assessments",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "progress",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "resources",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "settings",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "admin",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "dashboard",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "lesson",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "learn",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "practice",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "vocabulary",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "grammar",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "groups",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "assessments",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "progress",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "resources",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "settings",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "admin",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "dashboard",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "lesson",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "learn",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "practice",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "vocabulary",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "grammar",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "groups",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "assessments",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "progress",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "resources",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "settings",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "admin",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "dashboard",
+      "width": 320,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 320,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 320,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 320,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 320,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 320,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 320,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 320,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 320,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 320,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 320,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 320,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "dashboard",
+      "width": 320,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 320,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 320,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 320,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 320,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 320,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 320,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 320,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 320,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 320,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 320,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 320,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "dashboard",
+      "width": 360,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 360,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 360,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 360,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 360,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 360,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 360,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 360,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 360,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 360,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 360,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 360,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "dashboard",
+      "width": 360,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 360,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 360,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 360,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 360,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 360,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 360,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 360,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 360,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 360,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 360,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 360,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "dashboard",
+      "width": 390,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 390,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 390,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 390,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 390,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 390,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 390,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 390,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 390,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 390,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 390,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 390,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "dashboard",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "dashboard",
+      "width": 430,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 430,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 430,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 430,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 430,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 430,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 430,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 430,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 430,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 430,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 430,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 430,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "dashboard",
+      "width": 430,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 430,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 430,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 430,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 430,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 430,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 430,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 430,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 430,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 430,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 430,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 430,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "dashboard",
+      "width": 768,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 768,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 768,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 768,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 768,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 768,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 768,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 768,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 768,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 768,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 768,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 768,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "dashboard",
+      "width": 768,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 768,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 768,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 768,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 768,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 768,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 768,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 768,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 768,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 768,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 768,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 768,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "dashboard",
+      "width": 1024,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 1024,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 1024,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 1024,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 1024,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 1024,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 1024,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 1024,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 1024,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 1024,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 1024,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 1024,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "dashboard",
+      "width": 1024,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 1024,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 1024,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 1024,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 1024,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 1024,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 1024,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 1024,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 1024,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 1024,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 1024,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 1024,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "dashboard",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "dashboard",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "dashboard",
+      "width": 1920,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 1920,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 1920,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 1920,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 1920,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 1920,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 1920,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 1920,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 1920,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 1920,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 1920,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 1920,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "route": "dashboard",
+      "width": 1920,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "lesson",
+      "width": 1920,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "learn",
+      "width": 1920,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "practice",
+      "width": 1920,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "vocabulary",
+      "width": 1920,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "grammar",
+      "width": 1920,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "groups",
+      "width": 1920,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "assessments",
+      "width": 1920,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "progress",
+      "width": 1920,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "resources",
+      "width": 1920,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "settings",
+      "width": 1920,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "admin",
+      "width": 1920,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "route": "onboarding-step-1",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "onboarding-step-2",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "onboarding-step-3",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "onboarding-step-4",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "admin-registration",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "admin-invitations",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "admin-content",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "admin-reports",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "admin-resources",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "account-delete-dialog",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "group-create-dialog",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "onboarding-step-1",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "onboarding-step-2",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "onboarding-step-3",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "onboarding-step-4",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "admin-registration",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "admin-invitations",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "admin-content",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "admin-reports",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "admin-resources",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "account-delete-dialog",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "group-create-dialog",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "lesson-results",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/login",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/signup",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/forgot-password",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/reset-password",
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/login",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/signup",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/forgot-password",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/reset-password",
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/login",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/signup",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/forgot-password",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/reset-password",
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/login",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/signup",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/forgot-password",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "route": "/reset-password",
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    }
+  ],
+  "performance": [
+    {
+      "route": "/",
+      "sample": 0,
+      "lcp": 276,
+      "cls": 0,
+      "readyMs": 654,
+      "transferBytes": 1313292,
+      "domNodes": 127
+    },
+    {
+      "route": "/",
+      "sample": 1,
+      "lcp": 332,
+      "cls": 0,
+      "readyMs": 923.6999999284744,
+      "transferBytes": 1313292,
+      "domNodes": 127
+    },
+    {
+      "route": "/",
+      "sample": 2,
+      "lcp": 448,
+      "cls": 0,
+      "readyMs": 930.1000000238419,
+      "transferBytes": 1313292,
+      "domNodes": 127
+    },
+    {
+      "route": "/dashboard",
+      "sample": 0,
+      "lcp": 2236,
+      "cls": 0,
+      "readyMs": 2311.5999999046326,
+      "transferBytes": 1713541,
+      "domNodes": 361
+    },
+    {
+      "route": "/dashboard",
+      "sample": 1,
+      "lcp": 4568,
+      "cls": 0,
+      "readyMs": 4704.800000071526,
+      "transferBytes": 1713541,
+      "domNodes": 361
+    },
+    {
+      "route": "/dashboard",
+      "sample": 2,
+      "lcp": 3916,
+      "cls": 0,
+      "readyMs": 4029.1999999284744,
+      "transferBytes": 1713541,
+      "domNodes": 361
+    }
+  ],
+  "assets": {
+    "js": 1656214,
+    "css": 105269,
+    "woff2": 467928,
+    "ico": 15086
+  },
+  "reducedMotion": true,
+  "interactionStateError": "locator.waitFor: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByText('Not quite.', { exact: true }) to be visible\u001b[22m\n\n    at L:\\FAYAJ\\DeutschTogether\\scripts\\audit-ui.mjs:127:59"
+}

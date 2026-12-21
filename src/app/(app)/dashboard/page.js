@@ -9,6 +9,7 @@ import { loadDashboardData } from "@/lib/queries/dashboard";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/error-state";
 import { Progress } from "@/components/ui/progress";
 import { BookOpen, Repeat2, Users, Clock, AlertTriangle, Sparkles, Target } from "lucide-react";
 import { getLessonDisplayStatus, LESSON_DISPLAY_STATUS } from "@/lib/lesson-status";
@@ -45,6 +46,7 @@ export default function DashboardPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [retry, setRetry] = useState(0);
   const [overrideMinutes, setOverrideMinutes] = useState(null);
   const availableMinutes = overrideMinutes ?? readStoredAvailableMinutes(user?.id);
 
@@ -60,6 +62,7 @@ export default function DashboardPage() {
     let active = true;
     (async () => {
       setLoading(true);
+      setError(null);
       try {
         const d = await loadDashboardData(supabase, user.id, profile?.timezone || "UTC");
         if (active) setData(d);
@@ -73,10 +76,10 @@ export default function DashboardPage() {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]);
+  }, [user?.id, retry]);
 
   if (loading) return <DashboardSkeleton />;
-  if (error) return <p className="text-destructive">Could not load your dashboard: {error}</p>;
+  if (error) return <ErrorState message={`Could not load your dashboard: ${error}`} onRetry={() => setRetry((value) => value + 1)} />;
   if (!data) return null;
 
   const levelLabel = data.enrollment?.courses?.cefr_levels?.code;
@@ -112,6 +115,15 @@ export default function DashboardPage() {
           competing for the same attention. */}
       <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
         <section className="atelier-panel p-5 sm:p-7">
+          <div className="mb-5 space-y-3" aria-live="polite" aria-atomic="true">
+            <p className="eyebrow">Recommended now</p>
+            <h2 className="text-2xl">{recommendation.title}</h2>
+            <p className="text-sm leading-relaxed text-muted-foreground">{recommendation.description}</p>
+            <Button asChild size="lg" className="bg-terracotta text-terracotta-foreground hover:bg-terracotta/90">
+              <Link href={recommendation.href}>{recommendation.action}</Link>
+            </Button>
+          </div>
+          <div className="atelier-rule pt-4">
           <div className="flex items-center justify-between gap-2 mb-1">
             <h2 className="text-lg font-medium">Today&apos;s assignment</h2>
             <span className="eyebrow">From your plan</span>
@@ -129,7 +141,7 @@ export default function DashboardPage() {
                   ))}
                 </div>
               </div>
-              <Button asChild size="lg" className="bg-terracotta text-terracotta-foreground hover:bg-terracotta/90 shrink-0">
+              <Button asChild variant="outline" className="shrink-0">
                 <Link href={`/learn?lesson=${data.assignment.lesson.id}`}>
                   {
                     ASSIGNMENT_BUTTON_LABEL[
@@ -142,13 +154,14 @@ export default function DashboardPage() {
               </Button>
             </div>
           ) : (
-            <div className="flex items-center justify-between mt-3 gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between mt-3 gap-3">
               <p className="text-muted-foreground">No new lesson is waiting. Explore your learning path or revisit a skill.</p>
               <Button asChild variant="outline" className="shrink-0">
                 <Link href="/learn">Browse curriculum</Link>
               </Button>
             </div>
           )}
+          </div>
           {data.dueFlashcardsCount > 0 && (
             <div className="mt-4 flex items-center justify-between rounded-lg border border-border/80 bg-muted/40 px-4 py-3">
               <p className="text-sm">
@@ -159,8 +172,7 @@ export default function DashboardPage() {
               </Button>
             </div>
           )}
-          {data.assignment?.lesson && (
-            <div className="mt-5 atelier-rule pt-4">
+            <div className="mt-5 atelier-rule pt-4" role="group" aria-label="Available study time">
               <p className="text-sm text-muted-foreground mb-2">How much time do you have right now?</p>
               <div className="flex flex-wrap gap-2">
                 {TIME_OPTIONS.map((m) => (
@@ -168,19 +180,14 @@ export default function DashboardPage() {
                     key={m}
                     size="sm"
                     variant={effectiveAvailableMinutes === m ? "default" : "outline"}
+                    aria-pressed={effectiveAvailableMinutes === m}
                     onClick={() => chooseAvailableMinutes(m)}
                   >
                     ~{m} min
                   </Button>
                 ))}
               </div>
-              <div className="mt-4 rounded-lg bg-accent p-4 space-y-2" aria-live="polite">
-                <h3 className="font-semibold">{recommendation.title}</h3>
-                <p className="text-sm leading-relaxed">{recommendation.description}</p>
-                <Button asChild variant="outline"><Link href={recommendation.href}>{recommendation.action}</Link></Button>
-              </div>
             </div>
-          )}
         </section>
 
         <div className="grid grid-cols-2 gap-3 content-start">

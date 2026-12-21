@@ -232,7 +232,7 @@ export default function OnboardingPage() {
   const isLastStep = step === STEPS.length - 1;
 
   return (
-    <div className="min-h-dvh bg-secondary/30">
+    <main className="min-h-dvh bg-secondary/30">
       <div className="mx-auto max-w-2xl px-4 py-8">
         <div className="page-intro mb-3 flex items-start justify-between gap-4">
           <div>
@@ -270,6 +270,7 @@ export default function OnboardingPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"
+                    aria-pressed={!hasPriorExperience}
                     onClick={() => setForm((f) => ({ ...f, currentLevel: "A1" }))}
                     className={`rounded-md border px-4 py-3 text-left text-sm transition-colors ${
                       !hasPriorExperience ? "border-primary bg-accent" : "hover:bg-accent/50"
@@ -280,6 +281,7 @@ export default function OnboardingPage() {
                   </button>
                   <button
                     type="button"
+                    aria-pressed={hasPriorExperience}
                     onClick={() => setForm((f) => ({ ...f, currentLevel: hasPriorExperience ? f.currentLevel : "A2" }))}
                     className={`rounded-md border px-4 py-3 text-left text-sm transition-colors ${
                       hasPriorExperience ? "border-primary bg-accent" : "hover:bg-accent/50"
@@ -328,6 +330,7 @@ export default function OnboardingPage() {
                     <button
                       key={goal}
                       type="button"
+                      aria-pressed={form.learningGoals.includes(goal)}
                       onClick={() => toggleGoal(goal)}
                       className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${
                         form.learningGoals.includes(goal) ? "border-primary bg-primary text-primary-foreground" : "hover:bg-accent"
@@ -350,6 +353,7 @@ export default function OnboardingPage() {
                     <button
                       key={l}
                       type="button"
+                      aria-pressed={form.targetLevel === l}
                       onClick={() => setForm((f) => ({ ...f, targetLevel: l }))}
                       className={`flex-1 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
                         form.targetLevel === l ? "border-primary bg-accent" : "hover:bg-accent/50"
@@ -381,6 +385,7 @@ export default function OnboardingPage() {
                     <button
                       key={m}
                       type="button"
+                      aria-pressed={form.availableMinutesPerDay === m}
                       onClick={() => setForm((f) => ({ ...f, availableMinutesPerDay: m }))}
                       className={`rounded-md border px-4 py-2 text-sm font-medium transition-colors ${
                         form.availableMinutesPerDay === m ? "border-primary bg-accent" : "hover:bg-accent/50"
@@ -430,6 +435,7 @@ export default function OnboardingPage() {
                     <button
                       key={l}
                       type="button"
+                      aria-pressed={form.preferredExplanationLanguage === l}
                       onClick={() => setForm((f) => ({ ...f, preferredExplanationLanguage: l }))}
                       className={`flex-1 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
                         form.preferredExplanationLanguage === l ? "border-primary bg-accent" : "hover:bg-accent/50"
@@ -490,6 +496,6 @@ export default function OnboardingPage() {
         </div>
       </form>
       </div>
-    </div>
+    </main>
   );
 }

@@ -160,7 +160,7 @@ export default function VocabularyPage() {
                         <p className="text-sm text-muted-foreground">{v.english_meaning}</p>
                       </div>
                       {tab === "mine" ? (
-                        <Button size="icon" variant="ghost" onClick={() => handleDelete(v.id)}>
+                        <Button size="icon" variant="ghost" aria-label={`Delete word: ${v.german_word}`} onClick={() => handleDelete(v.id)}>
                           <Trash2 className="size-4" />
                         </Button>
                       ) : (

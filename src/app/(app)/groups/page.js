@@ -277,7 +277,7 @@ function GroupDetail({ groupId }) {
               {latestInviteUrl && (
                 <div className="mt-3 flex items-center gap-2 rounded-md border bg-muted/40 p-2 text-xs">
                   <span className="truncate flex-1">{latestInviteUrl}</span>
-                  <Button size="icon" variant="ghost" onClick={() => copyInvite(latestInviteUrl)}><Copy className="size-3.5" /></Button>
+                  <Button size="icon" variant="ghost" aria-label="Copy invite link" onClick={() => copyInvite(latestInviteUrl)}><Copy className="size-3.5" /></Button>
                 </div>
               )}
               <p className="text-xs text-muted-foreground mt-2">Links expire in 7 days and can only be used once.</p>
@@ -290,7 +290,7 @@ function GroupDetail({ groupId }) {
               <Avatar className="size-7"><AvatarFallback>{(m.profiles?.display_name || "?")[0]}</AvatarFallback></Avatar>
               {m.profiles?.display_name}
               <Badge variant="outline">{m.role}</Badge>
-              {m.user_id !== user.id && <ReportBlockMenu userId={m.user_id} groupId={groupId} />}
+              {m.user_id !== user.id && <ReportBlockMenu userId={m.user_id} groupId={groupId} userName={m.profiles?.display_name} />}
             </div>
           ))}
           {invitations.filter((i) => i.status === "pending").length > 0 && (
@@ -510,7 +510,7 @@ function PartnerAssessmentDialog({ sessionId, partners, supabase }) {
   );
 }
 
-function ReportBlockMenu({ userId, groupId }) {
+function ReportBlockMenu({ userId, groupId, userName }) {
   const { user } = useAuth();
   const supabase = getSupabaseBrowserClient();
   const [open, setOpen] = useState(false);
@@ -539,7 +539,7 @@ function ReportBlockMenu({ userId, groupId }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="icon" variant="ghost" className="ml-auto size-6"><Flag className="size-3.5" /></Button>
+        <Button size="icon" variant="ghost" className="ml-auto size-6" aria-label={`Report or block ${userName || "this member"}`}><Flag className="size-3.5" /></Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader><DialogTitle>Report or block</DialogTitle></DialogHeader>
