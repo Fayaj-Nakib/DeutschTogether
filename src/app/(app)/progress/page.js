@@ -118,7 +118,7 @@ export default function ProgressPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Your progress</h1>
+      <div><p className="eyebrow mb-1">Evidence, not guesses</p><h1>Your progress</h1></div>
 
       <Card>
         <CardHeader><CardTitle className="text-base">Competencies (CEFR A1 can-dos)</CardTitle></CardHeader>

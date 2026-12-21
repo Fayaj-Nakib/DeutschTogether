@@ -90,7 +90,7 @@ export default function VocabularyPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <div className="page-intro"><p className="eyebrow">Words you can use</p><h1 className="text-2xl font-bold">Vocabulary</h1>
+        <div className="page-intro"><p className="eyebrow">Words you can use</p><h1>Vocabulary</h1>
           <p>Collect words in context, then retrieve them from memory in Practice.</p></div>
         {tab === "mine" && (
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

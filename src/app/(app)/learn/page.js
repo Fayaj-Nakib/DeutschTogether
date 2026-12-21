@@ -72,11 +72,11 @@ function CurriculumBrowser() {
     <div className="space-y-6">
       <div className="page-intro">
         <p className="eyebrow">Your A1 learning path</p>
-        <h1 className="text-2xl font-bold">{tree.course?.title}</h1>
+        <h1>{tree.course?.title}</h1>
         <p className="text-muted-foreground">{tree.course?.cefr_levels?.title}</p>
         <p>Build useful skills one conversation at a time. Each unit moves from examples to supported practice and an independent task. Your evidence determines the next step; there are no weekly deadlines.</p>
       </div>
-      <div className="flex flex-wrap gap-3 text-sm rounded-xl bg-secondary p-4" aria-label="Learning path status guide">
+      <div className="flex flex-wrap gap-3 text-sm atelier-panel bg-secondary/50 p-4" aria-label="Learning path status guide">
         <span className="flex gap-2 items-center"><Circle className="size-4" /> Not started</span>
         <span className="flex gap-2 items-center"><CircleDot className="size-4" /> In progress</span>
         <span className="flex gap-2 items-center"><CircleAlert className="size-4" /> Needs practice</span>
@@ -93,11 +93,11 @@ function CurriculumBrowser() {
           }).length;
 
           return (
-            <Card key={m.id} className="border-l-4 border-l-primary/40 shadow-none">
+            <Card key={m.id} className="border-l-4 border-l-terracotta/50 shadow-none">
               <CardHeader>
                 <div className="flex items-center justify-between gap-2">
                   <CardTitle className="text-base">
-                    <span className="text-muted-foreground font-normal mr-1.5">Unit {idx + 1}</span>
+                    <span className="atelier-index mr-2"><span className="sr-only">Unit </span>{String(idx + 1).padStart(2, "0")}</span>
                     {m.title}
                   </CardTitle>
                   {m.status === "planned" && <Badge variant="outline">Planned</Badge>}
@@ -183,7 +183,7 @@ function CourseEnrollment({ onEnrolled }) {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold">Choose a course</h1>
+        <h1>Choose a course</h1>
         <p className="text-muted-foreground">Pick a course to start learning. You can change this later.</p>
       </div>
       <div className="space-y-3">
@@ -486,7 +486,7 @@ function LessonDetail({ lessonId }) {
       </Button>
 
       <div>
-        <h1 className="text-2xl font-bold">{lesson.title}</h1>
+        <h1>{lesson.title}</h1>
         <p className="text-muted-foreground">{lesson.description}</p>
         <p className="mt-3 text-sm text-muted-foreground">About {lesson.estimated_minutes ?? 20} minutes · Answers save as you go. You can pause and return at any time.</p>
       </div>

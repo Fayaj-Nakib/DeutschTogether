@@ -148,6 +148,11 @@
   [data-slot="button"], [data-slot="select-trigger"], input:not([type="checkbox"]), select { min-height: 44px; }
 }
 
+@keyframes card-reveal {
+  from { opacity: 0; transform: scale(0.97) rotateX(6deg); }
+  to { opacity: 1; transform: scale(1) rotateX(0deg); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

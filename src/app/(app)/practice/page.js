@@ -9,9 +9,9 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { loadDueFlashcards, reviewFlashcard } from "@/lib/queries/vocabulary";
 import { COMPETENCY_MODE_LABEL } from "@/lib/queries/competencies";
 import { getWeakGrammarPatterns, RECURRING_MISTAKE_THRESHOLD } from "@/lib/queries/grammar";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
 import { SpeakButton } from "@/components/exercises/speak-button";
@@ -105,29 +105,38 @@ function PracticeSession() {
   const vocab = card.vocabulary;
   const competency = card.competencies;
   const grammarPattern = card.grammar_patterns;
+  const sessionTotal = reviewedCount + queue.length;
 
   return (
-    <div className="mx-auto max-w-lg space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">
-          {grammarPattern ? "Grammar review" : competency ? "Review" : "Vocabulary review"}
-        </h1>
-        <span className="text-sm text-muted-foreground">{queue.length} remaining</span>
+    <div className="mx-auto max-w-lg space-y-5">
+      <div>
+        <div className="flex items-center justify-between mb-2">
+          <p className="eyebrow">{grammarPattern ? "Grammar review" : competency ? "Review" : "Vocabulary review"}</p>
+          <span className="text-sm text-muted-foreground tabular-nums">{queue.length} remaining</span>
+        </div>
+        <Progress value={(reviewedCount / sessionTotal) * 100} aria-label={`${reviewedCount} of ${sessionTotal} reviewed this session`} />
       </div>
 
-      <Card className="min-h-56 flex items-center justify-center cursor-pointer select-none" onClick={() => setFlipped((f) => !f)}>
-        <CardContent className="pt-6 text-center space-y-3">
+      <div
+        className="atelier-panel min-h-64 flex items-center justify-center cursor-pointer select-none p-8"
+        onClick={() => setFlipped((f) => !f)}
+      >
+        {/* key={flipped} re-mounts the face on every flip, so the CSS
+            animation below replays each time instead of only on first
+            paint; prefers-reduced-motion is handled globally (globals.css
+            forces all animation/transition durations to ~0 there). */}
+        <div key={flipped ? "back" : "front"} className="text-center space-y-3 animate-[card-reveal_0.28s_ease-out]">
           {grammarPattern ? (
             !flipped ? (
               <>
                 <Badge variant="outline">Grammar pattern</Badge>
-                <p className="text-xl font-bold">{grammarPattern.title}</p>
+                <p className="text-xl font-medium font-[var(--font-display)]">{grammarPattern.title}</p>
                 <p className="text-xs text-muted-foreground pt-2">Tap to see the rule and an example.</p>
               </>
             ) : (
               <>
                 <p className="text-sm">{grammarPattern.description}</p>
-                <p className="text-base italic">{grammarPattern.example_de}</p>
+                <p className="text-serif-de text-lg text-primary">{grammarPattern.example_de}</p>
                 <p className="text-sm text-muted-foreground">{grammarPattern.example_en}</p>
               </>
             )
@@ -135,7 +144,7 @@ function PracticeSession() {
             !flipped ? (
               <>
                 <Badge variant="outline">{COMPETENCY_MODE_LABEL[competency.mode] ?? competency.mode}</Badge>
-                <p className="text-xl font-bold">{competency.title}</p>
+                <p className="text-xl font-medium font-[var(--font-display)]">{competency.title}</p>
                 <p className="text-xs text-muted-foreground pt-2">
                   Tap to see the can-do statement, then try it again from memory.
                 </p>
@@ -148,7 +157,7 @@ function PracticeSession() {
             )
           ) : !flipped ? (
             <>
-              <p className="text-3xl font-bold">
+              <p className="text-serif-de text-3xl text-primary">
                 {vocab.article ? `${vocab.article} ` : ""}{vocab.german_word}
               </p>
               {vocab.plural_form && <p className="text-sm text-muted-foreground">Plural: {vocab.plural_form}</p>}
@@ -159,7 +168,7 @@ function PracticeSession() {
             </>
           ) : (
             <>
-              <p className="text-2xl font-bold">{vocab.english_meaning}</p>
+              <p className="text-2xl font-medium font-[var(--font-display)]">{vocab.english_meaning}</p>
               {vocab.example_sentence_de && (
                 <p className="text-sm italic text-muted-foreground">{vocab.example_sentence_de}</p>
               )}
@@ -168,8 +177,8 @@ function PracticeSession() {
               )}
             </>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       <Button variant="outline" className="w-full" onClick={() => setFlipped((f) => !f)} aria-pressed={flipped}>
         {flipped ? "Show prompt" : "Reveal answer"}

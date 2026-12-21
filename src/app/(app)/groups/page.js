@@ -139,7 +139,7 @@ function GroupList() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Study groups</h1>
+        <div><p className="eyebrow mb-1">Collaborative learning</p><h1>Study groups</h1></div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild><Button size="sm"><Plus className="size-4" /> New group</Button></DialogTrigger>
           <DialogContent>
@@ -254,7 +254,7 @@ function GroupDetail({ groupId }) {
 
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-2xl font-bold">{group.name}</h1>
+          <h1>{group.name}</h1>
           {group.description && <p className="text-muted-foreground">{group.description}</p>}
         </div>
         <Button variant="outline" size="sm" onClick={handleLeave}><LogOut className="size-4" /> Leave</Button>

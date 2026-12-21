@@ -20,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Progress } from "@/components/ui/progress";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
+import { Logo } from "@/components/brand/logo";
 
 const DAYS = [
   { value: 0, label: "Sun" },
@@ -231,12 +232,15 @@ export default function OnboardingPage() {
   const isLastStep = step === STEPS.length - 1;
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-10">
-      <h1 className="text-2xl font-bold mb-1">Welcome to DeutschTogether</h1>
-      <p className="text-muted-foreground mb-4">
-        A few quick questions to build your plan. You can change any of this later in Settings.
-      </p>
-      <div className="mb-6 space-y-1.5">
+    <div className="min-h-dvh bg-secondary/30">
+      <div className="mx-auto max-w-2xl px-4 py-10">
+        <Logo className="mb-6" />
+        <div className="page-intro mb-4">
+          <p className="eyebrow">Let&apos;s set up your plan</p>
+          <h1>Welcome to DeutschTogether</h1>
+          <p>A few quick questions to build your plan. You can change any of this later in Settings.</p>
+        </div>
+        <div className="mb-6 space-y-1.5">
         <Progress value={((step + 1) / STEPS.length) * 100} aria-label={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`} />
         <p className="text-xs text-muted-foreground">
           Step {step + 1} of {STEPS.length}: {STEPS[step]}
@@ -483,6 +487,7 @@ export default function OnboardingPage() {
           )}
         </div>
       </form>
+      </div>
     </div>
   );
 }

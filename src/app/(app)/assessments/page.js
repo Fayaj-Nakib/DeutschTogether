@@ -65,8 +65,9 @@ function AssessmentList() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold">Assessments</h1>
-        <p className="text-muted-foreground">
+        <p className="eyebrow mb-1">Measure what you can do</p>
+        <h1>Assessments</h1>
+        <p className="text-muted-foreground mt-1">
           Scoring weights: Speaking 30 &middot; Listening 20 &middot; Reading 15 &middot; Writing 15 &middot;
           Grammar 10 &middot; Vocabulary 10.
         </p>
@@ -209,7 +210,7 @@ function AssessmentAttempt({ assessmentId }) {
       <Button variant="ghost" size="sm" className="-ml-2" onClick={() => router.push("/assessments")}>
         <ArrowLeft className="size-4" /> Back
       </Button>
-      <h1 className="text-2xl font-bold">{assessment.title}</h1>
+      <h1>{assessment.title}</h1>
 
       {result ? (
         <div className="space-y-4">

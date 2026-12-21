@@ -32,7 +32,7 @@ export default function ResourcesPage() {
     <div className="space-y-6">
       <div className="page-intro">
         <p className="eyebrow">Explore beyond your lesson</p>
-        <h1 className="text-2xl font-bold">Resource library</h1>
+        <h1>Resource library</h1>
         <p className="text-muted-foreground">
           Curated links to legitimate, mostly free external German-learning resources. We link to
           these providers&apos; own sites rather than reproducing their material.
