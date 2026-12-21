@@ -2,6 +2,14 @@ import { test, expect } from "@playwright/test";
 import { signUpAndOnboard, freshEmail, openNavIfMobile } from "./helpers";
 
 test("completing a lesson's vocabulary exercise queues flashcards for review", async ({ page }) => {
+  // Queuing the flashcard after "Got it" is a real async write that must
+  // land before /practice's query can show it as due; this occasionally
+  // needs longer than the 5s default under normal system load (seen once
+  // in a full-suite run, not reproduced in 3 isolated re-runs) -- the same
+  // documented environmental latency class as lesson-completion.spec.js
+  // and accessibility.spec.js's own test.slow() calls, not a correctness
+  // bug in the queuing itself.
+  test.slow();
   const email = freshEmail("lesson");
   await signUpAndOnboard(page, { displayName: "Lesson Tester", email });
 

@@ -263,6 +263,23 @@ union all
 select * from exercise_attempts where exercise_id not in (select id from exercises);
 ```
 
+**Execution-permission note (found 2026-12-21, fixed by migration `00042`):** `00041`'s own
+`revoke execute on function public.apply_curriculum_transition() from public;` does **not**
+actually restrict who can call it. Supabase grants `EXECUTE` on every new `public`-schema function
+to `anon`, `authenticated` and `service_role` individually at creation time, which is a separate
+mechanism from the standard Postgres `PUBLIC` grant that `revoke ... from public` undoes -- so
+without a further fix, any signed-in (or even anonymous) client could have called this
+curriculum-mutating function directly via `.rpc('apply_curriculum_transition')`, bypassing the
+"only a human running raw SQL, once, by hand" model this section describes. Confirmed directly via
+`select has_function_privilege('anon', 'public.apply_curriculum_transition()', 'execute')` (and the
+same for `authenticated`/`service_role`) returning `true` against a database with only `00041`
+applied. `supabase/migrations/00042_curriculum_transition_execute_hardening.sql` adds the missing
+`revoke execute ... from public, anon, authenticated, service_role`, matching the pattern already
+used elsewhere in this codebase (`00035`, `00039`). **`00042` must be pushed (`supabase db push
+--remote`) before, or together with, `00041`** -- pushing `00041` alone, even briefly, leaves this
+gap open on the hosted project; re-verified after the fix that only `postgres` (superuser) can
+still execute the function.
+
 A confirmed-safe local rehearsal of exactly this (not merely claimed -- run this session): reset a
 local database, then run a disposable script that reverts it to a faithful pre-redesign shape
 (drops the competency/grammar-pattern framework and the week-17 unit entirely, re-merges each
@@ -280,10 +297,14 @@ moved to "Part 2" now correctly showed that lesson's new id, keyed throughout by
 `exercise_id`; the flashcard's vocabulary row was untouched. Calling the function a second time
 against the already-transitioned database produced byte-identical counts (confirming
 re-application safety), and calling it against a database with no A1 course at all (a genuinely
-fresh database, before `seed.sql` runs) logged a notice and returned without error. The full local
-test suite (`npx supabase db reset && npm run test`, 159/159) and `npm run build` were re-verified
-clean after adding the migration; the migration was deliberately **not** run against the hosted
-project itself anywhere in this process, per this task's own constraint.
+fresh database, before `seed.sql` runs) logged a notice and returned without error. This rehearsal
+was repeated independently on 2026-12-21 (fixture rebuilt from scratch, via a real signed-in user
+and the real `complete_lesson` RPC rather than raw SQL for the learner-owned rows) specifically to
+verify the `00042` permission fix didn't change any of the above -- same row counts, same
+preservation, same idempotency, confirmed again. The full local test suite (`npx supabase db reset
+&& npm run test`, 169/169 as of 2026-12-21) and `npm run build` were re-verified clean after adding
+both migrations; neither was run against the hosted project itself anywhere in this process, per
+this task's own constraint.
 
 ## Step 3: deploy the Edge Function
 

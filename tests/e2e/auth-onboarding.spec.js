@@ -9,7 +9,12 @@ test("signup -> onboarding -> dashboard shows a real assignment", async ({ page 
   await expect(page.getByText("Welcome back, Playwright Learner", { exact: false })).toBeVisible();
   // The daily planner should have picked the first published A1 lesson.
   await expect(page.getByText("Today's assignment")).toBeVisible();
-  await expect(page.getByText("Saying hello and introducing yourself")).toBeVisible();
+  // exact: true -- the card also renders a description sentence ("Spend 30
+  // minutes on Saying hello and introducing yourself...") that contains the
+  // lesson title as a substring, so the default substring match resolves to
+  // both elements and fails Playwright's strict mode. The title itself is
+  // still asserted exactly, not loosened to "some matching text exists".
+  await expect(page.getByText("Saying hello and introducing yourself", { exact: true })).toBeVisible();
 });
 
 test("login with wrong password is rejected", async ({ page }) => {

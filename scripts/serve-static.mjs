@@ -23,7 +23,7 @@
 // (this is a static multi-page export, not a client-routed SPA that needs a
 // catch-all rewrite).
 import { createServer } from "node:http";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -54,6 +54,40 @@ const CONTENT_TYPES = {
   ".map": "application/json; charset=utf-8",
 };
 
+// Next's client router prefetches an RSC "flight" payload for soft
+// (client-side) navigations using a flat, dot-encoded file name, e.g. it
+// requests /dashboard/__next.!KGFwcCk.dashboard.__PAGE__.txt -- but the
+// static export actually writes that payload nested under a directory,
+// e.g. out/dashboard/__next.!KGFwcCk/dashboard/__PAGE__.txt (a route-group
+// segment like "!KGFwcCk" gets its own directory level on disk that the
+// flat request path just dot-joins instead of slash-joins; a route
+// outside any group, e.g. /login, instead nests one level less:
+// out/login/__next.login/__PAGE__.txt). Serving a 404 here makes Next's
+// router silently fall back to a full hard navigation, which produces
+// exactly the "element was detached from the DOM" flakiness this server
+// exists to rule out. Rather than reverse-engineer Next's internal name
+// encoding, just search the route's own output directory for the real
+// nested file once a flat lookup misses -- every route has exactly one
+// file with each such basename under its `__next.*` subtree.
+function findNestedPayload(dir, filename) {
+  if (!existsSync(dir)) return null;
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isFile() && entry.name === filename) return full;
+    if (entry.isDirectory()) {
+      const nested = findNestedPayload(full, filename);
+      if (nested) return nested;
+    }
+  }
+  return null;
+}
+
 function resolveFile(urlPath) {
   // Strip query string/hash -- the app's own client-side code reads
   // location.search; the static server only needs the path.
@@ -71,6 +105,17 @@ function resolveFile(urlPath) {
   const withoutTrailingSlash = p.endsWith("/") ? p.slice(0, -1) : p;
   const asHtml = path.join(outDir, `${withoutTrailingSlash}.html`);
   if (existsSync(asHtml) && statSync(asHtml).isFile()) return asHtml;
+
+  const segments = withoutTrailingSlash.split("/").filter(Boolean);
+  const last = segments[segments.length - 1] || "";
+  if (last.startsWith("__next.") && last.endsWith(".txt")) {
+    const routeDir = path.join(outDir, ...segments.slice(0, -1));
+    const relativeRouteDir = path.relative(outDir, routeDir);
+    if (relativeRouteDir.startsWith("..") || path.isAbsolute(relativeRouteDir)) return null;
+    const marker = last.slice("__next.".length, -".txt".length).split(".").pop();
+    const found = findNestedPayload(routeDir, `${marker}.txt`);
+    if (found) return found;
+  }
 
   return null;
 }

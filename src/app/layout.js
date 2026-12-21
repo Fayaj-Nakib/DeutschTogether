@@ -19,7 +19,7 @@ const geistMono = Geist_Mono({
 export const metadata = {
   title: "DeutschTogether - Learn German Together",
   description:
-    "A free, non-commercial German learning app for individual study and small private study groups, from A1 to B2.",
+    "Learn German A1 through original lessons, spaced vocabulary and grammar review, and private partner practice. Free and self-paced.",
   manifest: "/manifest.webmanifest",
 };
 
@@ -39,7 +39,19 @@ export default function RootLayout({ children }) {
           <AuthProvider>
             <TooltipProvider>
               {children}
-              <Toaster richColors position="top-center" />
+              {/* bottom-center, not top-center: sonner's own mobile media
+                  query forces the toast element to full viewport width
+                  below 600px, which made a top-center toast visually and
+                  functionally cover the header's "Account menu" button on
+                  the mobile-viewport E2E project -- a real interaction bug
+                  a mobile user hitting "Change password" then immediately
+                  reaching for the account menu would also hit, not just a
+                  test artifact (confirmed via Playwright's own actionability
+                  trace: the toast's <li> element was reported as
+                  "intercepting pointer events" over the button). Nothing in
+                  this app anchors UI to the bottom of the viewport, so this
+                  has no equivalent collision there. */}
+              <Toaster position="bottom-center" />
               <ServiceWorkerRegister />
             </TooltipProvider>
           </AuthProvider>

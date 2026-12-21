@@ -1825,6 +1825,44 @@ identical counts. Full suite re-verified after both the migration and the `seed.
 fresh `npx supabase db reset`, `npm run test` -- 159/159 passing. Nothing in this section was run
 against the hosted project.
 
+## A second gap in the same migration: `apply_curriculum_transition()` was callable by any client, not just a human running raw SQL (found 2026-12-21, during release stabilization)
+
+**What was found (self-discovered, by directly re-checking Postgres permissions rather than
+trusting the migration file's own comment):** the section above, and `00041`'s own trailing
+comment, describe `revoke execute on function public.apply_curriculum_transition() from public;`
+as restricting this curriculum-mutating function to "a human running raw SQL, once, by hand." That
+revoke does not actually do that. Supabase's own Postgres setup grants `EXECUTE` on every new
+`public`-schema function to `anon`, `authenticated`, and `service_role` *individually* at creation
+time -- a Supabase-specific mechanism separate from the standard Postgres `PUBLIC` grant that
+`revoke ... from public` undoes. Confirmed directly: `select has_function_privilege('anon',
+'public.apply_curriculum_transition()', 'execute')` (and the same for `authenticated`/
+`service_role`) all returned `true` against a database with only `00041` applied -- meaning any
+signed-in, or even anonymous, client could have called `.rpc('apply_curriculum_transition')`
+directly and mutated the curriculum, bypassing the intended "one deliberate manual step" model
+entirely.
+
+**What changed:** `supabase/migrations/00042_curriculum_transition_execute_hardening.sql` adds
+`revoke execute on function public.apply_curriculum_transition() from public, anon, authenticated,
+service_role;` -- the explicit multi-role form already used elsewhere in this codebase (`00035`'s
+`recompute_competency_progress_for()`, `00039`'s `filter_information_gap_content()`), which this
+one migration simply hadn't followed. Re-verified after a fresh `npx supabase db reset`: all three
+roles now return `false`; `postgres` (superuser) still returns `true`, matching the intended
+invocation model. Did **not** expand scope to audit every other `revoke execute ... from public`
+in the codebase for the same mistake (checked via `grep -n "revoke execute"` that no other instance
+repeats it -- every other one already lists `anon`/`authenticated` explicitly, or is a
+trigger-only function where a missing revoke would be inert) per this pass's explicit "no
+additional redesign" constraint; noted here for completeness rather than silently expanded.
+
+**Verification:** idempotency and historical-learner-data preservation (the properties verified
+above for `00041` alone) were independently re-confirmed with `00042` applied, using a freshly
+rebuilt fixture (a real signed-in user via this project's own integration-test helpers, real
+`exercise_attempts` and `complete_lesson` RPC calls, a `flashcards`/`flashcard_reviews` pair) on a
+database reverted to the faithful pre-redesign shape described above -- same row counts, same
+learner-data preservation, same re-application safety as previously verified. Full suite re-verified
+clean: `npx supabase db reset && npm run test` -- 169/169 passing (run twice, no flakes). Nothing
+in this section was run against the hosted project; see docs/RELEASE_CHECKLIST.md section B for
+why `00042` must be deployed together with (or before) `00041` there.
+
 ## Authentication/account-management completeness pass, planner remediation, dead-code removal, and documentation reconciliation (2026-12-21)
 
 Per the user's explicit 9-item continuation ("Complete authentication, invitation and
