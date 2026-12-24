@@ -1,5 +1,7 @@
 "use client";
 
+import { vocabularyLabel } from "@/lib/vocabulary-label";
+
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useAsyncData } from "@/hooks/use-async-data";
@@ -51,6 +53,38 @@ export default function VocabularyPage() {
     return listVocabulary(supabase, user.id, { search, mine: tab === "mine" });
   }, [user?.id, tab]);
 
+  // Group the curriculum library by the unit each word was taught in, so
+  // browsing follows the order words were actually introduced instead of
+  // one flat alphabetical wall of 200+ cards. A search narrows across all
+  // units at once, so it stays a flat result list instead.
+  const groupedByUnit =
+    tab === "library" && !search && rows
+      ? (() => {
+          const groups = new Map();
+          const stray = [];
+          for (const v of rows) {
+            const unit = v.lessons?.modules;
+            if (!unit) { stray.push(v); continue; }
+            const key = unit.week_number;
+            if (!groups.has(key)) groups.set(key, { module: unit, lessonOrder: new Map(), words: [] });
+            const group = groups.get(key);
+            group.words.push(v);
+            if (!group.lessonOrder.has(v.lessons.title)) {
+              group.lessonOrder.set(v.lessons.title, v.lessons.sort_order);
+            }
+          }
+          const sorted = [...groups.values()].sort((a, b) => a.module.week_number - b.module.week_number);
+          for (const g of sorted) {
+            g.words.sort((a, b) => {
+              const la = g.lessonOrder.get(a.lessons.title) ?? 0;
+              const lb = g.lessonOrder.get(b.lessons.title) ?? 0;
+              return la - lb || a.german_word.localeCompare(b.german_word);
+            });
+          }
+          return { sorted, stray };
+        })()
+      : null;
+
   async function handleSearch(e) {
     e.preventDefault();
     refresh();
@@ -85,6 +119,32 @@ export default function VocabularyPage() {
     const { error } = await deleteCustomVocabulary(supabase, id);
     if (error) { toast.error(error.message); return; }
     refresh();
+  }
+
+  function renderWordCard(v) {
+    return (
+      <Card key={v.id}>
+        <CardContent className="pt-4">
+          <div className="flex items-start justify-between">
+            <div>
+              <p lang="de" className="text-serif-de text-lg">{vocabularyLabel(v)}</p>
+              <p className="text-sm text-muted-foreground">{v.english_meaning}</p>
+            </div>
+            {tab === "mine" ? (
+              <Button size="icon" variant="ghost" aria-label={`Delete word: ${v.german_word}`} onClick={() => handleDelete(v.id)}>
+                <Trash2 className="size-4" />
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => addToDeck(v.id)}>Add</Button>
+            )}
+          </div>
+          {v.example_sentence_de && (
+            <p className="text-xs italic text-muted-foreground mt-2">{v.example_sentence_de}</p>
+          )}
+          {v.cefr_levels?.code && <Badge variant="secondary" className="mt-2">{v.cefr_levels.code}</Badge>}
+        </CardContent>
+      </Card>
+    );
   }
 
   return (
@@ -149,31 +209,30 @@ export default function VocabularyPage() {
             <Skeleton className="h-64" />
           ) : rows.length === 0 ? (
             <p className="text-muted-foreground text-sm">No words found.</p>
+          ) : groupedByUnit ? (
+            <div className="space-y-8">
+              {groupedByUnit.sorted.map((g) => (
+                <section key={g.module.week_number}>
+                  <h2 className="text-sm font-semibold mb-3">
+                    Unit {g.module.week_number}: {g.module.title}
+                  </h2>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {g.words.map(renderWordCard)}
+                  </div>
+                </section>
+              ))}
+              {groupedByUnit.stray.length > 0 && (
+                <section>
+                  <h2 className="text-sm font-semibold mb-3">Other words</h2>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {groupedByUnit.stray.map(renderWordCard)}
+                  </div>
+                </section>
+              )}
+            </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {rows.map((v) => (
-                <Card key={v.id}>
-                  <CardContent className="pt-4">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <p lang="de" className="text-serif-de text-lg">{v.article ? `${v.article} ` : ""}{v.german_word}</p>
-                        <p className="text-sm text-muted-foreground">{v.english_meaning}</p>
-                      </div>
-                      {tab === "mine" ? (
-                        <Button size="icon" variant="ghost" aria-label={`Delete word: ${v.german_word}`} onClick={() => handleDelete(v.id)}>
-                          <Trash2 className="size-4" />
-                        </Button>
-                      ) : (
-                        <Button size="sm" variant="outline" onClick={() => addToDeck(v.id)}>Add</Button>
-                      )}
-                    </div>
-                    {v.example_sentence_de && (
-                      <p className="text-xs italic text-muted-foreground mt-2">{v.example_sentence_de}</p>
-                    )}
-                    {v.cefr_levels?.code && <Badge variant="secondary" className="mt-2">{v.cefr_levels.code}</Badge>}
-                  </CardContent>
-                </Card>
-              ))}
+              {rows.map(renderWordCard)}
             </div>
           )}
         </TabsContent>

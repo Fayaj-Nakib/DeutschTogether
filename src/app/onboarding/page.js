@@ -94,6 +94,12 @@ export default function OnboardingPage() {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [syncedUserId, setSyncedUserId] = useState(null);
+  // Signup already asked for a display name (handle_new_user() copies it
+  // into profiles.display_name immediately), so re-showing the same input
+  // here by default just makes a brand-new learner answer the same
+  // question twice. Confirm it instead and only open the input if they
+  // say it's wrong.
+  const [editingName, setEditingName] = useState(false);
 
   useEffect(() => {
     if (!loading && !session) router.replace("/login");
@@ -257,12 +263,30 @@ export default function OnboardingPage() {
             </CardHeader>
             <CardContent className="space-y-5">
               <div className="space-y-2">
-                <Label htmlFor="displayName">What should we call you?</Label>
-                <Input
-                  id="displayName"
-                  value={form.displayName}
-                  onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))}
-                />
+                {form.displayName.trim() && !editingName ? (
+                  <div className="flex items-center justify-between gap-3 rounded-md border px-4 py-3 bg-accent/40">
+                    <p className="text-sm">
+                      We&apos;ll call you <span className="font-medium">{form.displayName}</span>.
+                    </p>
+                    <button
+                      type="button"
+                      className="text-xs underline text-muted-foreground shrink-0"
+                      onClick={() => setEditingName(true)}
+                    >
+                      Not right?
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <Label htmlFor="displayName">What should we call you?</Label>
+                    <Input
+                      id="displayName"
+                      autoFocus={editingName}
+                      value={form.displayName}
+                      onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))}
+                    />
+                  </>
+                )}
                 {errors.displayName && <p className="text-sm text-destructive">{errors.displayName}</p>}
               </div>
               <div className="space-y-2">

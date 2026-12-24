@@ -7,6 +7,7 @@ import { useAsyncData } from "@/hooks/use-async-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   listEnrolledCourseTree,
+  setFoundationsSkipped,
   listPublishedCourses,
   enrollInCourse,
   getLessonDetail,
@@ -50,8 +51,10 @@ function LearnContent() {
 }
 
 function CurriculumBrowser() {
+  const router = useRouter();
   const { user } = useAuth();
   const supabase = getSupabaseBrowserClient();
+  const [savingFoundationChoice, setSavingFoundationChoice] = useState(false);
 
   const {
     data: tree,
@@ -67,6 +70,20 @@ function CurriculumBrowser() {
   if (tree === null) {
     return <CourseEnrollment onEnrolled={reload} />;
   }
+  const firstCoreLesson = tree.modules.find((m) => m.week_number === 1)?.lessons.find((l) => l.status === "published");
+
+  async function changeFoundationChoice() {
+    setSavingFoundationChoice(true);
+    try {
+      await setFoundationsSkipped(supabase, user.id, !tree.foundationsSkipped);
+      reload();
+      toast.success("Future daily plans updated. Your learning evidence is unchanged.");
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setSavingFoundationChoice(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -76,6 +93,20 @@ function CurriculumBrowser() {
         <p className="text-muted-foreground">{tree.course?.cefr_levels?.title}</p>
         <p>Build useful skills one conversation at a time. Each unit moves from examples to supported practice and an independent task. Your evidence determines the next step; there are no weekly deadlines.</p>
       </div>
+      {tree.modules.some((m) => m.week_number === 0) && (
+        <section className="atelier-panel p-5 space-y-3" aria-label="Choose your starting point">
+          <h2 className="text-lg">New to German?</h2>
+          <p className="text-sm text-muted-foreground">Start with Unit 0, or try the basics diagnostic in Assessments. You can begin conversations in Unit 1 at any time; reciting the whole alphabet is never required.</p>
+          <div className="flex flex-wrap gap-3">
+            <Button variant="outline" onClick={() => router.push("/assessments")}>Check my basics</Button>
+            {firstCoreLesson && <Button variant="outline" onClick={() => router.push(`/learn?lesson=${firstCoreLesson.id}`)}>Open Unit 1</Button>}
+            <Button className="h-auto min-h-9 whitespace-normal" variant="ghost" disabled={savingFoundationChoice} onClick={changeFoundationChoice}>
+              {tree.foundationsSkipped ? "Include basics in my plan" : "I know the basics: skip in future plans"}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">{tree.foundationsSkipped ? "Unit 0 is optional in your plan. You can still open any foundation lesson." : "Unit 0 is included in your plan."} Today&apos;s saved assignment stays available. Skipping does not award mastery.</p>
+        </section>
+      )}
       <div className="flex flex-wrap gap-3 text-sm atelier-panel bg-secondary/50 p-4" aria-label="Learning path status guide">
         <span className="flex gap-2 items-center"><Circle className="size-4" /> Not started</span>
         <span className="flex gap-2 items-center"><CircleDot className="size-4" /> In progress</span>
@@ -84,7 +115,7 @@ function CurriculumBrowser() {
         <span className="flex gap-2 items-center"><Sparkles className="size-4" /> Demonstrated elsewhere</span>
       </div>
       <div className="space-y-4">
-        {tree.modules.map((m, idx) => {
+        {tree.modules.map((m) => {
           const learningMap = tree.moduleSkills?.get(m.id);
           const publishedLessons = m.lessons.filter((l) => l.status === "published");
           const masteredCount = publishedLessons.filter((l) => {
@@ -97,7 +128,17 @@ function CurriculumBrowser() {
               <CardHeader>
                 <div className="flex items-center justify-between gap-2">
                   <CardTitle className="text-base">
-                    <span className="atelier-index mr-2"><span className="sr-only">Unit </span>{String(idx + 1).padStart(2, "0")}</span>
+                    {/* Hosted-review finding (2026-12-23): this badge used to
+                        show the module's render position (idx + 1), which
+                        silently drifted out of step with its own title once
+                        Unit 0 (week_number 0) was added -- Unit 0 itself read
+                        "Unit 01" next to a title that says "Unit 0", and
+                        every unit after it was off by one from its week
+                        number. week_number is the actual intended ordinal
+                        (0 for the foundations unit, 1-17 for the rest) and
+                        modules are already ordered by it, so showing it
+                        directly keeps the badge and the title in agreement. */}
+                    <span className="atelier-index mr-2"><span className="sr-only">Unit </span>{String(m.week_number).padStart(2, "0")}</span>
                     {m.title}
                   </CardTitle>
                   {m.status === "planned" && <Badge variant="outline">Planned</Badge>}
@@ -251,6 +292,7 @@ function LessonRow({ lesson, isRecommended = false }) {
         <span className="min-w-0">
           <span className="flex items-center gap-1.5 flex-wrap">
             {lesson.title}
+            {lesson.is_optional && <Badge variant="outline" className="ml-2">Optional stretch</Badge>}
             {/* Understandable progression: rather than hard-locking future
                 lessons (this app stays deliberately self-paced -- see
                 lessonsAlreadyCoveredElsewhere's own doc comment in
@@ -355,22 +397,10 @@ function LessonDetail({ lessonId }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isCompleted, user?.id, lessonId]);
 
-  // Exercises can be submitted in rapid succession (a fast learner, or the
-  // E2E suite), but each submission fires several sequential Supabase
-  // round-trips (recordAttempt, the sync_objective_evidence/
-  // record_self_assessment RPC, two flashcard-scheduling upserts). Nothing
-  // here waits for the previous exercise's writes before the next one can
-  // start, so clicking through quickly piled up concurrent RPCs against the
-  // same connection pool -- harmless in the end (every write still lands,
-  // since nothing here is order-dependent on an earlier one's completion),
-  // but it occasionally made the last exercise's own setDoneCount lag far
-  // enough behind for "Finish lesson" to take many seconds to appear
-  // (reproduced locally; confirmed as this cause, not a correctness bug,
-  // via direct instrumentation -- see docs/SECURITY.md's "Exercise
-  // completion writes are now serialized per lesson session" section).
-  // completionQueueRef chains each call after the previous one instead,
-  // capping this at one in-flight write at a time and guaranteeing attempts
-  // are recorded in the order the learner actually submitted them.
+  // Serialize attempt, evidence and retention writes. Return each queued
+  // promise to ExerciseRunner so feedback and advancement wait for all
+  // writes, including newly queued vocabulary cards. Otherwise a learner
+  // can see "Saved" and navigate to Practice before those cards exist.
   const completionQueueRef = useRef(Promise.resolve());
 
   const handleComplete = useCallback(
@@ -562,7 +592,9 @@ function LessonDetail({ lessonId }) {
                             completionQueueRef.current = completionQueueRef.current
                               .catch(() => {})
                               .then(() => handleComplete(ex, result));
-                            setIndex((idx) => Math.max(idx, i + 1));
+                            return completionQueueRef.current.then(() => {
+                              setIndex((idx) => Math.max(idx, i + 1));
+                            });
                           }
                         : () => {}
                     }

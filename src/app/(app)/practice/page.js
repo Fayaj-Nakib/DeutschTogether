@@ -1,5 +1,7 @@
 "use client";
 
+import { vocabularyLabel } from "@/lib/vocabulary-label";
+
 import { Suspense, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -96,7 +98,10 @@ function PracticeSession() {
           once you&apos;ve genuinely demonstrated it. Come back later, or add your own words on the
           Vocabulary page.
         </p>
-        <Button asChild variant="outline"><Link href="/dashboard">Back to your plan</Link></Button>
+        <div className="flex flex-wrap justify-center gap-3">
+          <Button asChild><Link href="/learn">Learn and add review cards</Link></Button>
+          <Button asChild variant="outline"><Link href="/vocabulary">Choose vocabulary</Link></Button>
+        </div>
       </div>
     );
   }
@@ -158,11 +163,11 @@ function PracticeSession() {
           ) : !flipped ? (
             <>
               <p className="text-serif-de text-3xl text-primary">
-                {vocab.article ? `${vocab.article} ` : ""}{vocab.german_word}
+                {vocabularyLabel(vocab)}
               </p>
               {vocab.plural_form && <p className="text-sm text-muted-foreground">Plural: {vocab.plural_form}</p>}
               <div onClick={(e) => e.stopPropagation()}>
-                <SpeakButton text={`${vocab.article ?? ""} ${vocab.german_word}`} />
+                <SpeakButton text={vocabularyLabel(vocab)} />
               </div>
               <p className="text-xs text-muted-foreground pt-2">Tap to reveal meaning</p>
             </>

@@ -124,7 +124,7 @@ export function AppShell({ children }) {
           </div>
         </header>
 
-        <main id="main-content" tabIndex={-1} className="app-content flex-1 w-full max-w-6xl mx-auto p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:p-8 md:pb-8 lg:p-10 bg-background">{children}</main>
+        <main id="main-content" tabIndex={-1} className="app-content flex-1 w-full max-w-6xl mx-auto p-4 pb-[calc(11rem+env(safe-area-inset-bottom))] md:p-8 md:pb-8 lg:p-10 bg-background">{children}</main>
 
         {/* Hidden while the full nav sheet is open: otherwise "Learn" and
             "Practice" would exist twice in the accessibility tree at once
@@ -172,8 +172,8 @@ function SidebarContent({ items, pathname, onNavigate }) {
 /**
  * Thumb-reach tab bar for small screens: the four most-used destinations
  * plus a "More" trigger that opens the same sheet as the header's
- * hamburger (no parallel nav implementation to keep in sync). Fixed to
- * the viewport bottom with safe-area padding for notched/gesture-bar
+ * hamburger (no parallel nav implementation to keep in sync). Fixed above
+ * a 72px hosting-badge clearance with safe-area padding for notched/gesture-bar
  * phones and installed-PWA mode. Hidden at md+ where the sidebar takes
  * over.
  */
@@ -181,7 +181,7 @@ function BottomNav({ pathname, onMore }) {
   return (
     <nav
       aria-label="Primary"
-      className="atelier-glass md:hidden fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around px-1 pt-1.5"
+      className="atelier-glass md:hidden fixed inset-x-0 bottom-[72px] z-40 flex items-stretch justify-around px-1 pt-1.5"
       style={{ paddingBottom: "max(0.375rem, env(safe-area-inset-bottom))" }}
     >
       {BOTTOM_NAV_ITEMS.map((item) => {

@@ -21,6 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { GermanCharKeys } from "@/components/exercises/german-char-keys";
+import { SpeakButton } from "@/components/exercises/speak-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
 import { ArrowLeft, CheckCircle2, XCircle } from "lucide-react";
@@ -90,9 +91,9 @@ function AssessmentList() {
                       <Badge variant="secondary">{a.cefr_levels?.code}</Badge>
                     </div>
                     <CardDescription>
-                      Week {a.week_number}
-                      {a.recommended_after_week && (
-                        <> &middot; Recommended after Week {a.recommended_after_week}</>
+                      {a.week_number === 0 ? "Optional starting-point diagnostic" : `Unit ${a.week_number}`}
+                      {a.recommended_after_week > 0 && (
+                        <> &middot; Recommended after Unit {a.recommended_after_week}</>
                       )}
                     </CardDescription>
                   </CardHeader>
@@ -244,6 +245,12 @@ function AssessmentAttempt({ assessmentId }) {
                     </div>
                     <Badge variant="outline">{q.max_score} pts</Badge>
                   </div>
+                  {q.content?.audio_text && (
+                    <div className="space-y-2">
+                      <SpeakButton text={q.content.audio_text} label="Play question audio" />
+                      <p className="text-xs text-muted-foreground">If audio is unavailable, leave this item unanswered and revisit it with a German speaker. This diagnostic does not award mastery.</p>
+                    </div>
+                  )}
                   {q.content?.options ? (
                     <RadioGroup
                       value={responses[q.id] !== undefined ? String(responses[q.id]) : ""}

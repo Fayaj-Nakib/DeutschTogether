@@ -89,12 +89,28 @@ export default function DashboardPage() {
     lesson: data.assignment?.lesson, minutes: effectiveAvailableMinutes,
     dueCount: data.dueFlashcardsCount, weakPatterns: data.remediationGrammarPatterns,
   });
+  // Hosted-review finding (2026-12-23): "Recommended now" and "Today's
+  // assignment" showed two separate cards with two separate buttons for
+  // the exact same lesson in the common new-learner case (no due
+  // flashcards, no weak grammar patterns yet) -- the "duplicated learning
+  // actions" this phase's review flagged. recommendActivity() only picks
+  // a *different* action (focused flashcard review, or practicing a
+  // different lesson a weak grammar pattern appears in) when one is
+  // actually warranted; otherwise its own lesson branch always points at
+  // the same assignment lesson. When that's the case, the richer "Today's
+  // assignment" card below (module, time estimate, skill badges) is the
+  // single call to action; the redundant top card is suppressed rather
+  // than duplicated.
+  const recommendationIsAssignmentLesson = Boolean(
+    data.assignment?.lesson && recommendation.href === `/learn?lesson=${data.assignment.lesson.id}`
+  );
 
   return (
     <div className="space-y-8">
       <div>
         <p className="eyebrow mb-1">Today</p>
-        <h1>Welcome back, {profile?.display_name || "learner"}</h1>
+        <h1>{data.completedExercisesCount > 0 ? "Welcome back" : "Welcome"}, {profile?.display_name?.trim() || "learner"}</h1>
+        {data.completedExercisesCount === 0 && <p className="text-muted-foreground">Your first step is a short lesson. Progress and review cards will appear as you practice.</p>}
         <p className="text-muted-foreground mt-1">
           {courseTitle ? (
             <>
@@ -115,15 +131,17 @@ export default function DashboardPage() {
           competing for the same attention. */}
       <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
         <section className="atelier-panel p-5 sm:p-7">
-          <div className="mb-5 space-y-3" aria-live="polite" aria-atomic="true">
-            <p className="eyebrow">Recommended now</p>
-            <h2 className="text-2xl">{recommendation.title}</h2>
-            <p className="text-sm leading-relaxed text-muted-foreground">{recommendation.description}</p>
-            <Button asChild size="lg" className="bg-terracotta text-terracotta-foreground hover:bg-terracotta/90">
-              <Link href={recommendation.href}>{recommendation.action}</Link>
-            </Button>
-          </div>
-          <div className="atelier-rule pt-4">
+          {!recommendationIsAssignmentLesson && (
+            <div className="mb-5 space-y-3" aria-live="polite" aria-atomic="true">
+              <p className="eyebrow">Recommended now</p>
+              <h2 className="text-2xl">{recommendation.title}</h2>
+              <p className="text-sm leading-relaxed text-muted-foreground">{recommendation.description}</p>
+              <Button asChild size="lg" className="bg-terracotta text-terracotta-foreground hover:bg-terracotta/90">
+                <Link href={recommendation.href}>{recommendation.action}</Link>
+              </Button>
+            </div>
+          )}
+          <div className={recommendationIsAssignmentLesson ? "" : "atelier-rule pt-4"}>
           <div className="flex items-center justify-between gap-2 mb-1">
             <h2 className="text-lg font-medium">Today&apos;s assignment</h2>
             <span className="eyebrow">From your plan</span>

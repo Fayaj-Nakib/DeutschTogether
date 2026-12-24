@@ -60,10 +60,10 @@ export default function RootLayout({ children }) {
                   reaching for the account menu would also hit, not just a
                   test artifact (confirmed via Playwright's own actionability
                   trace: the toast's <li> element was reported as
-                  "intercepting pointer events" over the button). Nothing in
-                  this app anchors UI to the bottom of the viewport, so this
-                  has no equivalent collision there. */}
-              <Toaster position="bottom-center" />
+                  "intercepting pointer events" over the button). The mobile
+                  offset keeps notifications above the bottom navigation
+                  and its hosting-badge clearance. */}
+              <Toaster position="bottom-center" mobileOffset={{ bottom: "160px" }} />
               <ServiceWorkerRegister />
             </TooltipProvider>
           </AuthProvider>

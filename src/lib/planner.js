@@ -107,6 +107,10 @@ async function getOrderedLessonsAndMastery(supabase, userId) {
   const courseIds = (enrollments ?? []).map((e) => e.course_id);
   if (courseIds.length === 0) return { ordered: [], masteredIds: new Set() };
 
+  const { data: preferences, error: preferencesError } = await supabase
+    .from("learner_preferences").select("foundations_skipped").eq("user_id", userId).maybeSingle();
+  if (preferencesError) throw preferencesError;
+
   const { data: modules } = await supabase
     .from("modules")
     .select("id, week_number, course_id")
@@ -124,6 +128,7 @@ async function getOrderedLessonsAndMastery(supabase, userId) {
       modules.map((m) => m.id)
     )
     .eq("status", "published")
+    .eq("is_optional", false)
     .order("sort_order", { ascending: true });
 
   if (!lessons?.length) return { ordered: [], masteredIds: new Set() };
@@ -144,7 +149,8 @@ async function getOrderedLessonsAndMastery(supabase, userId) {
   const masteredIds = new Set((masteredRows ?? []).map((r) => r.lesson_id));
 
   const moduleOrder = new Map(modules.map((m, idx) => [m.id, idx]));
-  const ordered = [...lessons].sort((a, b) => {
+  const foundationModules = new Set(modules.filter((m) => m.week_number === 0).map((m) => m.id));
+  const ordered = lessons.filter((l) => !preferences?.foundations_skipped || !foundationModules.has(l.module_id)).sort((a, b) => {
     const mA = moduleOrder.get(a.module_id) ?? 0;
     const mB = moduleOrder.get(b.module_id) ?? 0;
     if (mA !== mB) return mA - mB;

@@ -70,14 +70,21 @@ export async function reviewFlashcard(supabase, flashcard, rating) {
 }
 
 export async function listVocabulary(supabase, userId, { search, levelCode, mine } = {}) {
-  let query = supabase.from("vocabulary").select("*, cefr_levels(code)");
+  // Curriculum words carry the lesson (and through it, the unit) they were
+  // introduced in, so the library can be browsed in teaching order instead
+  // of only as one alphabetical wall -- see VocabularyPage's grouping.
+  let query = supabase
+    .from("vocabulary")
+    .select("*, cefr_levels(code), lessons(title, sort_order, modules(title, week_number))");
   if (mine) {
     query = query.eq("owner_id", userId).eq("is_custom", true);
   } else {
     query = query.eq("is_custom", false);
   }
   if (search) query = query.ilike("german_word", `%${search}%`);
-  const { data, error } = await query.order("german_word", { ascending: true }).limit(200);
+  // The canonical library has 230 entries, beyond the former 200-row cap.
+  // Fetch the first Data API page (1,000 rows); pagination is needed above that.
+  const { data, error } = await query.order("german_word", { ascending: true }).range(0, 999);
   if (error) throw error;
   let rows = data ?? [];
   if (levelCode && !mine) rows = rows.filter((r) => r.cefr_levels?.code === levelCode);

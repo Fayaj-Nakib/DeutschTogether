@@ -58,15 +58,29 @@ export function ExerciseRunner({
   // storing anything new or calling onComplete again (which would
   // re-persist an attempt that's already in exercise_attempts).
   const [submitted, setSubmitted] = useState(() => previousResponse != null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+  const savingRef = useRef(false);
   const [result, setResult] = useState(() =>
     previousResponse != null ? { response: previousResponse, ...gradeExercise(exercise, previousResponse) } : null
   );
 
-  function handleSubmit(response) {
+  async function handleSubmit(response) {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setSaveError(null);
     const graded = gradeExercise(exercise, response);
-    setResult({ response, ...graded });
-    setSubmitted(true);
-    onComplete({ response, ...graded });
+    try {
+      await onComplete({ response, ...graded });
+      setResult({ response, ...graded });
+      setSubmitted(true);
+    } catch {
+      setSaveError("Could not finish saving. Please try submitting again.");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   }
 
   let content;
@@ -115,7 +129,9 @@ export function ExerciseRunner({
   return (
     <div>
       <GradingBadge exercise={exercise} />
-      {content}
+      {saving && <p role="status">Saving your response and review cards…</p>}
+      {saveError && <p role="alert">{saveError}</p>}
+      <fieldset disabled={saving} className="min-w-0">{content}</fieldset>
     </div>
   );
 }
@@ -701,11 +717,12 @@ function SpeakingPrompt({ exercise, onSubmit, showEnglish }) {
 }
 
 function ExplanationCard({ exercise, onSubmit, showEnglish }) {
-  const { body, examples, worked_example: workedExample, notes } = exercise.content ?? {};
+  const { body, examples, worked_example: workedExample, notes, audio_text: audioText } = exercise.content ?? {};
   return (
     <div>
       <Prompt exercise={exercise} showEnglish={showEnglish} />
       {body && <p className="text-sm whitespace-pre-line mb-4">{body}</p>}
+      {audioText && <div className="mb-4"><SpeakButton text={audioText} label="Listen to the letter names" /></div>}
       {workedExample && (
         <pre className="text-sm whitespace-pre-line rounded-md border bg-muted/30 p-3 mb-4 font-sans">
           {workedExample}
@@ -717,6 +734,7 @@ function ExplanationCard({ exercise, onSubmit, showEnglish }) {
             <li key={i} className="text-sm rounded-md border p-2">
               <span className="font-medium">{ex.de}</span>
               <span className="text-muted-foreground"> — {ex.en}</span>
+                <div className="mt-2"><SpeakButton text={ex.de} label="Listen to the example" /></div>
             </li>
           ))}
         </ul>

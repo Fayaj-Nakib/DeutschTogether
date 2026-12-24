@@ -16,13 +16,16 @@ export async function listEnrolledCourseTree(supabase, userId) {
   if (!enrollment) return null;
 
   const courseId = enrollment.course_id;
+  const { data: preferences, error: preferencesError } = await supabase.from("learner_preferences")
+    .select("foundations_skipped").eq("user_id", userId).maybeSingle();
+  if (preferencesError) throw preferencesError;
 
   const [{ data: modules, error: modulesError }, { data: progressRows, error: progressError }, alreadyCoveredIds] =
     await Promise.all([
       supabase
         .from("modules")
         .select(
-          "id, title, description, week_number, status, lessons(id, title, description, status, sort_order, estimated_minutes, skill_focus)"
+          "id, title, description, week_number, status, lessons(id, title, description, status, sort_order, estimated_minutes, skill_focus, is_optional)"
         )
         .eq("course_id", courseId)
         .order("week_number", { ascending: true }),
@@ -59,8 +62,9 @@ export async function listEnrolledCourseTree(supabase, userId) {
   // without hard-locking anything the self-paced design doesn't lock.
   let nextLessonId = null;
   for (const m of modulesWithProgress) {
+    if (m.week_number === 0 && preferences?.foundations_skipped) continue;
     for (const l of m.lessons) {
-      if (l.status !== "published") continue;
+      if (l.status !== "published" || l.is_optional) continue;
       const displayStatus = getLessonDisplayStatus(l.progress, { alreadyCoveredElsewhere: l.alreadyCoveredElsewhere });
       if (displayStatus !== LESSON_DISPLAY_STATUS.MASTERED && displayStatus !== LESSON_DISPLAY_STATUS.ALREADY_DEMONSTRATED) {
         nextLessonId = l.id;
@@ -72,7 +76,13 @@ export async function listEnrolledCourseTree(supabase, userId) {
 
   const moduleSkills = await getModuleLearningMap(supabase, userId, modulesWithProgress);
 
-  return { course: enrollment.courses, modules: modulesWithProgress, nextLessonId, moduleSkills };
+  return { course: enrollment.courses, modules: modulesWithProgress, nextLessonId, moduleSkills, foundationsSkipped: preferences?.foundations_skipped ?? false };
+}
+
+export async function setFoundationsSkipped(supabase, userId, skipped) {
+  const { error } = await supabase.from("learner_preferences")
+    .update({ foundations_skipped: skipped }).eq("user_id", userId).select("user_id").single();
+  if (error) throw error;
 }
 
 /**
@@ -448,6 +458,7 @@ export async function getNextLessonId(supabase, lessonId) {
     .select("id")
     .eq("module_id", current.module_id)
     .eq("status", "published")
+    .eq("is_optional", false)
     .gt("sort_order", current.sort_order)
     .order("sort_order", { ascending: true })
     .limit(1)
@@ -470,6 +481,7 @@ export async function getNextLessonId(supabase, lessonId) {
     .select("id")
     .eq("module_id", nextModule.id)
     .eq("status", "published")
+    .eq("is_optional", false)
     .order("sort_order", { ascending: true })
     .limit(1)
     .maybeSingle();
