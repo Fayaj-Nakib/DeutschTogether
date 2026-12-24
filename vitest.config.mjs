@@ -36,6 +36,9 @@ export default defineConfig({
     environment: "node",
     setupFiles: ["./tests/setup.js"],
     include: ["tests/unit/**/*.test.js", "tests/integration/**/*.test.js"],
+    // Integration files share registration_settings. The open-registration
+    // test must not run while the beta-gate test expects invitation-only access.
+    fileParallelism: false,
     testTimeout: 15000,
   },
 });

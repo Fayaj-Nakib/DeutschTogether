@@ -5,6 +5,25 @@
  * re-registers another file's tests.
  */
 
+import { openNavIfMobile } from "./helpers";
+
+/**
+ * Navigates directly to week 1's "Saying hello and introducing yourself"
+ * lesson from the curriculum page, rather than relying on "Start lesson"
+ * (the daily planner's current top pick) -- since the Unit 0 foundations
+ * module (week_number 0) was added, that shortcut now lands on Unit 0's
+ * first lesson instead. completeSayingHelloLessonCorrectly below is
+ * written against this exact lesson's content, so callers that need it
+ * must reach it this way, not via the planner shortcut.
+ */
+export async function goToSayingHelloLesson(page) {
+  await openNavIfMobile(page);
+  await page.getByRole("link", { name: "Learn" }).click();
+  await page.waitForURL("**/learn");
+  await page.getByRole("button", { name: "Saying hello and introducing yourself" }).click();
+  await page.waitForURL("**/learn?lesson=*");
+}
+
 /**
  * Answers every exercise in that lesson correctly, in order, exactly the
  * way a learner would -- covers every exercise type it has: explanation

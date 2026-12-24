@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
 import { createElement } from "react";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ExerciseRunner } from "@/components/exercises/exercise-runner";
 
@@ -33,6 +33,37 @@ function renderRunner(exercise, props) {
 }
 
 describe("ExerciseRunner multiple_choice", () => {
+  it("waits for persistence before feedback and prevents duplicate submissions", async () => {
+    const user = userEvent.setup();
+    let finishSave;
+    const onComplete = vi.fn(() => new Promise((resolve) => { finishSave = resolve; }));
+    renderRunner(multipleChoiceExercise, { onComplete });
+    await user.click(screen.getAllByRole("radio")[0]);
+    const submit = screen.getByRole("button", { name: "Submit" });
+    await user.click(submit);
+    expect(screen.getByRole("status")).toHaveTextContent("Saving your response");
+    expect(screen.queryByText("Correct!")).not.toBeInTheDocument();
+    expect(submit).toBeDisabled();
+    await user.click(submit);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    await act(async () => { finishSave(); });
+    expect(screen.getByText("Correct!")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("reports a failed save without success feedback and allows retry", async () => {
+    const user = userEvent.setup();
+    const onComplete = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(undefined);
+    renderRunner(multipleChoiceExercise, { onComplete });
+    await user.click(screen.getAllByRole("radio")[0]);
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not finish saving");
+    expect(screen.queryByText("Correct!")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(screen.getByText("Correct!")).toBeInTheDocument();
+    expect(onComplete).toHaveBeenCalledTimes(2);
+  });
+
   it("visibly marks the clicked option as selected (data-checked/aria-checked), not just handling the click", async () => {
     const user = userEvent.setup();
     renderRunner(multipleChoiceExercise, { onComplete: () => {} });

@@ -6,15 +6,17 @@ test("signup -> onboarding -> dashboard shows a real assignment", async ({ page 
 
   await signUpAndOnboard(page, { displayName: "Playwright Learner", email });
 
-  await expect(page.getByText("Welcome back, Playwright Learner", { exact: false })).toBeVisible();
-  // The daily planner should have picked the first published A1 lesson.
+  await expect(page.getByRole("heading", { name: "Welcome, Playwright Learner" })).toBeVisible();
+  // The daily planner should have picked the first published A1 lesson --
+  // since the Unit 0 foundations module (week_number 0) was added, that is
+  // now its first lesson, not week 1's "Saying hello...".
   await expect(page.getByText("Today's assignment")).toBeVisible();
-  // exact: true -- the card also renders a description sentence ("Spend 30
-  // minutes on Saying hello and introducing yourself...") that contains the
-  // lesson title as a substring, so the default substring match resolves to
-  // both elements and fails Playwright's strict mode. The title itself is
-  // still asserted exactly, not loosened to "some matching text exists".
-  await expect(page.getByText("Saying hello and introducing yourself", { exact: true })).toBeVisible();
+  // exact: true -- the card also renders a description sentence that
+  // contains the lesson title as a substring, so the default substring
+  // match resolves to both elements and fails Playwright's strict mode.
+  // The title itself is still asserted exactly, not loosened to "some
+  // matching text exists".
+  await expect(page.getByText("The German Alphabet and Spelling Your Name", { exact: true })).toBeVisible();
 });
 
 test("login with wrong password is rejected", async ({ page }) => {

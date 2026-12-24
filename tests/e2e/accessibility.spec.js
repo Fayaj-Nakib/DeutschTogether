@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { signUpAndOnboard, freshEmail, inviteToBeta, openNavIfMobile } from "./helpers";
-import { completeSayingHelloLessonCorrectly } from "./lesson-flows.js";
+import { completeSayingHelloLessonCorrectly, goToSayingHelloLesson } from "./lesson-flows.js";
 
 // Accessibility regression coverage for this milestone's changed surfaces:
 // the exercise-runner RadioGroup (brief item 1, "options work using mouse,
@@ -76,7 +76,7 @@ test("the dashboard has no serious axe violations", async ({ page }) => {
   const email = freshEmail("a11ydash");
   await signUpAndOnboard(page, { displayName: "A11y Dashboard Tester", email });
   await page.waitForURL("**/dashboard");
-  await expect(page.getByRole("heading", { name: /Welcome back/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome, A11y Dashboard Tester" })).toBeVisible();
 
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
@@ -155,8 +155,7 @@ test("the lesson-results view (mastery badge, skill breakdown, actions) has no s
   const email = freshEmail("a11yresults");
   await signUpAndOnboard(page, { displayName: "A11y Results Tester", email });
 
-  await page.getByRole("link", { name: "Start lesson" }).click();
-  await page.waitForURL("**/learn?lesson=*");
+  await goToSayingHelloLesson(page);
 
   await completeSayingHelloLessonCorrectly(page);
   await page.getByRole("button", { name: "Finish lesson" }).click();

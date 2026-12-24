@@ -2,21 +2,22 @@ import { test, expect } from "@playwright/test";
 import { signUpAndOnboard, freshEmail, openNavIfMobile } from "./helpers";
 
 test("completing a lesson's vocabulary exercise queues flashcards for review", async ({ page }) => {
-  // Queuing the flashcard after "Got it" is a real async write that must
-  // land before /practice's query can show it as due; this occasionally
-  // needs longer than the 5s default under normal system load (seen once
-  // in a full-suite run, not reproduced in 3 isolated re-runs) -- the same
-  // documented environmental latency class as lesson-completion.spec.js
-  // and accessibility.spec.js's own test.slow() calls, not a correctness
-  // bug in the queuing itself.
+  // Delay the real card write: "Saved" must wait for persistence, so
+  // navigating immediately to Practice cannot race the queue insertion.
   test.slow();
+  await page.route("**/rest/v1/flashcards*", async (route) => {
+    if (route.request().method() === "POST") {
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+    }
+    await route.continue();
+  });
   const email = freshEmail("lesson");
   await signUpAndOnboard(page, { displayName: "Lesson Tester", email });
 
   await page.getByRole("link", { name: "Start lesson" }).click();
   await page.waitForURL("**/learn?lesson=*");
 
-  await expect(page.getByRole("heading", { name: "Saying hello and introducing yourself" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The German Alphabet and Spelling Your Name" })).toBeVisible();
 
   // First two exercises are the teach/demonstrate explanation cards.
   await page.getByRole("button", { name: "Continue" }).first().click();
@@ -24,6 +25,7 @@ test("completing a lesson's vocabulary exercise queues flashcards for review", a
 
   // Third exercise on this lesson is the vocabulary flashcard_set introduction.
   await page.getByRole("button", { name: "Got it" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saving your response" })).toBeVisible();
   await expect(page.getByText("Saved. Compare your answer with the reference below.")).toBeVisible();
 
   // Flashcards should now be due for review.
@@ -50,8 +52,8 @@ test("answering a multiple-choice grammar exercise gives immediate feedback", as
   await page.getByRole("button", { name: "Continue" }).first().click();
   await page.getByRole("button", { name: "Got it" }).click();
 
-  await expect(page.getByText('Wie sagt man "Hello" (informal) auf Deutsch?')).toBeVisible();
-  await page.getByText("Hallo", { exact: true }).click();
+  await expect(page.getByText("Welcher Buchstabe hat KEINE Entsprechung im Englischen Alphabet?")).toBeVisible();
+  await page.getByText("ß", { exact: true }).click();
   await page.getByRole("button", { name: "Submit", disabled: false }).click();
 
   await expect(page.getByText("Correct!")).toBeVisible();

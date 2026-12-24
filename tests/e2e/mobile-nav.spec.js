@@ -29,7 +29,7 @@ test("mobile viewport: hamburger menu opens and navigates", async ({ page }) => 
     await expect(page.getByRole("link", { name: "Vocabulary" })).toBeVisible({ timeout: 10000 });
     await page.getByRole("link", { name: "Vocabulary" }).click();
     await page.waitForURL("**/vocabulary", { timeout: 15000 });
-    await expect(page.getByRole("heading", { name: "Vocabulary" })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("heading", { name: "Vocabulary", exact: true })).toBeVisible({ timeout: 10000 });
   });
 });
 

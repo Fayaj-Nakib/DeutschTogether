@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { signUpAndOnboard, freshEmail } from "./helpers";
-import { completeSayingHelloLessonCorrectly } from "./lesson-flows.js";
+import { completeSayingHelloLessonCorrectly, goToSayingHelloLesson } from "./lesson-flows.js";
 
 // Hosted-beta findings covered here: (1) lesson completion used to be a
 // toast with no persisted-result view -- now it's a dedicated
@@ -28,8 +28,7 @@ test("finishing a lesson shows a persisted results view, survives a reload, and 
   const email = freshEmail("mastery");
   await signUpAndOnboard(page, { displayName: "Mastery Tester", email });
 
-  await page.getByRole("link", { name: "Start lesson" }).click();
-  await page.waitForURL("**/learn?lesson=*");
+  await goToSayingHelloLesson(page);
   const lessonUrl = page.url();
 
   await completeSayingHelloLessonCorrectly(page);
@@ -66,8 +65,7 @@ test("the German special-character keyboard inserts umlauts into a fill_blank an
   const email = freshEmail("keyboard");
   await signUpAndOnboard(page, { displayName: "Keyboard Tester", email });
 
-  await page.getByRole("link", { name: "Start lesson" }).click();
-  await page.waitForURL("**/learn?lesson=*");
+  await goToSayingHelloLesson(page);
 
   await page.getByRole("button", { name: "Continue" }).first().click();
   await page.getByRole("button", { name: "Continue" }).first().click();

@@ -9,8 +9,10 @@ describe.skipIf(!hasTestCredentials())("Curriculum transition is SQL-maintenance
 
   it("denies anonymous, learner and service-role API invocation", async () => {
     for (const client of [anonClient(), learner.client, admin]) {
-      const { error } = await client.rpc("apply_curriculum_transition");
-      expect(error?.code).toBe("42501");
+      for (const name of ["apply_curriculum_transition", "add_foundations_unit0", "reconcile_a1_curriculum", "apply_a1_pedagogy_updates"]) {
+        const { error } = await client.rpc(name);
+        expect(error?.code).toBe("42501");
+      }
     }
   });
 });
