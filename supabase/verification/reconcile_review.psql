@@ -1,0 +1,14 @@
+-- Run with \i from an INTERACTIVE psql session, only after deployment approval.
+-- There is intentionally no COMMIT. A noninteractive -f run disconnects and rolls back.
+\set ON_ERROR_STOP on
+begin;
+set local lock_timeout = '5s';
+set local statement_timeout = '120s';
+set local idle_in_transaction_session_timeout = '5min';
+\ir curriculum_preservation_before.sql
+select public.reconcile_a1_curriculum();
+select public.apply_a1_pedagogy_updates();
+\ir curriculum_acceptance.sql
+\ir curriculum_assertions.sql
+\ir curriculum_preservation_after.sql
+\echo 'Checks passed. Transaction remains OPEN. Review the output, then separately COMMIT or ROLLBACK. Idle expiry rolls back after 5 minutes.'

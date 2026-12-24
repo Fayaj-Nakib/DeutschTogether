@@ -2618,3 +2618,15 @@ begin
   on conflict (exercise_id, grammar_pattern_id) do nothing;
 
 end $$;
+
+-- Absolute-beginner "Unit 0" (alphabet/spelling, numbers 0-20, first
+-- greetings and repair phrases), defined in
+-- supabase/migrations/00045_foundations_unit0.sql as a function rather
+-- than inline here, for the same reason apply_curriculum_transition()
+-- is: it also has to work by itself against an existing database that
+-- never runs this file. The course this function looks up by
+-- cefr_level_id already exists at this point (created above), so this
+-- is safe to call unconditionally -- the function's own guard makes it
+-- a no-op if Unit 0 already exists.
+select public.add_foundations_unit0();
+select public.apply_a1_pedagogy_updates();
