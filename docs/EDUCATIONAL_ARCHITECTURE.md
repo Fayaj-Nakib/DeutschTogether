@@ -1,5 +1,10 @@
 # Educational Architecture (A1)
 
+**23 December 2026 release status:** current curriculum counts, verification results and
+deployment instructions are in [the current release procedure](./RELEASE_READINESS_2026-12-23.md). Dated counts and transition
+rehearsals below are historical; 00041/00044 are not the current recovery entry point.
+
+
 ## Status and how to read this document
 
 This is the pedagogical source of truth for DeutschTogether's A1 program, written **before** any

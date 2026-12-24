@@ -6,10 +6,10 @@ focuses on *why* each gap exists and what closing it would take.
 
 ## Known limitations carried forward from this build (see docs/SECURITY.md/ARCHITECTURE.md for detail)
 
-1. **Client-side exercise grading.** `exercises.correct_answer` ships to the browser; a learner
-   could read answer keys via devtools. Low-stakes/non-commercial, so accepted for now. Fix: a
-   `grade-exercise` Edge Function that takes an attempt and returns only correct/incorrect + score,
-   never the answer key, mirroring the `delete-account` function's pattern.
+1. **Answer keys are visible to learners.** `exercises.correct_answer` ships to the browser.
+   Migration 00031 regrades persisted objective attempts in the database, but visible keys mean
+   this remains low-stakes practice rather than a secure exam. Removing key visibility would
+   require a separate server-controlled question-delivery design; it is outside this release.
 2. **No offline data sync.** The PWA service worker (`public/sw.js`) caches the app shell only, so
    the app *installs* and *opens* offline, but any Supabase read/write still needs connectivity.
    Fix would be a proper offline queue (e.g. IndexedDB-backed outbox, replayed on reconnect) --
@@ -28,21 +28,18 @@ focuses on *why* each gap exists and what closing it would take.
    matters now: almost all of this session's curriculum/architecture work (everything in
    docs/CURRICULUM.md's 2026-12-20 dated sections) has so far only been verified against a local
    Supabase stack, same as always, but the hosted project cannot simply be re-seeded the way a
-   local one can -- see docs/DEPLOYMENT.md's "Applying the curriculum transition to an existing
-   (hosted) database" section and `00041_curriculum_production_transition.sql` for how that gap is
-   closed, and docs/SECURITY.md for why it existed in the first place.
+   local one can -- see docs/DEPLOYMENT.md's "Applying curriculum recovery to an existing
+   database" section and [the release procedure](./RELEASE_READINESS_2026-12-23.md).
+   Recovery uses 00046/00047 after migrations through 00048, not the superseded 00041 entry point.
 
 ## Content roadmap
 
-**Updated 2026-12-20 -- superseded the paragraph this replaces, which said weeks 7-16 were empty
-placeholders.** All 17 units of the A1 plan are now fully authored and published, each split into
-two mastery-gated lessons (see docs/CURRICULUM.md's dated "Competency framework, grammar-pattern
-retention, and the two-lesson week structure" section), with a competency/prerequisite framework,
-grammar-pattern retention, and independent assessments covering every unit. The largest remaining
-content task is now a different one: **A2, B1 and B2 do not exist at all** -- no courses, modules,
-lessons, competencies, or grammar patterns above A1. Writing them doesn't require any schema
-change, just new rows following docs/CURRICULUM.md, but it is a substantial, separate
-content-authoring effort (realistically comparable in size to the whole A1 build), not started.
+**Updated 23 December 2026:** the local path has 18 units (0–17), 60 lessons, 371 exercises,
+230 shared vocabulary rows and eight assessments. Four Unit 0 lessons and a diagnostic support
+absolute beginners; 22 transfer lessons add practice across all original units. Two Unit 14
+lessons remain optional stretch tasks. See [the pedagogical audit](./CURRICULUM_RECOVERY_2026-12-23.md).
+These changes are verified locally, not deployed. A2/B1/B2 content remains unimplemented.
+
 See docs/A2_B2_ROADMAP.md for a thematic outline of what A2 would cover (planning only, no content
 written).
 Also still not done: a qualified German teacher or native speaker has not reviewed any of this

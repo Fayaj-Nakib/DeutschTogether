@@ -1,5 +1,10 @@
 # Beta Readiness Report
 
+**23 December 2026 release status:** current curriculum counts, verification results and
+deployment instructions are in [the current release procedure](./RELEASE_READINESS_2026-12-23.md). Dated counts and transition
+rehearsals below are historical; 00041/00044 are not the current recovery entry point.
+
+
 Date: 2026-12-19 (first audit), updated 2026-12-19 (pre-deployment hardening pass -- section 9).
 This report consolidates a full requirements, security, functional, UX, and content audit performed
 against the local development stack, plus a later focused hardening pass covering private-beta

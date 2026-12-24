@@ -7,14 +7,11 @@ Language (German) -> CEFR level (A1/A2/B1/B2) -> Course -> Module (one per unit)
                                                                               \-> curriculum_resources (links, not reproduced material)
 ```
 
-A `course` is a specific run of a level's content (currently "A1 Foundations" -- the "-- 16-Week
-Plan" suffix was dropped, see the dated section below, since `modules.week_number` is a plain
-sequence/unit-order number, not a literal calendar week: this is self-paced and mastery-gated, not
-deadline-gated); each `module` is one unit of that course. Module 1 has two independent lessons
-(unrelated to the split below); modules 2-16 each hold exactly two mastery-gated lessons ("Part 1":
-teach/guided-practice, "Part 2": independent practice/assessment -- see the dated section below for
-why); module 17 is new content, also two lessons. A `module` having more than one `lesson` was
-always schema-supported; it is now also what every module from week 2 onward actually uses.
+A `course` is a level’s content. `modules.week_number` is a unit ordinal, not a calendar
+deadline. The implemented local path has 18 published units (0–17), 60 lessons, 371 exercises
+and 230 shared vocabulary rows. Units have 3–5 lessons; Unit 0 has four optional foundation
+micro-lessons. Two Unit 14 lessons are optional stretch work. The planner includes 58 lessons,
+or 54 when foundations are skipped, without awarding mastery for skipping.
 
 Every `courses` / `modules` / `lessons` / `exercises` row has a `status`: `draft` (admin-only,
 being written), `published` (fully usable now), or `planned` (visible in the roadmap as "coming
@@ -24,22 +21,22 @@ visibility split.
 **Nothing in this app claims that completing this curriculum equals an official CEFR
 certification.** It is original self-study/practice content, not an accredited course.
 
-## The 17-unit A1 plan
+## The Unit 0–17 A1 plan
 
-Seeded in `supabase/seed.sql`. As of the comprehensive-overhaul brief's Phase 2 pass (2026-12-20),
-all 16 weeks are fully authored (vocabulary, exercises across every skill type, and resource links)
-and `published` -- the roadmap that used to dead-end after Week 6 is now navigable end to end. **A
-later pass (also 2026-12-20, see the dated section near the end of this document) added a 17th
-unit and split every week from 2 onward into two mastery-gated lessons each; the table below still
-lists one topic/grammar-point row per unit, since that didn't change, but see that section for the
-two-lesson structure, the competency/grammar-pattern framework layered on top, and the
-assessment-taxonomy additions that came with it.**
+Fresh local databases use seed.sql plus the 00045/00047 authoring functions. Existing databases
+use 00046 then 00047 after all migrations through 00048. See [the current release procedure](./RELEASE_READINESS_2026-12-23.md) for recovery;
+production has not yet received this local release.
 
-| Week | Topic | Status | New grammar point |
+The curriculum retains 27 competencies, 21 prerequisites and 16 grammar patterns and now has
+eight assessments, including the optional basics diagnostic. The unit-by-unit pedagogical
+audit and exact counts are in [the recovery report](./CURRICULUM_RECOVERY_2026-12-23.md).
+
+| Unit | Topic | Status | New grammar point |
 |---|---|---|---|
+| 0 | Alphabet, spelling, sounds, numbers 0–20, greetings and repair | published | foundational chunks |
 | 1 | Greetings and introductions | published | sein/heißen, greetings by time of day |
 | 2 | Countries and languages | published | kommen aus, sprechen |
-| 3 | Numbers and personal information | published | numbers 0-9, haben for age |
+| 3 | Numbers, dates and personal information | published | numbers 21–1000, dates, haben for age |
 | 4 | Food, drinks and ordering | published | möchten |
 | 5 | Shopping and prices | published | prices, demonstratives |
 | 6 | Daily routines and time | published | separable verbs, telling the time |
@@ -50,54 +47,19 @@ assessment-taxonomy additions that came with it.**
 | 11 | Appointments | published | können/wollen |
 | 12 | Everyday needs and health-related vocabulary | published | weh tun, reflexive sich fühlen |
 | 13 | Education and professions | published | professions with no article, studieren vs. lernen |
-| 14 | Employment communication | published | seit + time, formal letter structure |
+| 14 | Short practical emails; optional employment stretch | published | polite questions and greeting/closing chunks |
 | 15 | Past experiences | published | Perfekt tense (haben/sein + Partizip II) |
 | 16 | Revision and assessment | published | sequencing connectors (zuerst/dann/danach/zuletzt), cumulative review |
 | 17 | Free time, hobbies and preferences | published | gern/lieber/am liebsten, mögen |
 
-Each published week's lesson includes 5-17 vocabulary entries (word, meaning, article/plural where
-relevant, an example sentence) -- most weeks have 10-14; Week 3 has 17 (see the numbers-gap fix
-below) and Week 16 (a grammar-free review week) has only the 5 new connector words, since its
-purpose is recombining earlier vocabulary rather than teaching new words -- and 10-11 exercises
-spanning, in order, a `teach` explanation, a `demonstrate` explanation, vocabulary (flashcard_set),
-guided grammar practice (multiple_choice / fill_blank / sentence_order), independent reading and
-listening comprehension, and a concluding writing and speaking prompt (each lesson's own
-`assessment`-stage exercises) -- i.e. every module touches every skill named in the brief, not just
-vocabulary, and follows the teach -> demonstrate -> guided practice -> independent practice ->
-assessment progression end to end (see "Lesson pedagogy stages" below). Each week also links 1-2
-curated external resources (DW Nicos Weg, Goethe-Institut, VHS-Lernportal, Easy German, or Netzwerk
-neu -- official pages/chapter references only; nothing from these providers is copied into this
-app). A general, lesson-independent resource section additionally covers all of those providers
-plus LEO/PONS/DWDS dictionaries. Week 16 also adds a third, cumulative `assessments` row -- "A1
-Level Review: Weeks 1-16" -- the first seeded `assessment_type = 'exam'` (previously documented as
-"none seeded yet"), sampling grammar and vocabulary across the whole plan.
+Each unit retains its original teaching/practice content and adds short transfer tasks with
+English scaffolding, new listening/reading details and independent productive prompts. Unit 3
+adds dates/larger numbers; Unit 5 quantities; Unit 10 accommodation comparisons; Unit 17 weather.
+External resources remain links, not copied teaching material.
 
-**Superseded, kept for history:** this paragraph used to say each week had exactly one ~35-40
-minute lesson. A later pass (2026-12-20, see the dated section near the end of this document) split
-every week from 2 onward into two shorter, mastery-gated lessons instead, closing most of the gap
-to the original research brief's multi-session-per-week target (still short of its full
-four-sessions/64-total-session figure, which would mean further splitting, not attempted here).
-Still true and carried forward from the Week 1-6 audit below: **this curriculum has not been
-reviewed by a qualified German teacher or native speaker** -- see the audit note below for what an
-AI-assisted, non-native review can and cannot catch.
-
-Extending any week to 2-4 lessons, or adding A2+, means writing new `modules`/`lessons`/`exercises`/
-`vocabulary`/`curriculum_resources` rows following the schema below -- either by hand in
-`supabase/seed.sql`-style SQL, or via Supabase Studio against a running instance, or through the
-admin UI's course/module/lesson creation dialogs (`src/app/(app)/admin/page.js`) for structural
-rows. There is currently no in-app authoring UI for exercise JSON content itself (see
-docs/ROADMAP.md) -- that's added directly in Studio using the schema below.
-
-**Deploying new curriculum content to a hosted project that already has users:** `seed.sql` is only
-safe to re-run once per fresh database -- its own idempotency guard skips the whole block if the
-course already exists. This is exactly the situation a hosted project seeded before any of this
-curriculum work would be in, so the actual mechanism built for it is a standalone, additive,
-idempotent migration function (`supabase/migrations/00041_curriculum_production_transition.sql`'s
-`apply_curriculum_transition()`) rather than a one-off hand-written script -- see
-docs/DEPLOYMENT.md's "Applying the curriculum transition to an existing (hosted) database" section
-for the exact procedure and acceptance checks. It is deliberately not invoked anywhere in a
-migration itself; running it against a live, already-seeded database with real learner data is a
-separate, explicit, approval-gated step.
+A qualified German teacher has not reviewed the expanded corpus. Lesson count is not a claim
+of sufficient A1 instruction or certification. Earlier dated audit sections below describe
+historical baselines, not current counts or deployment instructions.
 
 ## Educational content audit (2026-12-19)
 
@@ -481,12 +443,8 @@ above, to keep this a reasonably faithful account of what actually changed and w
   had competency coverage but no assessment independent of the lesson that taught it (every A1
   competency is now genuinely taught, practiced, *and* independently assessed, not just the first
   and last few weeks).
-- **Production deployment:** all of the above landed only in `supabase/seed.sql`, which a fresh
-  `npx supabase db reset` runs but the hosted project's automatic deploy pipeline never invokes
-  (migrations only). `supabase/migrations/00041_curriculum_production_transition.sql` is the
-  idempotent, additive migration function that brings an already-seeded hosted database with real
-  learner data up to this state without touching any learner-owned row -- see docs/DEPLOYMENT.md's
-  dedicated section for the procedure, and docs/SECURITY.md for how it was verified.
+- **Production deployment (updated 23 December):** the historical 00041 transition is
+  insufficient for the actual six-lesson legacy state. Use 00046/00047 and [the current release procedure](./RELEASE_READINESS_2026-12-23.md).
 
 **Not yet done, carried forward honestly:** none of this new content (competencies, grammar
 patterns, Week 17, or the four new assessments) has been reviewed by a qualified German teacher or

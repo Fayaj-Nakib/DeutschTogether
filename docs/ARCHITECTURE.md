@@ -77,7 +77,7 @@ src/lib/srs.js           Spaced-repetition scheduler (pure)
 src/lib/grading.js       Exercise auto-grading (pure)
 src/lib/planner.js       Daily assignment generator
 supabase/migrations/     Numbered, append-only SQL migrations (schema + RLS, see docs/DATABASE.md)
-supabase/seed.sql        16-week curriculum seed, weeks 1-4 fully authored
+supabase/seed.sql        Original A1 curriculum; calls additive foundation/transfer authoring functions
 supabase/functions/      Edge Functions (currently: delete-account)
 tests/unit/              Vitest, pure-logic
 tests/integration/       Vitest against a local Supabase instance (RLS/authorization)

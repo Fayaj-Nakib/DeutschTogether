@@ -1,15 +1,25 @@
 # Deployment
 
+**23 December 2026 recovery:** use [RELEASE_READINESS_2026-12-23.md](./RELEASE_READINESS_2026-12-23.md)
+for the current curriculum deployment sequence, acceptance queries and verified results. The
+user's live review confirms a Netlify deployment exists; older “no static host exists” status
+notes below are historical. Do not run the old 00041/00044 transition procedure or seed.sql on
+production. The current operator procedure is `reconcile_a1_curriculum()` followed by
+`apply_a1_pedagogy_updates()`, after migrations through 00048 and explicit deployment approval.
+
 **Status as of 2026-12-19:** code is on GitHub at `https://github.com/Fayaj-Nakib/DeutschTogether`
 (pushed to `main`, remote SHA confirmed matching local HEAD at the time of each pass below). Per
 the user, a hosted Supabase project now exists (free tier, Sydney region) and is connected to
 that GitHub repository with automatic deployment enabled. This assistant has not queried or
 modified that hosted project directly, in either pass -- everything below that isn't explicitly
-marked as the user's own report is still only verified against a local Supabase instance. No
-static host, domain, or DNS record exists yet; those still require explicit approval not yet
-given.
+marked as the user's own report is still only verified against a local Supabase instance. The older infrastructure status was historical; the 23 December user review confirms a live
+application. Current hosted settings require a separate approved verification.
 
 ## Automated deployment architecture (GitHub integration)
+
+For this recovery release, apply the approved database changes and complete the transactional
+content checks before pushing. The general integration behavior below does not provide an
+ordering guarantee between the two hosts; a single initial push is not the release procedure.
 
 The deployment strategy is: **push an approved change to `main`, and Supabase's own GitHub
 integration deploys the database side automatically** (migrations, and any Edge Function declared
@@ -167,7 +177,9 @@ first on a Free-plan project -- this has not been independently re-verified agai
 project this pass (no SMTP provider has been set up there), so treat it as the reason to do SMTP
 setup first, not as something already confirmed blocking anyone right now.
 
-## Step 2: apply the schema and the initial curriculum seed
+## Step 2: initial setup of a NEW, EMPTY database only
+
+For the existing production project, skip this section and use [the current release procedure](./RELEASE_READINESS_2026-12-23.md).
 
 **On the production project, the migration half of this now happens automatically** on every
 merge to `main` (see "Automated deployment architecture" above) -- the commands below are what
@@ -214,7 +226,7 @@ on an exact course title string.** It used to check `title = 'A1 Foundations'`; 
 already drifted once in this project's own history (`'A1 Foundations - 16-Week Plan'` ->
 `'A1 Foundations'`, de-emphasizing calendar-week framing), entirely within the local dev database
 -- the hosted project was seeded once, at bootstrap, before that rename, and was never re-seeded
-since (see "Applying the curriculum transition to an existing (hosted) database" below). A
+since (see "Applying curriculum recovery to an existing database" below). A
 title-exact guard run against hosted would not have recognized the existing course under its old
 title at all, and would have inserted a second, duplicate one. There is only ever one A1 course,
 so matching on `cefr_level_id` existence alone is both simpler and actually correct.
@@ -231,124 +243,24 @@ Still review `seed.sql` once before the very first run on a new hosted project, 
 as a reflex against a project that already has real learner data without reviewing what it would
 touch first -- the guard above stops *duplication*, it is not a substitute for reading a diff.
 
-## Applying the curriculum transition to an existing (hosted) database
+## Applying curriculum recovery to an existing database
 
-**The production deployment gap this closes (2026-12-20):** most of the competency-based redesign
--- the 27-item competency framework, `competency_prerequisites`, the 16 `grammar_patterns`, the
-"Learn the Basics" / "Put It Into Practice" lesson split for weeks 2-16, the new week-17 unit, and
-four new checkpoint/practice assessments -- was built entirely by editing `supabase/seed.sql`. Per
-"Step 2" above, the automatic GitHub-integration deploy only ever runs `supabase db push --remote`
-(migrations, schema only); it has never run `seed.sql`, automatically or otherwise, against the
-hosted project. The hosted project was seeded exactly once, at initial bootstrap, with the
-*pre-redesign* curriculum, and has had real learner accounts and progress on top of it ever since.
-Every curriculum change made by editing `seed.sql` during this redesign -- in every session that
-did so -- has therefore stayed local-only; none of it has ever reached the hosted database.
+Use [the current release procedure](./RELEASE_READINESS_2026-12-23.md). Apply migrations through 00048, then run the interactive
+`supabase/verification/reconcile_review.psql` script. Acceptance and full learner-row
+preservation checks run before a separately entered COMMIT. The old 00041/00044
+procedure is superseded; its rehearsal assumed lessons existed in all legacy modules.
+Never rerun seed.sql on the existing production database.
 
-Re-running `seed.sql`'s `--include-seed --remote` step is not the fix: `seed.sql`'s own guard
-(just above) is a single all-or-nothing check -- if an A1 course already exists, it returns
-immediately, skipping *all* content below that point, old and new alike, so it would add nothing.
-Even if the guard were removed, `seed.sql` has no way to add the new content without either
-duplicating the course/modules/lessons that already exist, or blindly re-inserting vocabulary and
-exercises that already exist.
+## Netlify "Powered by Netlify" badge (2026-12-23 UX finding)
 
-**The fix:** `supabase/migrations/00041_curriculum_production_transition.sql` defines
-`public.apply_curriculum_transition()`, a `SECURITY DEFINER` SQL function, additive and idempotent,
-that upgrades an *existing* A1 course in place rather than re-seeding from scratch. It finds the
-course by `cefr_level_id` (not by title -- see the correction above), corrects the title/
-description, adds the 27 competencies/21 prerequisites/16 grammar patterns and re-tags every
-evidence-bearing exercise with them, splits each of weeks 2-16's single original lesson into its
-two redesigned halves *in place* (the original lesson row keeps its id; only a new second lesson
-is inserted, and only the later exercises are repointed to it by `exercise_id`), and adds the
-week-17 unit and the four new assessments if missing. It never deletes or truncates anything, and
-never touches a learner-owned table (`enrollments`, `lesson_progress`, `exercise_attempts`,
-`flashcards`, `flashcard_reviews`, `mistake_logs`, `competency_progress`, `assessment_attempts`,
-group membership, ...) at all. See the migration file's own header comment for the full design
-rationale, including why the function is self-contained rather than calling into `seed.sql` (it
-must also work against a database `seed.sql` never runs against).
-
-Applying the migration itself (`supabase db push --remote`, same as any other migration, already
-covered by the automatic deploy) only *defines* the function -- it changes no data by itself, on
-any database, hosted included. Actually transitioning hosted's data requires one further,
-deliberate step that this repository never runs for you:
-
-```sql
--- Run once, by hand, against the hosted project (SQL Editor, or psql via
--- `npx supabase db execute` / a direct connection string) -- after
--- `supabase db push --remote` has applied 00041 so the function exists,
--- and after taking a backup (see "Backups" below: `supabase db dump
--- --remote --data-only`). Review the migration file before running this
--- against a database with real learner data.
-select public.apply_curriculum_transition();
-```
-
-**Acceptance checks**, run against the hosted project immediately after (all read-only):
-
-```sql
--- 1. Exactly one A1 course, titled 'A1 Foundations' (not the old
---    "- 16-Week Plan" suffix), 17 modules.
-select title, (select count(*) from modules where course_id = courses.id) as module_count
-from courses join cefr_levels on cefr_levels.id = courses.cefr_level_id
-where cefr_levels.code = 'A1';
-
--- 2. 34 lessons (17 modules x 2), 7 assessments, 27 competencies, 21
---    competency_prerequisites, 16 grammar_patterns.
-select
-  (select count(*) from lessons) as lessons,
-  (select count(*) from assessments) as assessments,
-  (select count(*) from competencies) as competencies,
-  (select count(*) from competency_prerequisites) as prerequisites,
-  (select count(*) from grammar_patterns) as grammar_patterns;
-
--- 3. No learner's lesson_progress or exercise_attempts row was orphaned
---    (every one must still resolve to an existing lesson/exercise --
---    this returns zero rows if nothing broke).
-select * from lesson_progress where lesson_id not in (select id from lessons)
-union all
-select * from exercise_attempts where exercise_id not in (select id from exercises);
-```
-
-**Execution-permission note (found 2026-12-21, fixed by migration `00042`):** `00041`'s own
-`revoke execute on function public.apply_curriculum_transition() from public;` does **not**
-actually restrict who can call it. Supabase grants `EXECUTE` on every new `public`-schema function
-to `anon`, `authenticated` and `service_role` individually at creation time, which is a separate
-mechanism from the standard Postgres `PUBLIC` grant that `revoke ... from public` undoes -- so
-without a further fix, any signed-in (or even anonymous) client could have called this
-curriculum-mutating function directly via `.rpc('apply_curriculum_transition')`, bypassing the
-"only a human running raw SQL, once, by hand" model this section describes. Confirmed directly via
-`select has_function_privilege('anon', 'public.apply_curriculum_transition()', 'execute')` (and the
-same for `authenticated`/`service_role`) returning `true` against a database with only `00041`
-applied. `supabase/migrations/00042_curriculum_transition_execute_hardening.sql` adds the missing
-`revoke execute ... from public, anon, authenticated, service_role`, matching the pattern already
-used elsewhere in this codebase (`00035`, `00039`). **`00042` must be pushed (`supabase db push
---remote`) before, or together with, `00041`** -- pushing `00041` alone, even briefly, leaves this
-gap open on the hosted project; re-verified after the fix that only `postgres` (superuser) can
-still execute the function.
-
-A confirmed-safe local rehearsal of exactly this (not merely claimed -- run this session): reset a
-local database, then run a disposable script that reverts it to a faithful pre-redesign shape
-(drops the competency/grammar-pattern framework and the week-17 unit entirely, re-merges each
-week 2-16's two lessons back into the single original row, reverts the course title to
-`'A1 Foundations - 16-Week Plan'`) and inserts a representative learner -- enrolled, with completed
-`lesson_progress`, `exercise_attempts` on exercises that the split later moves to the new "Part 2"
-lesson, and a `flashcards`/`flashcard_reviews` pair. Calling `apply_curriculum_transition()` against
-that database once produced row counts identical to a fresh database seeded directly from the
-current `seed.sql` (1 course/17 modules/34 lessons/187 exercises/7 assessments/27 competencies/21
-prerequisites/16 grammar patterns/472 exercise-competency tags/53 exercise-grammar-pattern tags),
-corrected the course title, and left every one of the fixture's learner-owned rows intact: the
-`lesson_progress` row for the split week still pointed at the same lesson id (now "Part 1") with
-its original score and `completed` status; the `exercise_attempts` for the two exercises the split
-moved to "Part 2" now correctly showed that lesson's new id, keyed throughout by their unchanged
-`exercise_id`; the flashcard's vocabulary row was untouched. Calling the function a second time
-against the already-transitioned database produced byte-identical counts (confirming
-re-application safety), and calling it against a database with no A1 course at all (a genuinely
-fresh database, before `seed.sql` runs) logged a notice and returned without error. This rehearsal
-was repeated independently on 2026-12-21 (fixture rebuilt from scratch, via a real signed-in user
-and the real `complete_lesson` RPC rather than raw SQL for the learner-owned rows) specifically to
-verify the `00042` permission fix didn't change any of the above -- same row counts, same
-preservation, same idempotency, confirmed again. The full local test suite (`npx supabase db reset
-&& npm run test`, 169/169 as of 2026-12-21) and `npm run build` were re-verified clean after adding
-both migrations; neither was run against the hosted project itself anywhere in this process, per
-this task's own constraint.
+The badge appears at bottom-right in an isolated frame. The application reserves 72px below
+mobile navigation and keeps toasts above that navigation; it does not try to hide Netlify's frame.
+The [current policy](https://docs.netlify.com/manage/projects/powered-by-netlify-badge/) allows
+site-wide disabling for Free-plan teams created before 30 October 2026. Newer Free-plan teams
+cannot disable it globally without a paid upgrade, which is outside this project's zero-cost
+requirement. Visitors can use the badge's own “Hide this badge” control for their browser/domain.
+No hosted setting was changed. Verify the real overlay after an approved deployment: local tests
+use a representative badge fixture, not the live injected frame.
 
 ## Step 3: deploy the Edge Function
 
@@ -541,31 +453,11 @@ not execute any part of it.
 
 ## Backups
 
-**Correction:** the free tier gets **no automatic backups at all**, not a short rolling window --
-Supabase's own docs say daily backups apply to "Pro, Team, and Enterprise Plan projects" and that
-"Database backups are not available for download for Free Plan projects." Point-in-time recovery
-is a separate paid add-on on top of that, for Pro and above. For a project on the free tier, there
-is no built-in safety net to fall back on; the backup strategy below is not optional polish, it's
-the only backup that will exist.
-
-For a project this size, the practical zero-cost backup is:
-
-- `supabase/migrations/*.sql` and `supabase/seed.sql` are already the full source of truth for
-  schema and curriculum content, and already live in the project (append-only, per AGENTS.md rule
-  4) -- re-applying them from scratch reconstructs an empty-of-users database exactly.
-- For actual user-generated data (accounts, progress, custom vocabulary, group history), run
-  Supabase's own recommended free-tier backup command periodically:
-  ```bash
-  npx supabase db dump --remote --data-only -f backup-$(date +%F).sql
-  ```
-  (schema is already covered by the migrations above; `--data-only` avoids re-dumping it). Store
-  the resulting file somewhere durable outside Supabase -- the user's own machine or a private
-  cloud-storage folder they already control -- not on the Supabase project itself. This is a
-  manual or cron-scheduled step, not something this app automates, and should be set up **before**
-  real user data accumulates, not after. Note each dump is a logical export at that moment, not
-  continuous protection -- data written between dumps is still exposed if something goes wrong, and
-  each dump also counts toward the free tier's egress allowance, so daily is reasonable for 2-100
-  learners but dumping on every write is not.
+Follow the backup/restoration gate in [the current release procedure](./RELEASE_READINESS_2026-12-23.md). A data-only dump plus repository
+migrations is insufficient: capture actual schema, grants, custom roles, auth data and custom
+auth triggers, migration history, storage objects if present, and external configuration.
+A production-derived isolated restore drill is required before this release. No such hosted
+backup or drill has been performed in the local-only work.
 
 ## Infrastructure limitations (free tier)
 
@@ -602,33 +494,14 @@ rely on instead:
 
 ## Rollback procedures
 
-- **Frontend**: every static host listed in Step 5 keeps prior deployments and supports reverting
-  to a previous build with one click/command (e.g. Cloudflare Pages' "rollback to this deployment",
-  Netlify's deploy history, Vercel's instant rollback). Because this is a static export with no
-  server runtime, a rollback is purely "serve the previous `out/` build" -- there is no server
-  process or migration state tied to a specific frontend version.
-- **Database**: migrations are append-only (AGENTS.md rule 4) specifically so there is never a
-  destructive migration to "roll back" -- a bad migration is fixed by adding a new, corrective
-  migration (as `00011`/`00012`/`00013`/`00014` already did for real bugs found by the test suite),
-  never by editing or reverting an applied one. If a migration introduces a genuine regression in
-  production, the fix is: write and test the corrective migration locally first (full suite green),
-  then `supabase db push` it, rather than attempting to undo history.
-- **Edge Function**: `supabase functions deploy delete-account` can be re-run with a previous
-  version of the function's source (kept in version control) to revert it; Supabase does not keep
-  its own function-version history on the free tier, so the function's source in the project's own
-  repository is the actual rollback mechanism.
+See [the current release procedure](./RELEASE_READINESS_2026-12-23.md) for transaction rollback, frontend rollback and forward database correction.
+The reconciliation review script deliberately leaves its transaction open. After commit,
+never restore a stale backup over new learner activity or delete newly referenced content.
+Database migrations already applied are separate from the content transaction and remain installed.
 
-## What explicitly has not happened
+## Scope of the 23 December release review
 
-**Done (see the status note at the top of this document):** the GitHub repository exists and is
-pushed; per the user, a production Supabase project exists (free tier, Sydney) connected to it
-with automatic migration/function deployment on push to `main`.
-
-**Still not done:** no custom SMTP provider has been configured (Step 1b is still a real
-prerequisite before real signups), no static host has been set up (Netlify's `netlify.toml` is
-ready, but no Netlify account/site exists), no DNS record on `fayajnakib.com` has been created or
-modified, no disposable staging Supabase project exists yet (Step 6), and no domain, hosting
-account, or paid service of any kind has been purchased or configured. This assistant has not
-created any external account, deployed anything, or modified the production Supabase project
-directly in any pass. All of the above still requires the user's explicit go-ahead, and none of
-those steps should be taken without it.
+The user reports an existing live Supabase/Netlify application. This work has only inspected
+and changed the local repository and disposable local database. Hosted configuration, current
+migration history, SMTP status and production backup coverage have not been inspected. No push,
+remote migration, production reconciliation, DNS change or hosting change has been performed.

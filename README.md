@@ -44,6 +44,10 @@ and Playwright, installable as a PWA.
 
 ## Status
 
+Current curriculum recovery counts, release gates and deployment commands: [release readiness](docs/RELEASE_READINESS_2026-12-23.md). Changes are locally verified;
+production deployment requires explicit approval.
+
+
 This is a working MVP, not a finished product. See the final delivery report (shared separately)
 and [docs/ROADMAP.md](docs/ROADMAP.md) for exactly what's implemented, what's a known limitation,
 and what's deliberately out of scope for now.

@@ -1,5 +1,22 @@
 # Security
 
+**23 December 2026 release status:** current curriculum counts, verification results and
+deployment instructions are in [the current release procedure](./RELEASE_READINESS_2026-12-23.md). Dated counts and transition
+rehearsals below are historical; 00041/00044 are not the current recovery entry point.
+
+Current recovery authorization: `apply_curriculum_transition`, `add_foundations_unit0`,
+`reconcile_a1_curriculum` and `apply_a1_pedagogy_updates` deny EXECUTE to anon, authenticated
+and service_role. The recommended two functions are SECURITY INVOKER with a fixed search path;
+only an authorized SQL operator runs them. New preference/content columns inherit the existing
+owner/admin RLS and grants. The release review's snapshots are session-temporary tables with
+ON COMMIT DROP; no learner data is printed or exposed through the Data API. Its locked
+before/after comparison rejects learner/auth/config changes before the separate commit step.
+
+The final static-build E2E run also corrected premature lesson-save feedback: the exercise
+runner now awaits the queued attempt/evidence/retention writes before showing success or
+advancing. Duplicate clicks are guarded while saving; failures remain visible and retryable.
+The historical timing-only diagnosis below does not cover this newly reproduced navigation race.
+
 This document describes the actual authorization model implemented, and the actual test results
 that verify it. Nothing here is aspirational -- claims below are backed by the tests named.
 

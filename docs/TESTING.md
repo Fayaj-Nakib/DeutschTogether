@@ -1,7 +1,9 @@
 # Testing
 
-Three layers, all currently green. Nothing here is claimed without having actually been run --
-the last-run results below are real output, not expectations.
+For the current curriculum recovery results and exact reproduction sequence, see
+[the current release procedure](./RELEASE_READINESS_2026-12-23.md).
+Older run counts below are historical. The recovery harness requires a clean local reset
+before integration tests create their temporary curriculum fixtures.
 
 ## 1. Unit tests (Vitest, no external services)
 
@@ -180,13 +182,12 @@ none papered over -- see each spec/source file's own comment for the full accoun
   moving the app's toast position from `top-center` to `bottom-center` in `src/app/layout.js` --
   nothing in this app anchors UI to the bottom of the viewport, so there is no equivalent collision
   there.
-- **Timing flake, hardened honestly:** `lesson-and-flashcards.spec.js`'s first test failed once in
-  a full-suite run (not reproduced in 3 immediate isolated re-runs) because queuing a flashcard
-  after "Got it" is a real async write that must land before `/practice`'s query can show it as
-  due, which occasionally needs longer than the 5s default under system load. Given `test.slow()`,
-  matching the exact precedent already established by `lesson-completion.spec.js` and
-  `accessibility.spec.js` for this same class of environmental latency -- the assertion itself is
-  unchanged, only the timeout.
+- **Correction, 23 December final verification:** the flashcard test exposed an application
+  race even against the static build. Feedback said "Saved" before the queued writes finished,
+  so Practice could load an empty queue. Increasing the timeout was insufficient. Submission
+  now awaits persistence before feedback/advancement, disables duplicate submission while saving,
+  and reports save errors. The regression delays the real flashcard POST by 1.2 seconds before
+  navigating immediately after "Saved"; it verifies cards are available on the first visit.
 - `tests/e2e/auth-onboarding.spec.js`'s first test also started failing (ambiguous
   `getByText("Saying hello...")` locator matching both the lesson title and a description sentence
   that contains it as a substring) -- a test bug, not a product one; fixed with `{ exact: true }`.
@@ -237,12 +238,9 @@ vulnerabilities`. Re-run this after adding or upgrading any dependency.
 
 ## What is not covered
 
-No manual exploratory QA pass against a hosted/production Supabase project has happened, because
-no such project exists yet (see docs/DEPLOYMENT.md -- none was created, per the brief's
-instruction not to configure real third-party accounts without approval). No load/performance
-testing. Accessibility coverage is `accessibility.spec.js`'s axe checks (serious/critical
-violations only -- see `docs/RELEASE_CHECKLIST.md`'s non-blockers for what that scope excludes)
-plus the E2E label/id bug fix and the sonner toast-contrast fix above; the sonner dark-theme rich
-colors were not separately audited (the app defaults to the system color scheme, and this pass's
-accessibility run exercised light mode only) -- worth a follow-up, not a blocker, since dark mode
-is not this app's default and no E2E spec currently forces it.
+The user reports a live application; this release verification only targets local Supabase and
+the fresh local static export. No production-derived restore, hosted smoke test, load test,
+physical-device audio test or live Netlify overlay check has been performed. Automated axe checks
+and keyboard/viewport tests are useful coverage, not complete accessibility certification or
+manual screen-reader testing. The current suite includes theme persistence and a dark-mode
+contrast check; that does not establish every state on every assistive device.

@@ -3,6 +3,16 @@
 PostgreSQL via Supabase. All schema lives in `supabase/migrations/*.sql`, applied in order and
 never edited after the fact (append-only; see AGENTS.md). Seed content is in `supabase/seed.sql`.
 
+For the current existing-database recovery, see
+[release readiness](./RELEASE_READINESS_2026-12-23.md). Migrations through 00048 must apply
+before the operator calls 00046's reconciliation and 00047's expansion. Neither is a Data API
+entry point. The original 00041/00044 transition is superseded.
+
+00045 permits unit ordinal 0 in modules/assessments. 00048 adds owner-scoped
+`learner_preferences.foundations_skipped` and content metadata `lessons.is_optional`, both
+non-null booleans defaulting to false. Existing table grants and RLS still apply. These are
+planning choices, not mastery/evidence writes. No new public table or client privilege is added.
+
 ## Naming / normalisation decisions
 
 - **`user_roles` is a separate table from `profiles`**, not a `role` column on `profiles`.

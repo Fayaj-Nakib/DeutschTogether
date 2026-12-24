@@ -1,5 +1,10 @@
 # Product Requirements Document -- DeutschTogether
 
+**23 December 2026 release status:** current curriculum counts, verification results and
+deployment instructions are in [the current release procedure](./RELEASE_READINESS_2026-12-23.md). Dated counts and transition
+rehearsals below are historical; 00041/00044 are not the current recovery entry point.
+
+
 ## 1. Purpose and audience
 
 A free, non-commercial German learning app for:

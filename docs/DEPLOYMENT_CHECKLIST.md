@@ -1,5 +1,9 @@
 # Deployment Checklist
 
+For the existing production curriculum release use [the current release procedure](./RELEASE_READINESS_2026-12-23.md). The infrastructure
+setup items below are historical; do not reapply seed.sql, bootstrap admin, or alter hosting
+as part of this release. Current hosted settings have not been inspected by this local review.
+
 A checkable companion to `docs/DEPLOYMENT.md`, which has the full narrative and the reasoning
 behind each item (including what's been verified against Supabase's current docs and what
 hasn't). This file is for running through at deploy time without re-reading the whole document;
@@ -81,34 +85,19 @@ section)
 
 ## C. Backup procedure
 
-(Full detail: DEPLOYMENT.md's Backups section)
+- [ ] Complete the schema/data/roles/auth/storage/configuration inventory in [the current release procedure](./RELEASE_READINESS_2026-12-23.md).
+- [ ] Record a successful production-derived isolated restore drill and preservation checks.
+- [ ] Store the backup privately outside the repository and hosting output.
 
-- [ ] Confirmed understanding: the free tier has **zero automatic backups** -- this procedure is
-      the only backup that will exist, not a supplement to one Supabase provides.
-- [ ] `supabase/migrations/*.sql` + `supabase/seed.sql` are already the schema/curriculum backup
-      (append-only, already in version control) -- nothing to do here beyond keeping that true.
-- [ ] A recurring (manual or cron) job runs, at a cadence appropriate to actual usage (daily is
-      reasonable for 2-100 learners):
-      ```bash
-      npx supabase db dump --remote --data-only -f backup-$(date +%F).sql
-      ```
-- [ ] Each dump is copied somewhere durable outside Supabase (the user's own machine or a private
-      cloud-storage folder they already control) -- not left only on the machine that produced it.
-- [ ] This is set up **before** the first real learner signs up, not retrofitted after.
+A data-only dump and migration source files do not meet this release gate.
 
 ## D. Rollback procedure
 
-(Full detail: DEPLOYMENT.md's Rollback procedures section)
-
-- [ ] **Frontend:** confirmed the chosen static host's deploy history / one-click rollback feature
-      before go-live, so reverting a bad frontend deploy is a known, rehearsed action, not
-      something figured out for the first time during an incident.
-- [ ] **Database:** no rollback action exists or is ever attempted for migrations -- a regression
-      is fixed by writing, testing locally, and pushing a new corrective migration (as
-      `00011`-`00014` already did), never by editing or reverting an applied one (AGENTS.md rule 4).
-- [ ] **Edge Function:** confirmed `delete-account`'s previous source is recoverable from version
-      control (it always is, since it's committed) so `supabase functions deploy delete-account`
-      can redeploy an earlier version if a bad one ships.
+- [ ] Confirm the previous frontend artifact can be restored.
+- [ ] Run acceptance/preservation inside the open content transaction, before COMMIT.
+- [ ] On failure before commit, ROLLBACK; after commit, preserve learner activity and use a
+      tested additive forward correction. Any full database restore needs a separate incident
+      recovery plan and approval. See [the current release procedure](./RELEASE_READINESS_2026-12-23.md).
 
 ## E. Non-destructive production smoke test
 

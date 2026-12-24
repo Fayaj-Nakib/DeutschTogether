@@ -1,5 +1,10 @@
 # Implementation checklist: education-first redesign
 
+**23 December 2026 release status:** current curriculum counts, verification results and
+deployment instructions are in [the current release procedure](./RELEASE_READINESS_2026-12-23.md). Dated counts and transition
+rehearsals below are historical; 00041/00044 are not the current recovery entry point.
+
+
 Persistent, living source of truth for the comprehensive redesign. Update this file every time a
 phase advances, a gap is found, or a limitation is accepted -- not just at the end. Do not restart
 work this file marks done; re-verify it instead if something seems off.

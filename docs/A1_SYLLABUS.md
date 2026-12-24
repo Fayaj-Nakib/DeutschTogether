@@ -1,13 +1,14 @@
 # A1 Syllabus (Phase B)
 
+For the implemented Unit 0–17 numbering, December 2026 pedagogical audit, expanded content and
+current limitations, see [the curriculum recovery report](./CURRICULUM_RECOVERY_2026-12-23.md).
+The conceptual sequence below is an earlier design reference, not the current database order.
+
 ## Status
 
-This is Phase B of the roadmap in `docs/EDUCATIONAL_ARCHITECTURE.md`: *"Map every one of the
-competencies in Section 2 to the specific grammar points, vocabulary, and thematic unit that
-teaches it, producing the concrete content plan the current `docs/CURRICULUM.md` topic list will
-be replaced by."* It is a content plan, not a schema or database change -- nothing in this
-document has been applied to `supabase/seed.sql` or any migration yet. That is Phase D (and, for
-the schema it needs, Phase C), both still ahead.
+This is the historical Phase B design reference. Its database implementation and later
+expansion are now represented by the Unit 0–17 recovery report above; the older conceptual
+sequence below must not be used as current deployed content or as a deployment checklist.
 
 Read this alongside `docs/EDUCATIONAL_ARCHITECTURE.md`, which it does not repeat: the 27
 competency codes (L1-4, R1-4, SI1-9, SP1-6, W1-4 -- corrected from an original miscount of 28/25;
