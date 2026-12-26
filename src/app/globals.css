@@ -142,9 +142,12 @@
 
   /* Restrained glass: reserved for the one floating overlay surface
      (mobile bottom nav) called for in the brief -- never on large
-     scrolling surfaces, so the blur area stays tiny and cheap. */
+     scrolling surfaces, so the blur area stays tiny and cheap.
+     96% opacity (was 82%): at 82% scrolled page text stayed legible
+     through the nav and competed with its labels; 96% keeps the frosted
+     look while making the backdrop a soft wash in both themes. */
   .atelier-glass {
-    background: color-mix(in oklch, var(--card) 82%, transparent);
+    background: color-mix(in oklch, var(--card) 96%, transparent);
     backdrop-filter: blur(14px) saturate(140%);
     -webkit-backdrop-filter: blur(14px) saturate(140%);
     border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);

@@ -6,7 +6,8 @@ insert into recovery_relations
 select schemaname, tablename, tablename = any(array[
   'languages','cefr_levels','courses','modules','lessons','vocabulary','exercises',
   'curriculum_resources','competencies','competency_prerequisites','grammar_patterns',
-  'exercise_competencies','exercise_grammar_patterns','assessments','assessment_questions'])
+  'exercise_competencies','exercise_grammar_patterns','assessments','assessment_questions',
+  'exercise_prompt_aliases'])
 from pg_tables where schemaname='public'
 union all select 'auth','users',false
 union all select 'auth','identities',false;

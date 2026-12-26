@@ -246,13 +246,30 @@ export default function ProgressPage() {
             <p className="text-sm text-muted-foreground">No assessments taken yet.</p>
           ) : (
             attempts.map((a) => (
-              <div key={a.id} className="flex items-center justify-between text-sm border-b last:border-0 py-2">
-                <span>{a.assessments?.title}</span>
+              <div key={a.id} className="flex flex-wrap items-center justify-between gap-x-3 text-sm border-b last:border-0 py-2">
+                <span>
+                  {a.assessments?.title}
+                  {a.submitted_at && (
+                    <span className="text-muted-foreground"> · {new Date(a.submitted_at).toLocaleDateString()}</span>
+                  )}
+                </span>
                 <span className="text-muted-foreground">
-                  {a.status === "graded" ? `${a.total_score}/${a.max_score}` : a.status}
+                  {a.status === "graded"
+                    ? a.auto_max_score != null
+                      ? `Auto-graded ${Number(a.auto_score)}/${Number(a.auto_max_score)} · ${Number(a.total_score)}/${Number(a.max_score)} points incl. self-ratings`
+                      : `${a.total_score}/${a.max_score} points (includes any self-ratings)`
+                    : a.status === "in_progress"
+                      ? "in progress"
+                      : a.status}
                 </span>
               </div>
             ))
+          )}
+          {attempts.length > 0 && (
+            <p className="text-xs text-muted-foreground pt-1">
+              Open an assessment for its breakdown: automatically graded questions are scored separately from self-assessed
+              speaking and writing.
+            </p>
           )}
         </CardContent>
       </Card>

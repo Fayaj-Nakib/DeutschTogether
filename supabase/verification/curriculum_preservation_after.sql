@@ -18,6 +18,13 @@ begin
     end if;
     if changed then raise exception 'Preservation failed for %.%: ROLLBACK required',r.schema_name,r.table_name; end if;
   end loop;
+  -- Prompt history (00050) may only grow: losing a row could let a later
+  -- reconciliation duplicate a renamed exercise.
+  if exists(select 1 from pg_temp.recovery_before b where b.relation_name='public.exercise_prompt_aliases'
+    and not exists(select 1 from public.exercise_prompt_aliases a
+      where a.exercise_id::text=b.payload->>'exercise_id' and a.prompt=b.payload->>'prompt')) then
+    raise exception 'Exercise prompt history lost: ROLLBACK required';
+  end if;
   if exists(
     (select payload from pg_temp.recovery_before where relation_name='public.vocabulary' and (payload->>'is_custom')::boolean
       except all select to_jsonb(v) from public.vocabulary v where is_custom)

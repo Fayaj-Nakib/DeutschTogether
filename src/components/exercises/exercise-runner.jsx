@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { SpeakButton } from "@/components/exercises/speak-button";
 import { GermanCharKeys } from "@/components/exercises/german-char-keys";
+import { TeachingBlock, DialogueViewer, parseDialogue } from "@/components/teaching/teaching-blocks";
 import { CheckCircle2, XCircle } from "lucide-react";
 
 function shuffled(array) {
@@ -85,7 +86,7 @@ export function ExerciseRunner({
 
   let content;
   if (submitted && result) {
-    content = <ExerciseFeedback exercise={exercise} result={result} />;
+    content = <ExerciseFeedback exercise={exercise} result={result} showEnglish={showEnglish} />;
   } else {
     const props = { exercise, onSubmit: handleSubmit, showEnglish };
     switch (exercise.type) {
@@ -165,13 +166,15 @@ function GradingBadge({ exercise }) {
   );
 }
 
-function ExerciseFeedback({ exercise, result }) {
+function ExerciseFeedback({ exercise, result, showEnglish }) {
   if (exercise.type === "explanation") {
     return (
-      <Alert>
-        <CheckCircle2 className="size-4" />
-        <AlertDescription>Got it. Moving on to practice.</AlertDescription>
-      </Alert>
+      <div>
+        <ExplanationContent exercise={exercise} showEnglish={showEnglish} />
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground" role="status">
+          <CheckCircle2 className="size-4" /> Reviewed. This stays here for you to come back to.
+        </p>
+      </div>
     );
   }
 
@@ -653,6 +656,7 @@ function SpeakingPrompt({ exercise, onSubmit, showEnglish }) {
   const dialogueEn = exercise.content?.modelDialogueEn;
   const [showTranslation, setShowTranslation] = useState(false);
   const roles = useMemo(() => dialogueRoles(dialogue), [dialogue]);
+  const parsedDialogue = useMemo(() => parseDialogue(dialogue), [dialogue]);
 
   return (
     <div>
@@ -667,18 +671,24 @@ function SpeakingPrompt({ exercise, onSubmit, showEnglish }) {
               ))}
             </p>
           )}
-          <pre className="text-sm whitespace-pre-line rounded-md border bg-muted/30 p-3 font-sans">{dialogue}</pre>
-          {dialogueEn && (
-            <button
-              type="button"
-              className="text-xs text-primary hover:underline mt-1"
-              onClick={() => setShowTranslation((v) => !v)}
-            >
-              {showTranslation ? "Hide English translation" : "Show English translation"}
-            </button>
-          )}
-          {showTranslation && dialogueEn && (
-            <pre className="text-sm whitespace-pre-line rounded-md border p-3 mt-1 font-sans text-muted-foreground">{dialogueEn}</pre>
+          {parsedDialogue ? (
+            <DialogueViewer lines={parsedDialogue} translation={dialogueEn} />
+          ) : (
+            <>
+              <pre className="text-sm whitespace-pre-line rounded-md border bg-muted/30 p-3 font-sans" lang="de">{dialogue}</pre>
+              {dialogueEn && (
+                <button
+                  type="button"
+                  className="text-xs text-primary hover:underline mt-1"
+                  onClick={() => setShowTranslation((v) => !v)}
+                >
+                  {showTranslation ? "Hide English translation" : "Show English translation"}
+                </button>
+              )}
+              {showTranslation && dialogueEn && (
+                <pre className="text-sm whitespace-pre-line rounded-md border p-3 mt-1 font-sans text-muted-foreground">{dialogueEn}</pre>
+              )}
+            </>
           )}
         </div>
       )}
@@ -716,15 +726,41 @@ function SpeakingPrompt({ exercise, onSubmit, showEnglish }) {
   );
 }
 
-function ExplanationCard({ exercise, onSubmit, showEnglish }) {
-  const { body, examples, worked_example: workedExample, notes, audio_text: audioText } = exercise.content ?? {};
+/**
+ * Teaching content for an explanation exercise. Rendered both before and
+ * after the learner presses Continue (`acknowledged`), so a resumed or
+ * revisited lesson keeps its teaching material -- including interactive
+ * blocks such as the alphabet matrix -- available instead of collapsing to
+ * a one-line "Got it". Audio inside never calls onSubmit: listening is
+ * exploration, not a progress record.
+ */
+function ExplanationContent({ exercise, showEnglish }) {
+  const {
+    body,
+    examples,
+    worked_example: workedExample,
+    worked_example_en: workedExampleEn,
+    register,
+    notes,
+    audio_text: audioText,
+    interactive,
+    blocks,
+  } = exercise.content ?? {};
+  const dialogue = parseDialogue(workedExample);
+  const teachingBlocks = [interactive, ...(Array.isArray(blocks) ? blocks : [])].filter(Boolean);
   return (
-    <div>
+    <>
       <Prompt exercise={exercise} showEnglish={showEnglish} />
       {body && <p className="text-sm whitespace-pre-line mb-4">{body}</p>}
-      {audioText && <div className="mb-4"><SpeakButton text={audioText} label="Listen to the letter names" /></div>}
-      {workedExample && (
-        <pre className="text-sm whitespace-pre-line rounded-md border bg-muted/30 p-3 mb-4 font-sans">
+      {teachingBlocks.map((block, i) => (
+        <div key={i} className="mb-4"><TeachingBlock block={block} /></div>
+      ))}
+      {audioText && !interactive && <div className="mb-4"><SpeakButton text={audioText} label="Listen" /></div>}
+      {workedExample && dialogue && (
+        <div className="mb-4"><DialogueViewer lines={dialogue} translation={workedExampleEn} register={register} /></div>
+      )}
+      {workedExample && !dialogue && (
+        <pre className="text-sm whitespace-pre-line rounded-md border bg-muted/30 p-3 mb-4 font-sans" lang="de">
           {workedExample}
         </pre>
       )}
@@ -732,9 +768,9 @@ function ExplanationCard({ exercise, onSubmit, showEnglish }) {
         <ul className="space-y-2 mb-4">
           {examples.map((ex, i) => (
             <li key={i} className="text-sm rounded-md border p-2">
-              <span className="font-medium">{ex.de}</span>
+              <span className="font-medium" lang="de">{ex.de}</span>
               <span className="text-muted-foreground"> — {ex.en}</span>
-                <div className="mt-2"><SpeakButton text={ex.de} label="Listen to the example" /></div>
+              <div className="mt-2"><SpeakButton text={ex.de} label="Listen to the example" /></div>
             </li>
           ))}
         </ul>
@@ -744,6 +780,14 @@ function ExplanationCard({ exercise, onSubmit, showEnglish }) {
           {notes.map((n, i) => <li key={i}>{n}</li>)}
         </ul>
       )}
+    </>
+  );
+}
+
+function ExplanationCard({ exercise, onSubmit, showEnglish }) {
+  return (
+    <div>
+      <ExplanationContent exercise={exercise} showEnglish={showEnglish} />
       <Button onClick={() => onSubmit({ viewed: true })}>Continue</Button>
     </div>
   );

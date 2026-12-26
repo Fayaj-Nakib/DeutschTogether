@@ -3,6 +3,18 @@ import AxeBuilder from "@axe-core/playwright";
 import { signUpAndOnboard, freshEmail, inviteToBeta, openNavIfMobile } from "./helpers";
 import { completeSayingHelloLessonCorrectly, goToSayingHelloLesson } from "./lesson-flows.js";
 
+// Notifications fade out over a few hundred milliseconds. Mid-fade their text is
+// blended with the page, which axe reports as low contrast (seen in the onboarding
+// "You're all set!" toast on 26 Dec 2026). Page scans wait until transient toasts
+// have left; the toast itself is scanned once in its settled state (graded
+// assessment test below), so its real contrast is still covered.
+async function waitForToastsToLeave(page) {
+  // Sonner pauses a toast's timer while the pointer rests on it (for example right
+  // after clicking a button the toast then appears over), so move the pointer away.
+  await page.mouse.move(0, 0);
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 10_000 });
+}
+
 // Accessibility regression coverage for this milestone's changed surfaces:
 // the exercise-runner RadioGroup (brief item 1, "options work using mouse,
 // touch and keyboard" + "selected-state visibility") and the new
@@ -21,6 +33,7 @@ test("the lesson exercise screen (RadioGroup options + German keyboard) has no s
   await page.getByRole("button", { name: "Continue" }).first().click();
   await page.getByRole("button", { name: "Continue" }).first().click();
   await page.getByRole("button", { name: "Got it" }).click();
+  await waitForToastsToLeave(page);
 
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
@@ -77,6 +90,7 @@ test("the dashboard has no serious axe violations", async ({ page }) => {
   await signUpAndOnboard(page, { displayName: "A11y Dashboard Tester", email });
   await page.waitForURL("**/dashboard");
   await expect(page.getByRole("heading", { name: "Welcome, A11y Dashboard Tester" })).toBeVisible();
+  await waitForToastsToLeave(page);
 
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
@@ -96,6 +110,7 @@ test("the curriculum browser has no serious axe violations", async ({ page }) =>
   await page.goto("/learn");
   await expect(page.getByRole("heading", { name: "A1 Foundations" })).toBeVisible({ timeout: 20000 });
 
+  await waitForToastsToLeave(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
     .analyze();
@@ -122,7 +137,7 @@ test("the graded assessment result view has no serious axe violations", async ({
 
   await page.getByText("Hallo", { exact: true }).click();
   await page.getByText("to come from", { exact: true }).click();
-  await page.getByLabel(/Your answer: Komplettiere/).fill("bin");
+  await page.getByLabel(/Your answer: Ergänze/).fill("bin");
   await page.getByText("Kaffee", { exact: true }).click();
   await page.getByLabel(/Your answer: Schreib 2-3 Sätze/).fill("Ich heiße Tester.");
   await page.getByLabel(/Self-score out of 10/).fill("10");
@@ -130,8 +145,15 @@ test("the graded assessment result view has no serious axe violations", async ({
   await page.getByLabel(/Self-score out of 15/).fill("15");
   await page.getByRole("button", { name: "Submit assessment" }).click();
   await expect(page.getByText("Result", { exact: true })).toBeVisible();
-  await expect(page.getByText("Answer breakdown")).toBeVisible();
+  await expect(page.getByText("Answer review")).toBeVisible();
 
+  // The "Assessment submitted" toast, scanned once fully shown (not mid-animation).
+  const toast = page.locator("[data-sonner-toast][data-mounted='true']:not([data-removed='true'])").filter({ hasText: "Assessment submitted" });
+  await expect(toast).toBeVisible();
+  await page.waitForTimeout(500); // enter animation finished
+  const toastScan = await new AxeBuilder({ page }).include("[data-sonner-toast]").withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(toastScan.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+  await waitForToastsToLeave(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
     .analyze();
@@ -161,6 +183,7 @@ test("the lesson-results view (mastery badge, skill breakdown, actions) has no s
   await page.getByRole("button", { name: "Finish lesson" }).click();
   await expect(page.getByText("Mastered", { exact: true })).toBeVisible();
 
+  await waitForToastsToLeave(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
     .analyze();

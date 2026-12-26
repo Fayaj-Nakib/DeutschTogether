@@ -19,7 +19,7 @@ begin
     (select count(*) from public.grammar_patterns where cefr_level_id=lv),
     (select count(*) from public.assessments where cefr_level_id=lv)
   ];
-  if actual <> array[18,60,371,230,27,21,16,8]::bigint[] then
+  if actual <> array[18,60,372,230,27,21,16,8]::bigint[] then
     raise exception 'Canonical counts differ: %; ROLLBACK and inspect extra/missing content',actual;
   end if;
   if exists(select 1 from public.modules where course_id=c and status<>'published')
@@ -35,9 +35,18 @@ begin
     where not exists(select 1 from public.vocabulary w where w.id::text=v.value)) then
     raise exception 'Broken embedded vocabulary reference';
   end if;
+  if exists(select 1 from public.exercises group by lesson_id,type,prompt having count(*)>1) then
+    raise exception 'Duplicate exercise identity (lesson, type, prompt)';
+  end if;
+  if exists(select 1 from public.exercises where prompt like 'Komplettiere: %')
+    or exists(select 1 from public.assessment_questions where prompt like 'Komplettiere: %') then
+    raise exception 'Wording corrections (apply_a1_wording_corrections) were not applied';
+  end if;
   foreach role_name in array array['anon','authenticated','service_role'] loop
     foreach function_name in array array['public.apply_curriculum_transition()','public.add_foundations_unit0()',
-      'public.reconcile_a1_curriculum()','public.apply_a1_pedagogy_updates()'] loop
+      'public.reconcile_a1_curriculum()','public.apply_a1_pedagogy_updates()',
+      'public.apply_a1_quality_corrections()','public.apply_a1_wording_corrections()',
+      'public.record_exercise_prompt_alias()'] loop
       if has_function_privilege(role_name,function_name,'execute') then
         raise exception 'Unexpected EXECUTE grant: % / %',role_name,function_name;
       end if;

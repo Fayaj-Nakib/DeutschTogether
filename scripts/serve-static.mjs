@@ -23,7 +23,7 @@
 // (this is a static multi-page export, not a client-routed SPA that needs a
 // catch-all rewrite).
 import { createServer } from "node:http";
-import { createReadStream, existsSync, readdirSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -34,6 +34,38 @@ const port = Number(process.env.PORT || process.env.E2E_PORT || 3417);
 if (!existsSync(outDir)) {
   console.error(`\n${outDir} does not exist -- run "npm run build" first.\n`);
   process.exit(1);
+}
+
+// NETLIFY_HEADERS=1 applies the [[headers]] rules from netlify.toml, so the E2E
+// suite can run under the same Content-Security-Policy and security headers as
+// production. CSP_CONNECT_EXTRA adds origins to connect-src (for example the
+// local Supabase API, http://127.0.0.1:54321). This checks the configuration
+// locally; it does not prove what Netlify actually sends.
+function readNetlifyHeaderRules() {
+  const toml = readFileSync(path.join(__dirname, "..", "netlify.toml"), "utf8");
+  const rules = [];
+  for (const block of toml.split(/^\[\[headers\]\]\s*$/m).slice(1)) {
+    const pattern = block.match(/^\s*for\s*=\s*"([^"]+)"/m)?.[1];
+    const values = block.split(/^\s*\[headers\.values\]\s*$/m)[1] ?? "";
+    const headers = {};
+    for (const [, key, value] of values.split(/^\s*\[/m)[0].matchAll(/^\s*([A-Za-z-]+)\s*=\s*"([^"]*)"\s*$/gm)) headers[key] = value;
+    if (pattern) rules.push({ pattern, headers });
+  }
+  return rules;
+}
+const headerRules = process.env.NETLIFY_HEADERS === "1" ? readNetlifyHeaderRules() : [];
+const connectExtra = process.env.CSP_CONNECT_EXTRA || "";
+function headersFor(urlPath) {
+  const p = urlPath.split("?")[0];
+  const out = {};
+  for (const { pattern, headers } of headerRules) {
+    const matches = pattern.endsWith("*") ? p.startsWith(pattern.slice(0, -1)) : p === pattern;
+    if (matches) Object.assign(out, headers);
+  }
+  if (out["Content-Security-Policy"] && connectExtra) {
+    out["Content-Security-Policy"] = out["Content-Security-Policy"].replace(/connect-src ([^;]*)/, (_, v) => `connect-src ${v} ${connectExtra}`);
+  }
+  return out;
 }
 
 const CONTENT_TYPES = {
@@ -131,13 +163,13 @@ const server = createServer((req, res) => {
   }
   if (!file) {
     const notFound = path.join(outDir, "404.html");
-    res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
+    res.writeHead(404, { ...headersFor(req.url), "Content-Type": "text/html; charset=utf-8" });
     if (existsSync(notFound)) createReadStream(notFound).pipe(res);
     else res.end("404 Not Found");
     return;
   }
   const ext = path.extname(file);
-  res.writeHead(200, { "Content-Type": CONTENT_TYPES[ext] || "application/octet-stream" });
+  res.writeHead(200, { ...headersFor(req.url), "Content-Type": CONTENT_TYPES[ext] || "application/octet-stream" });
   createReadStream(file).pipe(res);
 });
 
@@ -145,4 +177,5 @@ server.listen(port, "127.0.0.1", () => {
   // Playwright's webServer / this project's E2E helpers look for a line
   // confirming readiness before navigating.
   console.log(`Serving ${outDir} at http://localhost:${port} (production static export)`);
+  if (headerRules.length) console.log(`Applying ${headerRules.length} netlify.toml header rule(s)${connectExtra ? ` (+ connect-src ${connectExtra})` : ""}`);
 });

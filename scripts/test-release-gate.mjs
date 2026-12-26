@@ -16,6 +16,9 @@ for(const [name,change,check,message] of [
   ['missing content','delete from public.exercises where id=(select id from public.exercises limit 1);',acceptance,/Canonical counts differ/],
   ['exposed procedure','grant execute on function public.reconcile_a1_curriculum() to authenticated;',acceptance,/Unexpected EXECUTE grant/],
   ['changed learner/config row',"insert into public.beta_invitations(email) values ('release-guard@example.test');",after,/Preservation failed/],
+  ['lost prompt history','delete from public.exercise_prompt_aliases where ctid=(select ctid from public.exercise_prompt_aliases limit 1);',after,/prompt history lost/],
+  ['duplicate exercise identity',`update public.exercises e set prompt=(select b.prompt from public.exercises b where b.lesson_id=e.lesson_id and b.type=e.type and b.id<>e.id order by b.id limit 1)
+    where e.id=(select a.id from public.exercises a where exists(select 1 from public.exercises b where b.lesson_id=a.lesson_id and b.type=a.type and b.id<>a.id) order by a.id limit 1);`,acceptance,/Duplicate exercise identity/],
 ]) {
   assert.throws(()=>sql(`begin; ${before} ${change} ${check} rollback;`),message,name);
   assert.equal(sql(snapshotQuery()),initial,`${name}: failed transaction leaked content changes`);
