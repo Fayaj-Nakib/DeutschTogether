@@ -1,8 +1,8 @@
 # Production acceptance checklist: release 00049–00051 + interactive teaching
 
 Use this **after** an approved production release (docs/PRODUCTION_PREFLIGHT_2026-12-27.md,
-section 6), in order. Record each result as ✓ / ✗ with a note. A ✗ in any **Blocking** row
-means stop and follow section 7 of the preflight document (rollback and forward-fix).
+section 7), in order. Record each result as ✓ / ✗ with a note. A ✗ in any **Blocking** row
+means stop and follow section 8 of the preflight document (rollback and forward-fix).
 
 ## Rules for this checklist
 

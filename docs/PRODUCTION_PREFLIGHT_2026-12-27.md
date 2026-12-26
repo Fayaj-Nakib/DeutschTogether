@@ -10,14 +10,14 @@ tests ran on local or air-gapped copies only. No push, deploy, DNS or hosting ch
 
 ## 1. Decision
 
-**NO-GO for production deployment today.** **GO to start the production procedure (section 6)**
+**NO-GO for production deployment today.** **GO to start the production procedure (section 7)**
 once both open items below are closed. Everything that can be verified without a listener and
 without your authorization is verified.
 
 | Gate | Status |
 |---|---|
-| Release-candidate commits (local, not pushed) | {{COMMITS}} |
-| Full regression on the exact release candidate | {{FINAL_E2E}} |
+| Release-candidate commits (local branch `release/2026-12-27-rc`, **not pushed**) | `a623147` code, migrations, tests and config; `3a909ad` documentation; then a documentation-only commit recording these results (see `git log`). Base: `70b5a8b` (= origin/main) |
+| Full regression on the exact release candidate (`3a909ad`) | **Pass.** Section 11 |
 | Fresh production backup (27 Dec) | **Done and checked** (section 3) |
 | Isolated restore + migration + release rehearsal on that backup | **Done: all checks passed** (sections 4–5) |
 | Frontend/database compatibility, all three pairings | **Verified** (section 6) |
@@ -168,7 +168,7 @@ This is acceptable because admins are trusted. It is recorded so nobody mistakes
 |---|---|---|---|
 | Current production frontend | Current production DB | Live today. The 26 Dec full E2E at commit 70b5a8b ran against the same schema and content | Works (status quo) |
 | **Current production frontend** (commit 70b5a8b, built locally) | **Migrated DB, after the release step** (local, = rehearsed production end state) | That commit's own E2E suite (desktop + mobile), 27 Dec: **81 passed, 4 failed, 1 skipped**. All 4 failures are the same test step waiting for a field labelled "Your answer: Komplettiere…", which the release renames to "Ergänze…". With only that label changed in the test, **4 / 4 pass**, including assessment submit, server grading and the results-view axe scan | **Works.** The only differences are wording and the missing grids (below) |
-| New frontend (release candidate) | Migrated DB | Full E2E, section 8 | {{FINAL_E2E}} |
+| New frontend (release candidate) | Migrated DB | Full E2E on `3a909ad` (section 11): 103 passed, 0 failed, 3 skipped (desktop runs of mobile-only tests) | **Works** |
 | New frontend | **Un-migrated** DB (wrong order) | Code review: every attempt query is `select *`, and `auto_max_score` missing falls back to the old text; the matrix is opt-in through content, so it is simply absent | Degrades safely. Not the intended order |
 
 **Temporary presentation differences between the release step and the frontend deploy:**
@@ -226,8 +226,14 @@ Run from the repository root at the release commit. Stop at any unexpected outpu
    - 0 "Komplettiere: " prompts;
    - 20 prompt aliases (40 only if the release step was run more than once);
    - learner counts as in step 2.
-7. **Deploy the frontend.** `git push origin main`, which makes Netlify build and publish. Confirm the
-   deploy's commit equals the release commit.
+7. **Deploy the frontend.** The release candidate is on the local branch `release/2026-12-27-rc`
+   (deliberately not `main`, so an accidental push cannot deploy it early):
+   ```sh
+   git switch main
+   git merge --ff-only release/2026-12-27-rc
+   git push origin main          # Netlify builds and publishes
+   ```
+   Confirm the deploy's commit equals the release commit.
 8. **Acceptance.** Work through docs/PRODUCTION_ACCEPTANCE_CHECKLIST.md with acceptance accounts
    only.
 
@@ -269,7 +275,26 @@ the native-speaker backlog and nothing was changed.
 | Unit 2 *weil* clause | Low | Grammatically correct; a question of A1 load, not accuracy |
 | "Erfahrung als Krankenschwester" | Low | Natural German; the vocabulary card already explains the official title |
 
-## 11. Acceptance results
+## 11. Verification of the release candidate (commit `3a909ad`, clean tree)
+
+| Check | Result |
+|---|---|
+| `npx supabase db reset --local` (all 50 migrations + seed) | OK; 00051 latest; 372 exercises, 47 questions, 20 prompt aliases |
+| `node scripts/test-curriculum-reconciliation.mjs` (straight after a reset) | 4 scenarios PASS (parity, all ids, learner records, repeat execution, prompt rename); rollback PASS |
+| `node scripts/test-release-gate.mjs` | 5 bad cases blocked and rolled back; gate PASS |
+| `npm run test` (unit + integration incl. RLS) | **229 passed, 35 files** |
+| ESLint / build / `npm audit` (all and `--omit=dev`) | Clean / 20 static pages / 0 vulnerabilities |
+| Generated migrations 00046, 00047, 00049, 00050 regenerated | Byte-identical |
+| Secret scan of all changes | No keys, tokens, connection strings or project identifiers |
+| **Full E2E**: desktop + mobile, production headers (`NETLIFY_HEADERS=1`), `E2E_EXPECT_CSP=1` | **103 passed, 0 failed, 3 skipped**: the desktop runs of 3 mobile-only tests (hosting badge, nav light, nav dark). 13.3 min |
+| Notification-related specs (accessibility, assessments, foundations-recovery, stabilization) × 3 | **81 passed, 0 failed**, 9 skipped (the same mobile-only tests on desktop). No flakiness; no assertion weakened |
+| Mobile nav fix (both themes) | Background alpha ≥ 0.95 asserted; axe clean inside the nav; measured bleed-through of page text ≈ 1.1 : 1 (light 241 vs 254, dark 34 vs 24, 8-bit values) |
+
+Order note: the reconciliation harness requires a freshly reset database. Run straight after
+`npm run test`, it correctly refuses ("Remove test fixtures with a local reset"). It was then run
+after a second reset, as documented in TESTING.md.
+
+## 12. Acceptance results
 
 To be filled in after the production release.
 
