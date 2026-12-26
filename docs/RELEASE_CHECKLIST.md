@@ -14,9 +14,9 @@ instructions and 34-lesson acceptance counts are superseded.
 
 ## External gates — explicit deployment approval required
 
-- [ ] Verified project identity, hosted migration history and content drift.
-- [ ] Complete private backup and successful isolated restoration rehearsal.
-- [ ] Apply migrations through 00048 before frontend publication.
+- [x] Verified project identity, hosted migration history (`00048`), schema parity, and content drift (read-only preflight, 2026-12-26).
+- [x] Complete private DB backup and successful isolated Postgres 17.12 restoration rehearsal (non-superuser `postgres` dry run of `reconcile_review.psql` passed and rolled back). Take a fresh dump if new activity occurs before the window, and record Auth/SMTP/Netlify UI settings separately.
+- [x] Migrations through `00048` already applied on production (confirmed read-only; no pending DDL push).
 - [ ] Interactive reconciliation; acceptance and preservation pass BEFORE separate COMMIT.
 - [ ] Post-commit acceptance, approved push/build and non-admin smoke check.
 - [ ] Actual-device audio and hosted mobile badge check.

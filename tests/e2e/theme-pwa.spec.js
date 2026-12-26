@@ -28,6 +28,10 @@ test("existing PWA caches the shell for offline use without caching Supabase dat
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await expect.poll(() => page.evaluate(async () => (await caches.keys()).includes("deutschtogether-shell-obsolete"))).toBe(false);
   expect(await page.evaluate(async () => (await caches.keys()).includes("unrelated-app-cache"))).toBe(true);
+  // Reload once the newly registered worker actually controls this client, so
+  // the /_next/static/*.js requests deterministically pass through sw.js's
+  // fetch handler instead of racing clients.claim() after unregister().
+  await page.reload();
   const manifest = await page.evaluate(async () => (await fetch("/manifest.webmanifest")).json());
   expect(manifest.display).toBe("standalone");
   expect(manifest.start_url).toBe("/dashboard");

@@ -180,6 +180,43 @@ been performed in this local-only work; the four fixtures are not a substitute f
    audio on actual devices and the real hosting badge at 320/390px. Do not run destructive
    integration/E2E suites against production or change hosting settings as part of this release.
 
+## Preflight update — 26 December 2026
+
+- **Service-worker timing race fixed** in `tests/e2e/theme-pwa.spec.js` (reloads once
+  `navigator.serviceWorker.controller` is active; no assertions weakened).
+- **Full desktop/mobile E2E suite**: **85 passed, 1 skipped** (intentional desktop skip for
+  mobile hosting-badge test), **0 failed** (11.2 minutes, fresh static export on port `3418`).
+- **Supabase CLI `3.7.0`** flags verified for `migration list`, `db push`, `db dump`, `db query`,
+  `inspect`, and `functions deploy`.
+- **Read-only production inspection** (`arzahyunbjyesmduboea`, Postgres **17.12**, vs local
+  Postgres **15**): **all 47 migrations through `00048` are already applied** (no pending DDL
+  push), **44/44 public tables have RLS**, **358/358 columns**, **97/97 policies**,
+  **114/114 indexes**, and **212/212 constraints** match local with zero drift. Production has
+  68 public functions vs 67 local; the single extra is platform-managed `rls_auto_enable()`.
+  `delete-account` v3 and `send-beta-invitation` v3 are `ACTIVE` (`verify_jwt: true`).
+  `on_auth_user_created` (`handle_new_user`) is present on `auth.users`. Storage has 0 buckets
+  and 0 objects. Content matches the `original-six` baseline exactly (1 course
+  `"A1 Foundations - 16-Week Plan"`, 16 modules, 6 lessons, 63 exercises, 73 shared vocab,
+  2 assessments / 11 questions, 20 resources, 0 competencies/prerequisites/grammar patterns).
+  Live learner rows: 6 enrollments, 1 `lesson_progress`, 26 `exercise_attempts`, 13 `flashcards`,
+  13 `flashcard_reviews`, 1 `assessment_attempt`, 0 `assessment_answers`.
+- **Operator permissions**: `postgres` (`rolsuper = false`) has
+  `SELECT/INSERT/UPDATE/DELETE/TRUNCATE` on `auth.users`, `auth.identities`, and all 44 `public`
+  tables; all 4 maintenance functions deny `EXECUTE` to `anon`, `authenticated`, and
+  `service_role` and allow `postgres`.
+- **Private backup & isolated Postgres 17.12 restore rehearsal**: private dump captured outside
+  the repo at `C:\Users\KHAN GADGET\DeutschTogether-backups\preflight-2026-12-24` (ACL restricted
+  to current user): `roles.sql`, `schema.sql`, `data.sql` (all 44 `public`, 26 `auth`, and
+  9 `storage` tables; circular FK warning on `courses` noted), `migration-history.sql`, and
+  `managed-schema-review.sql` (includes `on_auth_user_created`). Restored cleanly with
+  `ON_ERROR_STOP=1` into an air-gapped (`--network none`) `supabase/postgres:17.12.0.010`
+  container in order: `roles.sql` → `managed-schema-review.sql` (without `on_auth_user_created`)
+  → `schema.sql` → `on_auth_user_created` → `data.sql` → `migration-history.sql`. Running
+  `supabase/verification/reconcile_review.psql` as non-superuser `postgres` succeeded on all
+  46 locked relations, reconciled to **18/60/371/230/27/21/16/8** with **0** unpublished/empty/
+  broken refs, **6/6** `false` Data-API EXECUTE checks, byte-for-byte preservation of all real
+  learner rows, and clean `ROLLBACK`. Container removed immediately afterward.
+
 ## Rollback and recovery
 
 Before content commit: `ROLLBACK;` restores the content and temporary snapshots disappear.
@@ -193,10 +230,13 @@ explicit approval. Append-only migration discipline does not mean database failu
 
 ## Remaining limitations
 
-Production drift, backup completeness, hosted operator lock privileges on `auth.users`/
-`auth.identities`, and the restore drill are still unverified externally.
-The `theme-pwa.spec.js` offline-cache test still has a potential timing race immediately after
-`unregister()` + `reload()` (passed on rerun). Browser synthesis depends on device voices; no
-automatic pronunciation grading or human German teacher validation is claimed. The local badge
-is a size-specific simulation. Speaking/writing self-assessment and 60 lessons do not certify
-A1 proficiency. No paid service or hosting change is introduced.
+Hosted Auth/SMTP/redirect settings, Edge Function secrets/versions, and Netlify build/env
+settings were not exported by the database dump and must be recorded from the dashboards before
+any future full-project migration. A fresh copy of the backup should be taken immediately before
+the maintenance window if learner activity occurs after the 24 December dump.
+Because `sw.js` registers in a client `useEffect`, a user's very first page view loads before
+the worker controls the tab; offline shell caching activates on subsequent controlled loads.
+Browser synthesis depends on device voices; no automatic pronunciation grading or human German
+teacher validation is claimed. The local badge is a size-specific simulation (170×48px).
+Speaking/writing self-assessment and 60 lessons do not certify A1 proficiency. No paid service
+or hosting change is introduced.
