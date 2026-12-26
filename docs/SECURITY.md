@@ -2055,6 +2055,93 @@ overflowing. One pre-existing, unrelated flake was also observed once (a Sonner 
 runs -- noted here for honesty, not treated as a blocker, since it predates this pass and touches
 no file this pass changed.
 
+## Assessment grading is server-authoritative (00051, 2026-12-26)
+
+**Problem found:** the "owner rw" policies on `assessment_attempts` and `assessment_answers` (00007)
+let a learner's browser write any answer `score`, any attempt `total_score`/`max_score` and
+`status = 'graded'`. It could also keep rewriting answers after submission. Lesson attempts had the
+same flaw and were fixed in 00031; assessments never were.
+
+**Fix (`00051_server_authoritative_assessment_grading.sql`)**, following the 00031 pattern. Two
+SECURITY INVOKER triggers apply only to Data API roles (`authenticated`, `anon`):
+
+- `grade_assessment_answer()` (before insert/update on answers):
+  - It recomputes each auto-graded score from the question's own answer key (index match for
+    choices; trimmed, lowercased, whitespace-collapsed match against `accepted` for text, the same
+    rule as the client).
+  - It clamps self-ratings to `[0, max_score]` and forces `graded_by` to `auto` or `self`.
+  - It rejects an answer to a question from another assessment.
+  - It rejects any write once the attempt is submitted (replay protection).
+  - Admins keep a `graded_by = 'manual'` review path.
+- `finalize_assessment_attempt()` (before insert/update on attempts):
+  - A new attempt always starts `in_progress` with no scores.
+  - On submission the database computes `total_score`, `max_score` and the new
+    `auto_score`/`auto_max_score` columns.
+  - A submitted attempt is immutable. Submitting again is a no-op, not an error.
+
+What this does and does not establish:
+
+- **Verified by the database:** auto-graded points. The UI shows them separately ("Auto-graded x/y").
+- **Not verified:** self-assessed speaking and writing. They stay labelled as the learner's own
+  rating and are never presented as checked.
+- Assessment results still create **no competency evidence**. Only
+  `record_professional_assessment()` (admin) does, as before (00035).
+- Historical attempts are not rewritten. Their `auto_score` is null, so the Progress page shows
+  the old combined total, labelled "(includes any self-ratings)".
+- Backward compatible: older cached clients still send scores and totals; the database overwrites them.
+- Covered by `tests/integration/assessment-grading-security.test.js` (real learner sessions).
+
+**Still open (recommended, not a release blocker for a practice app):** learners can read
+`assessment_questions.correct_answer` before answering. Proposed follow-up design:
+- Revoke column-level SELECT on `correct_answer` from `authenticated`.
+- Add a SECURITY DEFINER `get_attempt_review(attempt_id)` that returns answer keys only for the
+  caller's own graded attempt.
+- Give admins their own read path for editing questions.
+
+The client would no longer grade instantly before submission; the server trigger already does
+that work. Acceptance criteria:
+- A learner gets a permission error selecting `correct_answer` directly.
+- The results screen still shows correct answers after submission.
+- Admin question editing still works.
+- Existing E2E and integration tests pass.
+
+## Security headers (2026-12-26)
+
+`netlify.toml` now sends these headers on every path (`for = "/*"`):
+
+| Header | Value | Why |
+|---|---|---|
+| Content-Security-Policy | `default-src 'self'`; `script-src 'self' 'unsafe-inline'`; `style-src 'self' 'unsafe-inline'`; `img-src 'self' data: blob:`; `font-src 'self' data:`; `connect-src 'self' https://*.supabase.co wss://*.supabase.co`; `media-src 'self' blob: data:`; `worker-src 'self'`; `manifest-src 'self'`; `frame-src 'none'`; `frame-ancestors 'none'`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'` | Blocks scripts, frames and connections to anything except this site and Supabase |
+| X-Content-Type-Options | `nosniff` | No MIME sniffing |
+| Referrer-Policy | `strict-origin-when-cross-origin` | No full URLs (which can carry lesson IDs) sent to other sites |
+| Permissions-Policy | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` | The app uses none of these. Speech synthesis needs no permission |
+| X-Frame-Options | `DENY` | Clickjacking protection for older browsers (CSP `frame-ancestors` for current ones) |
+| Strict-Transport-Security | `max-age=31536000` | HTTPS only. No `includeSubDomains`/`preload`, so other subdomains of the domain are not affected |
+
+Compromises, and why:
+
+- `script-src 'unsafe-inline'`: each page of the static export embeds inline bootstrap and
+  flight-data scripts that differ per page and per build. A static host cannot add per-request
+  nonces. A hash-based policy would need a post-build step that writes per-route headers; that is a
+  possible later improvement. External script hosts are still blocked, and there is no
+  `'unsafe-eval'` (the production bundle does not use `eval`).
+- `style-src 'unsafe-inline'`: UI components set inline style attributes.
+- `connect-src` allows `*.supabase.co`, not one exact host. **Recommended:** replace it with the
+  exact production project host once the Netlify `NEXT_PUBLIC_SUPABASE_URL` value is confirmed.
+- Host-injected deploy-preview tooling is not allowed by this policy.
+
+Verification done:
+- `scripts/serve-static.mjs` applies these headers when started with `NETLIFY_HEADERS=1`, adding
+  the local Supabase origin through `CSP_CONNECT_EXTRA`.
+- The complete E2E suite ran under that policy.
+- `tests/e2e/stabilization.spec.js` records CSP violations across sign-up, lesson audio,
+  dashboard, learn, assessments, progress, vocabulary, grammar and practice, and found none. It
+  also proves the detector works by provoking one blocked request.
+
+**This verifies the configuration, not what Netlify actually sends.** After the next deploy,
+confirm the live response headers, for example with `curl -sI https://<site>/learn`, and check
+the browser console.
+
 ## Known limitations (accepted for this MVP; see docs/ROADMAP.md)
 
 - **Client-side exercise grading**: `exercises.correct_answer` is sent to the browser as part of

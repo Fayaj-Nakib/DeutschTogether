@@ -244,3 +244,65 @@ physical-device audio test or live Netlify overlay check has been performed. Aut
 and keyboard/viewport tests are useful coverage, not complete accessibility certification or
 manual screen-reader testing. The current suite includes theme persistence and a dark-mode
 contrast check; that does not establish every state on every assistive device.
+
+## 2026-12-26 additions (instructional quality pass)
+
+- `tests/unit/speech.test.js`: German voice selection (only `de-*`, never another language), voice-loading
+  states, cancel-before-speak, and the error/watchdog paths of `src/lib/speech.js`.
+- `tests/unit/alphabet-matrix.test.js` (jsdom): 30 tiles, German letter names (e.g. C → "Ze", ß → "Eszett"),
+  active highlighting, interruption, Enter/Space, Play all/Stop, slow rate, cleanup on unmount, and the
+  disabled state when no German voice exists. It uses a fake `speechSynthesis`.
+- `tests/unit/assessment-summary.test.js`: separating auto-graded from self-assessed results, unanswered and
+  added-later items, review-unit recommendations.
+- `tests/integration/language-accuracy.test.js`: regression checks for the corrected grammar and lesson text
+  (GP2, GP9, GP13, GP14, GP16, phone numbers, greetings, Eszett, both Müller spellings, stage order).
+- `tests/e2e/interactive-teaching.spec.js`: the alphabet matrix in a real browser with a mocked speech engine
+  (and once with the browser's real engine for the honest state note). Also checks that audio clicks create
+  no `exercise_attempts` writes, layout at 320/390/768/1280 px in light and dark themes, the numbers grid,
+  the dialogue viewer, and the diagnostic results/retake flow.
+- `scripts/test-curriculum-reconciliation.mjs` and the verification SQL now include 00049 and expect
+  18/60/372/230/27/21/16/8.
+
+These tests check behaviour only. **None of them listens to the audio.** Whether a given browser/OS German
+voice pronounces each letter name well has to be checked by a person on real devices.
+
+## 2026-12-26 stabilization additions
+
+- `tests/integration/assessment-grading-security.test.js`: with real learner sessions, inflated or
+  mislabelled scores are recomputed by the database (00051). Also covers: attempts cannot be
+  created as graded; totals are server-computed; a submitted attempt and its answers cannot be
+  changed; answers to another assessment's questions are rejected; the app's own submit path still
+  works and keeps earlier attempts.
+- `tests/integration/language-accuracy.test.js` now also checks the 00050 wording: "Ergänze",
+  "englischen", "heiße" taught and "heisse" only accepted, "sich um eine Stelle bewerben", and the
+  Krankenschwester note. It also checks that no exercise identity is duplicated.
+- `scripts/test-curriculum-reconciliation.mjs` now also:
+  - renames prompts the way an admin would (a canonical exercise and one added later);
+  - runs the full release sequence and asserts no duplicates, the same IDs, untouched learner
+    rows and restored prompts;
+  - proves that the rolled-back runs leave the database byte-for-byte as before.
+- `scripts/test-release-gate.mjs` adds two blocked cases: lost prompt history and a duplicate
+  exercise identity.
+- `tests/e2e/stabilization.spec.js`:
+  - no CSP violations across the main screens, plus a control showing the detector works;
+  - audio stops when the learner navigates away mid "Play all";
+  - all 30 tiles, Play all, Slow and Continue, and the result screen's Retake and review links
+    (while the "submitted" notification shows), are never covered by fixed navigation or
+    notifications;
+  - (added 27 Dec, mobile only, light and dark) the bottom navigation's background stays at least
+    95% opaque over lesson text, and axe finds no WCAG A/AA issue inside it. It saves
+    `bottom-nav-<scheme>-viewport.png`.
+
+  It checks the real viewport using `document.elementFromPoint`, not full-page screenshots.
+
+### Running E2E under the production security headers
+
+```bash
+npm run build
+NETLIFY_HEADERS=1 CSP_CONNECT_EXTRA="http://127.0.0.1:54321 ws://127.0.0.1:54321" PORT=3418 node scripts/serve-static.mjs
+E2E_EXPECT_CSP=1 E2E_PORT=3418 npx playwright test
+```
+
+`NETLIFY_HEADERS=1` makes the local static server send the `[[headers]]` from `netlify.toml`.
+`E2E_EXPECT_CSP=1` turns a missing CSP into a test failure instead of a skip. This checks the
+configuration locally; it does not show what Netlify sends in production.
