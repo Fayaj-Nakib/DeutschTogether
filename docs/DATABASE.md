@@ -65,6 +65,26 @@ registration_settings (singleton: active registration_mode, 00043)
 registration_links (admin-generated reusable signup links, 00043)
 ```
 
+### Additions on 26 December 2026 (00050, 00051)
+
+- **`exercise_prompt_aliases`** (00050). Columns `exercise_id`, `prompt`, `recorded_at`; primary key
+  `(exercise_id, prompt)`.
+  - A trigger on `exercises` records every prompt an exercise had before an edit, whether the edit
+    came from a migration or from the admin UI.
+  - The curriculum functions (`reconcile_a1_curriculum`, `apply_a1_pedagogy_updates`,
+    `apply_a1_quality_corrections`, re-emitted in 00050) fall back to these recorded prompts when
+    no exact prompt matches. Editing a prompt therefore keeps the exercise ID and all learner
+    history, and a later release never inserts a duplicate.
+  - Each release step restores the prompt it defines. To change a prompt permanently, change it
+    in a correction function, as `apply_a1_wording_corrections()` does (00050, runs last).
+  - RLS is on; admins may read through the Data API (`grant select ... to authenticated`, policy
+    `is_admin()`); nobody writes except the trigger. The table may only grow: the release
+    preservation check fails if a row disappears.
+- **`assessment_attempts.auto_score`, `auto_max_score`** (00051): server-computed points for
+  automatically graded questions only. Null for attempts submitted before 00051.
+- **Triggers `grade_assessment_answer` and `finalize_assessment_attempt`** (00051): see
+  docs/SECURITY.md, "Assessment grading is server-authoritative".
+
 ## Row Level Security
 
 Every table has RLS enabled. The pattern, consistently:

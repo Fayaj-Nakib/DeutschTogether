@@ -6,6 +6,8 @@ test('new learner has one lesson action, an optional foundation path and an audi
   await signUpAndOnboard(page,{displayName:'Mina Noor',email:freshEmail('foundations')});
   await expect(page.getByRole('heading',{name:'Welcome, Mina Noor'})).toBeVisible();
   await expect(page.locator('main a[href^="/learn?lesson="]')).toHaveCount(1);
+  // Sonner pauses a toast while the pointer rests on it (the last tap can land there).
+  await page.mouse.move(0,0);
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 10000 });
   await page.screenshot({path:testInfo.outputPath('new-learner-dashboard.png'),fullPage:true});
   await page.goto('/learn');

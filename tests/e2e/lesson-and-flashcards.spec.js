@@ -52,8 +52,9 @@ test("answering a multiple-choice grammar exercise gives immediate feedback", as
   await page.getByRole("button", { name: "Continue" }).first().click();
   await page.getByRole("button", { name: "Got it" }).click();
 
-  await expect(page.getByText("Welcher Buchstabe hat KEINE Entsprechung im Englischen Alphabet?")).toBeVisible();
-  await page.getByText("ß", { exact: true }).click();
+  await expect(page.getByText("Welcher Buchstabe hat KEINE Entsprechung im englischen Alphabet?")).toBeVisible();
+  // Scoped to the answer options: the alphabet matrix above also shows a "ß" tile.
+  await page.locator("label").filter({ hasText: /^ß$/ }).click();
   await page.getByRole("button", { name: "Submit", disabled: false }).click();
 
   await expect(page.getByText("Correct!")).toBeVisible();

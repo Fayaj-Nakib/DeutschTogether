@@ -12,7 +12,11 @@ import {
   submitAnswer,
   finalizeAttempt,
   getAssessmentAnswers,
+  getLatestGradedAttempt,
+  countGradedAttempts,
+  getLessonsForUnits,
 } from "@/lib/queries/assessments";
+import { summarizeAttempt, normalizeAnswer, clampSelfScore } from "@/lib/assessment-summary";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +28,8 @@ import { GermanCharKeys } from "@/components/exercises/german-char-keys";
 import { SpeakButton } from "@/components/exercises/speak-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
-import { ArrowLeft, CheckCircle2, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, CircleDashed, RotateCcw, XCircle } from "lucide-react";
+import Link from "next/link";
 import { toast } from "sonner";
 
 export default function AssessmentsPage() {
@@ -60,7 +65,12 @@ function AssessmentList() {
   const groups = [
     { type: "practice", title: "Practice", description: "Low-stakes, for trying out what you just learned." },
     { type: "checkpoint", title: "Checkpoints", description: "Covers a few units of material together." },
-    { type: "exam", title: "Formal exams", description: "Exam-style, covering a full level." },
+    {
+      type: "exam",
+      title: "Cumulative review",
+      description:
+        "A short review across many units. It is practice, not an official Goethe-Institut, telc or ÖSD exam, and it does not certify A1 proficiency.",
+    },
   ];
 
   return (
@@ -99,12 +109,17 @@ function AssessmentList() {
                   </CardHeader>
                   <CardContent className="flex items-center justify-between">
                     {a.attempt?.status === "graded" ? (
-                      <span className="text-sm">Score: {a.attempt.total_score}/{a.attempt.max_score}</span>
+                      <span className="text-sm">
+                        Last attempt submitted
+                        {a.gradedCount > 1 && <span className="text-muted-foreground"> · {a.gradedCount} attempts</span>}
+                      </span>
+                    ) : a.attempt ? (
+                      <span className="text-sm text-muted-foreground">In progress</span>
                     ) : (
                       <span className="text-sm text-muted-foreground">{a.assessment_questions?.length ?? 0} questions</span>
                     )}
-                    <Button size="sm" onClick={() => router.push(`/assessments?assessment=${a.id}`)}>
-                      {a.attempt?.status === "graded" ? "Review" : a.attempt ? "Resume" : "Start"}
+                    <Button size="sm" className="h-10 px-4" onClick={() => router.push(`/assessments?assessment=${a.id}`)}>
+                      {a.attempt?.status === "graded" ? "See results" : a.attempt ? "Resume" : "Start"}
                     </Button>
                   </CardContent>
                 </Card>
@@ -129,6 +144,10 @@ function AssessmentAttempt({ assessmentId }) {
   const [answers, setAnswers] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [loadVersion, setLoadVersion] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
+  const [gradedCount, setGradedCount] = useState(0);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -137,14 +156,18 @@ function AssessmentAttempt({ assessmentId }) {
       const a = await getAssessmentWithQuestions(supabase, assessmentId);
       if (!active) return;
       setAssessment(a);
-      const { data: graded, error: gradedError } = await supabase
+      // A retake in progress takes precedence over showing old results.
+      const { data: open, error: openError } = await supabase
         .from("assessment_attempts")
         .select("*")
         .eq("assessment_id", assessmentId)
         .eq("user_id", user.id)
-        .eq("status", "graded")
+        .eq("status", "in_progress")
         .maybeSingle();
-      if (gradedError) throw gradedError;
+      if (openError) throw openError;
+      const graded = open ? null : await getLatestGradedAttempt(supabase, assessmentId, user.id);
+      if (!active) return;
+      setGradedCount(await countGradedAttempts(supabase, assessmentId, user.id));
       if (!active) return;
       if (graded) {
         setAttempt(graded);
@@ -167,38 +190,65 @@ function AssessmentAttempt({ assessmentId }) {
     setResponses((r) => ({ ...r, [questionId]: value }));
   }
 
+  const unansweredCount = (assessment?.assessment_questions ?? []).filter((q) => {
+    const r = responses[q.id];
+    if (r === undefined || r === "") return true;
+    return q.grading_mode !== "auto" && typeof r === "object" && r.selfScore == null && !r.text?.trim();
+  }).length;
+
   async function handleSubmit() {
-    for (const q of assessment.assessment_questions) {
-      const response = responses[q.id];
-      if (response === undefined) continue;
-      let score = 0;
-      if (q.grading_mode === "auto") {
-        if (q.content?.options && typeof response === "number") {
-          score = response === q.correct_answer?.index ? Number(q.max_score) : 0;
-        } else if (q.correct_answer?.accepted) {
-          score = q.correct_answer.accepted.map((s) => s.toLowerCase()).includes(String(response).trim().toLowerCase())
-            ? Number(q.max_score)
-            : 0;
+    if (submittingRef.current) return; // no double submission
+    submittingRef.current = true;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      for (const q of assessment.assessment_questions) {
+        const response = responses[q.id];
+        if (response === undefined || response === "") continue;
+        let score = 0;
+        if (q.grading_mode === "auto") {
+          if (q.content?.options && typeof response === "number") {
+            score = response === q.correct_answer?.index ? Number(q.max_score) : 0;
+          } else if (q.correct_answer?.accepted) {
+            score = q.correct_answer.accepted.map(normalizeAnswer).includes(normalizeAnswer(response)) ? Number(q.max_score) : 0;
+          }
+        } else {
+          score = clampSelfScore(response.selfScore, q.max_score) ?? 0;
         }
-      } else {
-        score = Number(response.selfScore) || 0;
+        const storedResponse = typeof response === "object" ? response : { value: response };
+        await submitAnswer(supabase, attempt.id, q.id, storedResponse, score, q.grading_mode);
       }
-      const storedResponse = typeof response === "object" ? response : { value: response };
-      await submitAnswer(supabase, attempt.id, q.id, storedResponse, score, q.grading_mode);
+      await finalizeAttempt(supabase, attempt.id);
+      const { data: finalAttempt, error: finalError } = await supabase
+        .from("assessment_attempts")
+        .select("*")
+        .eq("id", attempt.id)
+        .single();
+      if (finalError) throw finalError;
+      setResult(finalAttempt);
+      setAnswers(await getAssessmentAnswers(supabase, finalAttempt.id));
+      setGradedCount((c) => c + 1);
+      toast.success("Assessment submitted");
+    } catch (err) {
+      // Answers already saved stay saved; submitting again re-saves them safely (upsert).
+      setSubmitError(err?.message || "Could not submit. Your answers are kept on this page -- please try again.");
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
-    await finalizeAttempt(supabase, attempt.id);
-    const { data: finalAttempt, error: finalError } = await supabase
-      .from("assessment_attempts")
-      .select("*")
-      .eq("id", attempt.id)
-      .single();
-    if (finalError) {
-      toast.error(`Could not load your result: ${finalError.message}`);
-      return;
+  }
+
+  async function retake() {
+    setSubmitError(null);
+    try {
+      const fresh = await startOrResumeAttempt(supabase, assessmentId, user.id);
+      setAttempt(fresh);
+      setResponses({});
+      setResult(null);
+      setAnswers(null);
+    } catch (err) {
+      setSubmitError(err?.message || "Could not start a new attempt.");
     }
-    setResult(finalAttempt);
-    setAnswers(await getAssessmentAnswers(supabase, finalAttempt.id));
-    toast.success("Assessment submitted");
   }
 
   if (loadError) {
@@ -212,22 +262,30 @@ function AssessmentAttempt({ assessmentId }) {
         <ArrowLeft className="size-4" /> Back
       </Button>
       <h1>{assessment.title}</h1>
+      {assessment.assessment_type === "exam" && (
+        <p className="text-sm text-muted-foreground">
+          Practice review only: not an official Goethe-Institut, telc or ÖSD exam, and not proof of certified A1 proficiency.
+        </p>
+      )}
+      {submitError && (
+        <Alert variant="destructive">
+          <AlertDescription>{submitError}</AlertDescription>
+        </Alert>
+      )}
 
       {result ? (
-        <div className="space-y-4">
-          <Card>
-            <CardHeader><CardTitle>Result</CardTitle></CardHeader>
-            <CardContent>
-              <p className="text-2xl font-bold">{result.total_score} / {result.max_score}</p>
-              <p className="text-sm text-muted-foreground">Submitted {new Date(result.submitted_at).toLocaleString()}</p>
-            </CardContent>
-          </Card>
-          {answers === null ? (
-            <Skeleton className="h-32" />
-          ) : (
-            <AssessmentResultBreakdown assessment={assessment} answers={answers} showEnglish={showEnglish} />
-          )}
-        </div>
+        answers === null ? (
+          <Skeleton className="h-32" />
+        ) : (
+          <AssessmentResult
+            assessment={assessment}
+            attempt={result}
+            answers={answers}
+            showEnglish={showEnglish}
+            gradedCount={gradedCount}
+            onRetake={retake}
+          />
+        )
       ) : (
         <div className="space-y-4">
           {assessment.assessment_questions
@@ -275,8 +333,14 @@ function AssessmentAttempt({ assessmentId }) {
                 </CardContent>
               </Card>
             ))}
-          <Button size="lg" className="w-full" onClick={handleSubmit}>
-            Submit assessment
+          {unansweredCount > 0 && (
+            <p className="text-sm text-muted-foreground" role="status">
+              {unansweredCount} question{unansweredCount === 1 ? "" : "s"} not answered yet. You can still submit; unanswered
+              auto-graded questions score 0.
+            </p>
+          )}
+          <Button size="lg" className="w-full" onClick={handleSubmit} disabled={submitting}>
+            {submitting ? "Submitting…" : "Submit assessment"}
           </Button>
         </div>
       )}
@@ -284,70 +348,138 @@ function AssessmentAttempt({ assessmentId }) {
   );
 }
 
-// Mirrors ExerciseFeedback's per-question breakdown for reading/listening
-// comprehension exercises, so a graded assessment reads the same way a
-// graded lesson does: what you answered, whether it was right, and the
-// correct answer when it wasn't -- real remediation signal, not just a
-// total score.
-function AssessmentResultBreakdown({ assessment, answers, showEnglish }) {
-  const answerByQuestion = new Map(answers.map((a) => [a.question_id, a]));
-  const questions = (assessment.assessment_questions ?? []).slice().sort((a, b) => a.sort_order - b.sort_order);
+function optionText(q, value) {
+  return q.content?.options ? (q.content.options[value] ?? "—") : value;
+}
+
+function answerText(q, answer) {
+  const r = answer?.response;
+  if (!r) return "—";
+  if (q.content?.options) return optionText(q, r.value);
+  return r.text || r.value || "—";
+}
+
+function correctText(q) {
+  return q.content?.options ? q.content.options[q.correct_answer?.index] : q.correct_answer?.accepted?.[0];
+}
+
+const STATUS_LABEL = {
+  correct: "Correct",
+  incorrect: "Not correct",
+  unanswered: "Not answered",
+  self_assessed: "Self-assessed (not automatically graded)",
+  added_later: "Added after you took this review",
+};
+
+/**
+ * Results with separate, honest numbers: the percentage covers only
+ * automatically graded questions; self-assessed speaking/writing is shown as
+ * its own self-rating. Every item shows the learner's answer, the correct
+ * answer and an explanation, and wrong or missing items link to the lessons
+ * of the unit that teaches them.
+ */
+function AssessmentResult({ assessment, attempt, answers, showEnglish, gradedCount, onRetake }) {
+  const supabase = getSupabaseBrowserClient();
+  const summary = summarizeAttempt(assessment.assessment_questions, answers, attempt);
+  const { data: reviewUnits } = useAsyncData(
+    () => getLessonsForUnits(supabase, assessment.cefr_level_id, summary.reviewUnits),
+    [assessment.id, summary.reviewUnits.join(",")]
+  );
+  const { auto, self } = summary;
 
   return (
-    <div className="space-y-3">
-      <h2 className="text-sm font-medium text-muted-foreground">Answer breakdown</h2>
-      {questions.map((q) => {
-        const answer = answerByQuestion.get(q.id);
-        const prompt = showEnglish && q.prompt_en ? q.prompt_en : q.prompt;
-        if (!answer) {
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>Result</CardTitle>
+          <CardDescription>
+            Submitted {new Date(attempt.submitted_at).toLocaleString()}
+            {gradedCount > 1 && <> · attempt {gradedCount}; earlier results are kept on your Progress page</>}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {auto.total > 0 && (
+            <div>
+              <p className="text-2xl font-bold" data-testid="auto-score">
+                {auto.correct} of {auto.total} correct{auto.percent != null && <> · {auto.percent}%</>}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Automatically graded questions only ({auto.earned}/{auto.possible} points)
+                {auto.unanswered > 0 && <> · {auto.unanswered} not answered (counted as 0)</>}
+              </p>
+            </div>
+          )}
+          {self.total > 0 && (
+            <p className="text-sm">
+              Self-assessed speaking/writing: {self.answered ? `${self.earned}/${self.possible} (your own rating)` : "not rated"}.{" "}
+              <span className="text-muted-foreground">
+                This is not an automated grade and does not count as demonstrated mastery. Ask a study partner or teacher to
+                check it when you can.
+              </span>
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" className="h-10" onClick={onRetake}>
+              <RotateCcw className="size-4" /> Retake
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {summary.reviewUnits.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Recommended review</CardTitle>
+            <CardDescription>Lessons that teach the questions you missed or skipped.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {(reviewUnits ?? []).map((u) => (
+              <div key={u.unit}>
+                <p className="text-sm font-medium">Unit {u.unit}: {u.title}</p>
+                <ul className="mt-1 space-y-1">
+                  {u.lessons.map((l) => (
+                    <li key={l.id}>
+                      <Link href={`/learn?lesson=${l.id}`} className="text-sm text-primary hover:underline">{l.title}</Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="space-y-3">
+        <h2 className="text-sm font-medium text-muted-foreground">Answer review</h2>
+        {summary.items.map(({ question: q, answer, status }) => {
+          const prompt = showEnglish && q.prompt_en ? q.prompt_en : q.prompt;
+          const Icon = status === "correct" ? CheckCircle2 : status === "incorrect" ? XCircle : CircleDashed;
           return (
-            <Alert key={q.id}>
+            <Alert key={q.id} variant={status === "incorrect" ? "destructive" : "default"} data-status={status}>
+              <Icon className="size-4" />
               <AlertDescription>
-                <p className="font-medium">{prompt}</p>
-                <p className="text-sm text-muted-foreground mt-1">Not answered.</p>
+                <p className="font-medium text-foreground">{prompt}</p>
+                <p className="text-xs font-medium mt-1">{STATUS_LABEL[status]}</p>
+                {status !== "added_later" && (
+                  <p className="text-sm mt-1">
+                    Your answer: <strong lang="de">{answerText(q, answer)}</strong>
+                  </p>
+                )}
+                {q.grading_mode === "auto" && status !== "correct" && (
+                  <p className="text-sm mt-1">
+                    Correct answer: <strong lang="de">{correctText(q)}</strong>
+                  </p>
+                )}
+                {status === "self_assessed" && (
+                  <p className="text-sm mt-1">Your self-score: {answer.score}/{q.max_score}</p>
+                )}
+                {q.content?.explanation && <p className="text-sm mt-1">{q.content.explanation}</p>}
+                {q.grading_mode !== "auto" && q.rubric && <p className="text-xs mt-1 text-muted-foreground">Rubric: {q.rubric}</p>}
               </AlertDescription>
             </Alert>
           );
-        }
-        const isAuto = answer.graded_by === "auto";
-        const isCorrect = isAuto ? Number(answer.score) >= Number(q.max_score) : null;
-        return (
-          <Alert key={q.id} variant={isAuto && !isCorrect ? "destructive" : "default"}>
-            {isAuto ? (
-              isCorrect ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />
-            ) : (
-              <CheckCircle2 className="size-4" />
-            )}
-            <AlertDescription>
-              <p className="font-medium text-foreground">{prompt}</p>
-              <p className="text-sm mt-1">
-                Your answer:{" "}
-                <strong>
-                  {q.content?.options
-                    ? (q.content.options[answer.response?.value] ?? "—")
-                    : (answer.response?.text ?? answer.response?.value ?? "—")}
-                </strong>
-              </p>
-              {isAuto ? (
-                !isCorrect && (
-                  <p className="text-sm mt-1">
-                    Correct answer:{" "}
-                    <strong>
-                      {q.content?.options
-                        ? (q.content.options[q.correct_answer?.index] ?? q.correct_answer?.accepted?.[0])
-                        : q.correct_answer?.accepted?.[0]}
-                    </strong>
-                  </p>
-                )
-              ) : (
-                <p className="text-sm mt-1">
-                  Self-scored: {answer.score}/{q.max_score} (not an automated grade)
-                </p>
-              )}
-            </AlertDescription>
-          </Alert>
-        );
-      })}
+        })}
+      </div>
     </div>
   );
 }
@@ -394,7 +526,7 @@ function SelfAssessedQuestion({ question, value, onChange }) {
           max={question.max_score}
           className="w-20 rounded-md border px-2 py-1 text-sm"
           value={selfScore ?? ""}
-          onChange={(e) => onChange({ text, selfScore: Number(e.target.value) })}
+          onChange={(e) => onChange({ text, selfScore: clampSelfScore(e.target.value, question.max_score) })}
         />
       </div>
     </div>

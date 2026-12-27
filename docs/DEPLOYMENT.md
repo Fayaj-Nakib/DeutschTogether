@@ -5,7 +5,9 @@ for the current curriculum deployment sequence, acceptance queries and verified 
 user's live review confirms a Netlify deployment exists; older “no static host exists” status
 notes below are historical. Do not run the old 00041/00044 transition procedure or seed.sql on
 production. The current operator procedure is `reconcile_a1_curriculum()` followed by
-`apply_a1_pedagogy_updates()`, after migrations through 00048 and explicit deployment approval.
+`apply_a1_pedagogy_updates()`, `apply_a1_quality_corrections()` (00049) and `apply_a1_wording_corrections()`
+(00050), after migrations through 00051 and explicit deployment approval. 00049–00051 were added on
+2026-12-26 and are **not yet applied to production**. Exact steps: [RELEASE_READINESS_2026-12-26.md](./RELEASE_READINESS_2026-12-26.md).
 
 **Status as of 2026-12-19:** code is on GitHub at `https://github.com/Fayaj-Nakib/DeutschTogether`
 (pushed to `main`, remote SHA confirmed matching local HEAD at the time of each pass below). Per
@@ -245,7 +247,7 @@ touch first -- the guard above stops *duplication*, it is not a substitute for r
 
 ## Applying curriculum recovery to an existing database
 
-Use [the current release procedure](./RELEASE_READINESS_2026-12-23.md). Apply migrations through 00048, then run the interactive
+Use [the current release procedure](./RELEASE_READINESS_2026-12-23.md). Apply migrations through 00051, then run the interactive
 `supabase/verification/reconcile_review.psql` script. Acceptance and full learner-row
 preservation checks run before a separately entered COMMIT. The old 00041/00044
 procedure is superseded; its rehearsal assumed lessons existed in all legacy modules.

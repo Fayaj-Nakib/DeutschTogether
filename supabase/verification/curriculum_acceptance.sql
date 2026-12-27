@@ -28,8 +28,9 @@ where not exists(select 1 from public.vocabulary w where w.id::text=v.value);
 
 select r.role_name,f.function_name,has_function_privilege(r.role_name,f.function_name,'execute') as may_execute
 from (values('anon'),('authenticated'),('service_role')) r(role_name)
-cross join (values('public.reconcile_a1_curriculum()'),('public.apply_a1_pedagogy_updates()')) f(function_name);
--- All six permission rows must be false.
+cross join (values('public.reconcile_a1_curriculum()'),('public.apply_a1_pedagogy_updates()'),('public.apply_a1_quality_corrections()'),
+  ('public.apply_a1_wording_corrections()'),('public.record_exercise_prompt_alias()')) f(function_name);
+-- All fifteen permission rows must be false.
 
 select 'enrollments' as learner_entity,count(*) from public.enrollments
 union all select 'lesson_progress',count(*) from public.lesson_progress

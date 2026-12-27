@@ -2630,3 +2630,7 @@ end $$;
 -- a no-op if Unit 0 already exists.
 select public.add_foundations_unit0();
 select public.apply_a1_pedagogy_updates();
+-- Language-accuracy and instructional corrections (00049); must run after the pedagogy update.
+select public.apply_a1_quality_corrections();
+-- Prompt wording corrections (00050); must run last. Prompt edits keep exercise IDs (exercise_prompt_aliases).
+select public.apply_a1_wording_corrections();

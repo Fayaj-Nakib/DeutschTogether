@@ -30,7 +30,8 @@ test("taking the Units 1-4 checkpoint assessment auto-grades objective answers a
   await page.getByText("to come from", { exact: true }).click();
 
   // Q3 (fill_blank, grammar, auto-graded free text): "bin" is correct.
-  await page.getByLabel(/Your answer: Komplettiere/).fill("bin");
+  // The prompt reads "Ergänze: ..." since the 00050 wording correction.
+  await page.getByLabel(/Your answer: Ergänze/).fill("bin");
 
   // Q4 (multiple_choice, reading): "Kaffee" is correct.
   await page.getByText("Kaffee", { exact: true }).click();
@@ -46,7 +47,10 @@ test("taking the Units 1-4 checkpoint assessment auto-grades objective answers a
   await page.getByRole("button", { name: "Submit assessment" }).click();
 
   await expect(page.getByText("Result", { exact: true })).toBeVisible();
-  await expect(page.getByText("35 / 35")).toBeVisible();
+  // Auto-graded and self-assessed points are reported separately; the
+  // percentage covers only automatically graded questions.
+  await expect(page.getByTestId("auto-score")).toHaveText("4 of 4 correct · 100%");
+  await expect(page.getByText(/Self-assessed speaking\/writing: 25\/25 \(your own rating\)/)).toBeVisible();
 
   // Progress page should reflect the graded attempt, not just the live
   // assessment screen -- this is the "progress calculation" the audit
@@ -55,5 +59,7 @@ test("taking the Units 1-4 checkpoint assessment auto-grades objective answers a
   await page.getByRole("link", { name: "Progress" }).click();
   await page.waitForURL("**/progress");
   await expect(page.getByText("Units 1-4 Checkpoint", { exact: false })).toBeVisible();
-  await expect(page.getByText("35/35")).toBeVisible();
+  // 00051: totals are computed by the database, and the automatically graded part
+  // is shown separately from self-ratings.
+  await expect(page.getByText("Auto-graded 10/10 · 35/35 points incl. self-ratings")).toBeVisible();
 });

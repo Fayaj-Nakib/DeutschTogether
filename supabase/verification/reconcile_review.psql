@@ -8,6 +8,8 @@ set local idle_in_transaction_session_timeout = '5min';
 \ir curriculum_preservation_before.sql
 select public.reconcile_a1_curriculum();
 select public.apply_a1_pedagogy_updates();
+select public.apply_a1_quality_corrections();
+select public.apply_a1_wording_corrections();
 \ir curriculum_acceptance.sql
 \ir curriculum_assertions.sql
 \ir curriculum_preservation_after.sql

@@ -8,7 +8,7 @@ Language (German) -> CEFR level (A1/A2/B1/B2) -> Course -> Module (one per unit)
 ```
 
 A `course` is a level’s content. `modules.week_number` is a unit ordinal, not a calendar
-deadline. The implemented local path has 18 published units (0–17), 60 lessons, 371 exercises
+deadline. The implemented local path has 18 published units (0–17), 60 lessons, 372 exercises
 and 230 shared vocabulary rows. Units have 3–5 lessons; Unit 0 has four optional foundation
 micro-lessons. Two Unit 14 lessons are optional stretch work. The planner includes 58 lessons,
 or 54 when foundations are skipped, without awarding mastery for skipping.
@@ -23,8 +23,16 @@ certification.** It is original self-study/practice content, not an accredited c
 
 ## The Unit 0–17 A1 plan
 
-Fresh local databases use seed.sql plus the 00045/00047 authoring functions. Existing databases
-use 00046 then 00047 after all migrations through 00048. See [the current release procedure](./RELEASE_READINESS_2026-12-23.md) for recovery;
+Fresh local databases use seed.sql plus the 00045/00047/00049/00050 authoring functions. Existing
+databases run, in this order: `reconcile_a1_curriculum()`, `apply_a1_pedagogy_updates()`,
+`apply_a1_quality_corrections()`, `apply_a1_wording_corrections()`, after all migrations through 00051
+(see [the audit](./INSTRUCTIONAL_QUALITY_AUDIT_2026-12-26.md) and
+[the release readiness report](./RELEASE_READINESS_2026-12-26.md)).
+
+**Editing an exercise prompt is safe** since 00050: the old prompt is recorded in
+`exercise_prompt_aliases`, so reconciliation keeps the exercise ID and learner history and never
+inserts a duplicate. Each release step restores the prompt it defines, so a permanent prompt change
+belongs in a correction function (as in `apply_a1_wording_corrections()`), not only in the admin UI. See [the current release procedure](./RELEASE_READINESS_2026-12-23.md) for recovery;
 production has not yet received this local release.
 
 The curriculum retains 27 competencies, 21 prerequisites and 16 grammar patterns and now has
@@ -206,7 +214,7 @@ assessments.
 
 | `type` | `content` | `correct_answer` |
 |---|---|---|
-| `explanation` | `{ body, examples: [{ de, en }] }` (teach) or `{ worked_example, notes: [...] }` (demonstrate) | `null` (not gradable) |
+| `explanation` | `{ body, examples: [{ de, en }] }` (teach) or `{ worked_example, notes: [...] }` (demonstrate) | `null` (not gradable). Optional keys, see "Interactive teaching blocks" |
 | `multiple_choice` | `{ question, options: [...] }` | `{ index }` |
 | `fill_blank` | `{ sentence, hint }` | `{ accepted: [...] }` (case-insensitive match against any) |
 | `sentence_order` | `{ words: [...] }` (shuffled for display) | `{ sentence }` (correct order, space-joined) |
@@ -222,6 +230,30 @@ their own answers against the rubric/transcript rather than auto-graded). See `s
 for exactly how each type is graded, and docs/SECURITY.md for the accepted limitation that this
 grading runs client-side (the server-side mastery RPC does not trust this client-side score --
 see "Mastery system" below).
+
+### Interactive teaching blocks (optional, 2026-12-26)
+
+Explanation exercises may carry these optional `content` keys. Rows without them render as before.
+No schema change: they are JSONB keys, installed by `apply_a1_quality_corrections()` (00049).
+
+| Key | Shape | Rendered by |
+|---|---|---|
+| `interactive` | `{ kind: "alphabet_matrix" }` or `{ kind: "number_grid", from: 0, to: 20 }` | `src/components/teaching/teaching-blocks.jsx` (data in `src/lib/speech.js`) |
+| `blocks` | `[{ kind: "conjugation_table", verb, meaning, rows: [{ pronoun, form, changed? }] }, { kind: "comparison_table", caption, columns, germanColumns, rows }]` | same |
+| `worked_example_en` | English translation of a `worked_example` | dialogue viewer toggle |
+| `register` | e.g. `"Formal (Sie)"` | dialogue viewer label |
+
+A `worked_example` (or speaking `modelDialogue`) written as two or more `Speaker: text` lines from
+two or more speakers renders as a dialogue viewer with per-line audio. When an `interactive` block is
+present, the old single `audio_text` button is not shown.
+
+Audio uses the browser's Web Speech API with an explicitly chosen German (`de-*`) voice. If the device has
+no German voice, audio controls are disabled with a visible note rather than falling back to another
+language. Audio playback never writes progress; only Continue/Check does.
+
+Assessment questions may carry `content.explanation` (shown in results), `content.review_unit` (links the
+item to that unit's lessons under "Recommended review"), and `content.added_on` (ISO date; the item is shown
+as "added after this attempt" for attempts submitted earlier instead of as unanswered).
 
 ### English instructional framing (`prompt_en`)
 
